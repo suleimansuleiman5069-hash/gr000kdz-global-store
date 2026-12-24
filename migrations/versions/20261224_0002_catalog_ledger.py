@@ -197,7 +197,7 @@ def upgrade() -> None:
     CREATE FUNCTION public.gr000kdz_prevent_posted_transaction_mutation()
     RETURNS trigger
     LANGUAGE plpgsql
-    AS $
+    AS $fn$
     BEGIN
       IF OLD.status = 'posted' THEN
         RAISE EXCEPTION 'posted ledger transactions are immutable; create a reversal transaction'
@@ -206,7 +206,7 @@ def upgrade() -> None:
       IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
       RETURN NEW;
     END;
-    $;
+    $fn$;
     """)
     op.execute("""
     CREATE TRIGGER trg_ledger_transactions_immutable
