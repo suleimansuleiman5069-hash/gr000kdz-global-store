@@ -2,10 +2,11 @@
 
 Infrastructure foundation for a modular, zero-inventory cross-border store.
 
-## Scope
+## Scope and current activation status
 
-This repository implements the platform skeleton only. It does not execute payments, create supplier
-debts, purchase inventory, ship orders, or expose a public production service.
+This repository currently provides a FastAPI modular monolith, a Telegram bot, PostgreSQL persistence primitives, and local Docker Compose development.
+
+The following business-critical integrations remain **disabled / not implemented**: NOWPayments checkout and IPN webhooks, supplier fulfillment, shipping execution, and payment-gated order creation. Do not treat an HTTP response, local validation, or configured environment variable as evidence of a completed payment.
 
 ## Architecture
 
@@ -16,12 +17,13 @@ debts, purchase inventory, ship orders, or expose a public production service.
 - Zero inventory: suppliers own stock and fulfill after customer sale
 - Supplier settlement is post-sale only
 - Supplier-to-country matching and a minimum-profit pricing engine
-- Idempotency, audit events, least-privilege identities, and double-entry ledger primitives
+- Initial idempotency, audit-event, and ledger schema primitives
 
 ## Quick start
 
 ```bash
 cp .env.example .env
+# For local Compose, keep DATABASE_URL pointed at the postgres service.
 docker compose up --build
 ```
 
@@ -52,8 +54,10 @@ Telegram bot (requires `TELEGRAM_BOT_TOKEN`):
 python -m app.telegram_bot
 ```
 
-## Security
+## Production configuration
 
-Use an external secrets manager in deployed environments. `.env.example` contains placeholders only.
-No secret should be committed to Git. Deployments must assign separate database roles and API identities
-with least privilege. Payment and shipping integrations are intentionally not implemented.
+Inject secrets through the deployment platform's protected environment / secret store. Never commit `.env` or print secret values. The application reads `DATABASE_URL`, `TELEGRAM_BOT_TOKEN`, `NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`, and `JWT_SIGNING_KEY` from its process environment.
+
+The NOWPayments variables are configuration placeholders only; no checkout client, IPN signature verifier, payment state machine, or provider reconciliation is implemented yet. A configured secret does not activate a payment integration. Do not enable supplier fulfillment until a verified provider payment state is durably recorded and checked in the same transactional order workflow.
+
+Production startup requires a configured database URL and a JWT signing key of at least 32 characters. Use separate least-privilege database roles for application and migration operations.
