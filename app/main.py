@@ -1,6 +1,12 @@
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from typing import Annotated
 
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import get_session
 from app.modules.accounting.router import router as accounting_router
 from app.modules.analytics.router import router as analytics_router
 from app.modules.countries.router import router as countries_router
@@ -27,7 +33,20 @@ async def value_error_handler(_: Request, exc: ValueError) -> JSONResponse:
 
 @app.get("/health")
 async def health() -> dict[str, str]:
+    """Liveness probe: confirms the API process can serve requests."""
     return {"status": "ok"}
+
+
+@app.get("/health/ready")
+async def readiness(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, str]:
+    """Readiness probe: confirms the database dependency is reachable."""
+    try:
+        await session.execute(text("SELECT 1"))
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="database unavailable") from exc
+    return {"status": "ready"}
 
 
 for router in (
