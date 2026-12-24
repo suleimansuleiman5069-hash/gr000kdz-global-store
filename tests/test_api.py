@@ -175,3 +175,29 @@ def test_ledger_validation_does_not_claim_durable_posting() -> None:
     assert response.json()["status"] == "validated_not_posted"
     assert response.json()["posting_status"] == "not_posted"
     assert "transaction_id" not in response.json()
+
+def test_admin_commerce_writes_fail_closed_until_persistence(monkeypatch) -> None:
+    headers = _auth_header(monkeypatch, role="admin", subject="admin-1")
+    requests = [
+        (
+            "/products",
+            {"sku": "SKU-1", "name": "Item", "supplier_id": "supplier-1"},
+        ),
+        (
+            "/suppliers",
+            {
+                "supplier_id": "supplier-1",
+                "name": "Supplier",
+                "settlement_terms_documented": True,
+            },
+        ),
+        ("/countries", {"code": "DZ", "name": "Algeria"}),
+        ("/coverage", {"supplier_id": "supplier-1", "country_code": "DZ"}),
+    ]
+
+    for path, payload in requests:
+        response = client.post(path, json=payload, headers=headers)
+        assert response.status_code == 501, path
+
+    supplier_list = client.get("/suppliers", headers=headers)
+    assert supplier_list.status_code == 501
