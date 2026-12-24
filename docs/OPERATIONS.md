@@ -1,69 +1,90 @@
 # Operations and production-readiness runbook
 
-## Current release posture
+## Release posture
 
-The repository is an infrastructure foundation, not a production commerce service.
-Payment checkout and shipment creation intentionally return HTTP 501. User, supplier,
-product, coverage and order routes currently include in-memory or request-echo behavior;
-they are not persistent business workflows. Do not expose this API publicly or accept
-customer funds until the release gates below are satisfied.
+This repository remains a pre-production foundation. Payment checkout and shipment
+creation return HTTP 501. Product, supplier, coverage and order routes are not complete
+persistent commerce workflows. Do not expose the API publicly or accept customer funds.
 
-## Automated repository controls
+## Integrated repository tooling
 
-- CI: Ruff, pytest with coverage output, pip-audit, Bandit and Docker image build.
-- CodeQL: scheduled and push/PR static analysis for Python.
-- Gitleaks: repository-history secret scanning in GitHub Actions.
-- Dependency Review: pull-request dependency diff checks.
-- Dependabot: weekly Python and GitHub Actions update pull requests.
+| Tool | Integration | Verified behavior / limitation |
+|---|---|---|
+| GitHub Actions | `.github/workflows/ci.yml` | Lint, pytest coverage, PostgreSQL migration, dependency audit, Bandit, Docker build and health smoke test |
+| Dependabot | `.github/dependabot.yml` | Weekly Python and Actions update PRs |
+| CodeQL | `.github/workflows/codeql.yml` | Local analysis with SARIF artifact; upload to GitHub Security is unavailable until repository Code Scanning is enabled |
+| Gitleaks | `.github/workflows/security.yml` | Full-history secret scan on push and PR |
+| Ruff | CI | Python lint |
+| pytest + pytest-cov | CI | Automated tests and coverage report |
+| pip-audit | CI | Audit of resolved third-party Python dependencies; editable local project is excluded |
+| Bandit | CI | Python security lint |
+| Docker | CI | Image build and HTTP health smoke test |
+| PostgreSQL 16 | CI service | Applies Alembic migrations against an ephemeral database |
 
-Third-party SaaS integrations (CodeRabbit, SonarCloud, Snyk, Codecov, Sentry) are
-not assumed enabled. They require repository/app installation, account entitlement,
-or secrets. Do not add paid services without approval. Codecov upload can be enabled
-after a compatible repository token/plan is configured.
+Dependency Review was removed because GitHub returned that it is unsupported for this
+private repository without the required GitHub security entitlement. pip-audit is the
+current dependency vulnerability gate. No claim is made that GitHub-native Secret
+Scanning, Code Scanning, CodeRabbit, SonarQube, Snyk, Codecov or Sentry is enabled.
+Third-party integrations need compatible account access and, where relevant, secrets.
+No paid service is authorized by this repository configuration.
 
-## Required environment
+## Environment and secret handling
 
-Use a dedicated secret manager for deployment. Never commit .env files, bot tokens,
-JWT keys, provider API keys, database passwords or webhook signing secrets.
-Generate separate credentials for staging and production. Set a strong unique
-JWT signing key before enabling authentication. The current development fallback
-must never be used in a deployed environment.
+Use GitHub Environments or a dedicated secret manager. Never commit `.env` files,
+bot tokens, JWT keys, provider API keys, database passwords or webhook signing secrets.
+Use separate credentials and databases for staging and production.
+
+Required application configuration:
+- `DATABASE_URL`: PostgreSQL async SQLAlchemy URL.
+- `JWT_SIGNING_KEY`: unique random secret, at least 32 characters in staging/production.
+- `TELEGRAM_BOT_TOKEN`: only after the official bot account is confirmed and bot testing is authorized.
+- Payment and supplier credentials: only sandbox/test credentials until owner approval.
+
+The development JWT fallback and placeholder database password are rejected by settings
+validation when `APP_ENV` is `staging` or `production`.
+
+## Known implementation gaps
+
+1. Authentication issuer, JWT verification and full server-side RBAC are not complete.
+   Public user provisioning now rejects client-supplied role fields and only provisions
+   the customer role; this closes the direct role-escalation vector, not identity spoofing.
+2. Products, suppliers, coverage, users and orders are not yet fully persisted and
+   governed by PostgreSQL repositories and transactional service workflows.
+3. The current ledger is a balance-validation primitive; durable transactional
+   double-entry posting and reconciliation are not complete.
+4. Pricing now includes supplier, shipping, other fees, payment fee, FX-risk reserve,
+   refund-risk reserve and platform cost in the profit-floor calculation. Inputs must
+   already be normalized to USD. There is no live FX source, fee discovery, or verified
+   supplier/payment cost adapter yet; unknown costs must not be treated as zero.
+5. NOWPayments, Smart Glocal, card processing, signed webhooks, refunds and supplier
+   fulfillment are not active. Checkout and shipment endpoints remain disabled.
+6. The Telegram bot only has a basic /start response and is not connected to live orders.
+7. Staging/production hosting, domain, managed database, backup target, monitoring
+   endpoint and deployment credentials are not configured.
 
 ## Release gates
 
-1. Authentication, server-side RBAC and tenant/resource authorization are implemented
-   and tested. Client-supplied roles are never trusted.
-2. All business entities and order state transitions persist in PostgreSQL; migrations
-   are reviewed and tested against an ephemeral PostgreSQL service.
-3. Supplier adapters have contracts, timeouts, retries, circuit breakers and sanitized
-   customer-facing identities. The first five suppliers require verified commercial
-   terms; TOP FLEXY is non-exclusive.
-4. Pricing uses Decimal/minor units and enforces at least USD 2.00 net contribution
-   after supplier, shipping, payment, FX and platform costs. Insufficient/unknown fees
-   fail closed.
-5. Payments are disabled until provider credentials, webhook signature verification,
-   idempotency, reconciliation, refunds, ledger posting and end-to-end sandbox tests
-   pass. NOWPayments and Smart Glocal must not be treated as production-ready merely
-   because an adapter exists.
-6. Double-entry ledger writes are transactional and immutable; each transaction
-   balances per currency. Reconciliation and audit trails are independently verified.
-7. Bot commands call authenticated application services and never expose supplier
-   identifiers, secrets, internal errors or unapproved order actions.
-8. Staging is deployed from a protected release candidate, with database backups,
-   migration rollback/forward-recovery plan, health/readiness probes and alerting.
-9. Production requires explicit owner approval after all gates pass.
+- Complete identity provider integration, JWT verification, RBAC and resource/tenant checks.
+- Persist business entities and order transitions in PostgreSQL; test migrations and rollback.
+- Verify five supplier contracts and API adapters; TOP FLEXY remains non-exclusive.
+- Fail closed when supplier, shipping, payment, FX, refund or platform costs are unknown.
+- Implement immutable double-entry posting, idempotency, audit trail and reconciliation.
+- Verify payment signatures, event replay protection, refunds and delivery in sandbox.
+- Connect the bot to authenticated application services.
+- Deploy staging with backups, readiness probes, monitoring and a tested rollback.
+- Obtain explicit owner approval before production or real-money activity.
 
-## Deployment status
+## Deployment and recovery
 
-No staging or production host, domain, deployment credentials, database service, or
-provider secrets are configured in this repository. CI image build is not a deployment.
-A deployment target and credentials must be supplied through repository/environment
-secrets before a real staging release can be executed.
+A CI image build is not a deployment. No staging/production host or deployment secrets
+are currently configured. After a staging target is supplied, deploy immutable image
+digests, run migrations as a controlled release step, verify readiness, and retain the
+previous image digest. Roll back application code only when schema compatibility is
+confirmed; use forward-fix or restore for irreversible schema changes.
 
-## Incident and rollback
+## Incident response
 
-- Disable checkout/webhook processing first if financial integrity is uncertain.
+- Disable checkout and webhook processing first if financial integrity is uncertain.
 - Preserve provider events, request IDs and immutable audit records.
-- Do not reverse ledger history by editing/deleting entries; post compensating entries.
-- Roll back application images only when the schema remains backward-compatible.
-- For irreversible schema changes, use a reviewed forward-fix or restore procedure.
+- Never edit or delete posted ledger entries; use compensating entries.
+- Restore database backups only after validating backup integrity and recovery point.
