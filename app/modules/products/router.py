@@ -46,7 +46,7 @@ async def list_products(
 @router.get("/{sku}", response_model=ProductPublic)
 async def get_product(
     sku: str,
-    session: AsyncSession = Depends(get_session),
+    session: Annotated[AsyncSession, Depends(get_session)],
 ) -> Product:
     result = await session.execute(
         select(Product).where(Product.sku == sku, Product.status == "active")
