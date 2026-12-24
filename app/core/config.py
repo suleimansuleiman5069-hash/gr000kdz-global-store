@@ -1,4 +1,4 @@
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,6 +11,21 @@ class Settings(BaseSettings):
     jwt_signing_key: str = "development-only-key-change-before-deployment"
     minimum_profit_rate: float = Field(default=0.15, ge=0)
     log_level: str = "INFO"
+
+    @model_validator(mode="after")
+    def validate_deployment_secrets(self) -> "Settings":
+        if self.app_env.lower() in {"staging", "production"}:
+            if (
+                self.jwt_signing_key == "development-only-key-change-before-deployment"
+                or len(self.jwt_signing_key) < 32
+            ):
+                raise ValueError(
+                    "JWT_SIGNING_KEY must be a unique secret of at least 32 characters "
+                    "in staging and production"
+                )
+            if "change-me" in self.database_url:
+                raise ValueError("DATABASE_URL must not contain development credentials")
+        return self
 
 
 settings = Settings()
