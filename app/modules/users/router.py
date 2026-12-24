@@ -1,5 +1,7 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
+
+from app.core.auth import Principal, get_current_principal
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -11,11 +13,14 @@ class UserCreate(BaseModel):
 
 
 @router.post("", status_code=201)
-async def create_user(payload: UserCreate) -> dict[str, str]:
-    # Public self-registration can only provision a customer identity.
-    # Privileged roles must be granted through an authenticated operator workflow.
+async def create_user(
+    payload: UserCreate,
+    principal: Principal = Depends(get_current_principal),
+) -> dict[str, str]:
+    if payload.external_id != principal.subject:
+        raise HTTPException(status_code=403, detail="Users may only provision their own identity")
     return {
-        "external_id": payload.external_id,
+        "external_id": principal.subject,
         "role": "customer",
         "status": "provisioning",
     }
