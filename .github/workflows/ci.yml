@@ -34,6 +34,7 @@ jobs:
       DATABASE_URL: postgresql+asyncpg://gr000kdz:ci-only-password@localhost:5432/gr000kdz
       APP_ENV: test
       JWT_SIGNING_KEY: ci-only-key-not-for-deployment
+      RUN_DB_INTEGRATION_TESTS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -46,10 +47,10 @@ jobs:
           pip install -e ".[dev]" pytest-cov pip-audit bandit
       - name: Lint
         run: ruff check .
-      - name: Test with coverage
-        run: pytest --cov=app --cov-report=term-missing --cov-report=xml
       - name: Apply migrations to ephemeral CI database
         run: alembic upgrade head
+      - name: Test with coverage
+        run: pytest --cov=app --cov-report=term-missing --cov-report=xml
       - name: Audit resolved dependencies
         run: pip-audit --skip-editable
       - name: Python security lint
