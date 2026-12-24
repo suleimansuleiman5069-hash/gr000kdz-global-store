@@ -89,6 +89,19 @@ def upgrade() -> None:
     op.drop_constraint("idempotency_records_pkey", "idempotency_records", type_="primary")
     op.create_primary_key("pk_idempotency_scope_key", "idempotency_records", ["scope", "key"])
 
+    # API-only access: direct Supabase anon/authenticated roles receive no row policies.
+    # The trusted server database role remains responsible for authorization.
+    for table_name in (
+        "audit_events",
+        "idempotency_records",
+        "ledger_entries",
+        "ledger_transactions",
+        "suppliers",
+        "categories",
+        "products",
+    ):
+        op.execute(f"ALTER TABLE public.{table_name} ENABLE ROW LEVEL SECURITY")
+
     op.execute("""
     CREATE FUNCTION public.gr000kdz_assert_ledger_balanced()
     RETURNS trigger
@@ -242,6 +255,8 @@ def downgrade() -> None:
     op.execute("DROP TRIGGER IF EXISTS trg_ledger_entries_balanced ON public.ledger_entries")
     op.execute("DROP TRIGGER IF EXISTS trg_ledger_transaction_balanced ON public.ledger_transactions")
     op.execute("DROP FUNCTION IF EXISTS public.gr000kdz_assert_ledger_balanced()")
+    for table_name in ("audit_events", "idempotency_records", "ledger_entries"):
+        op.execute(f"ALTER TABLE public.{table_name} DISABLE ROW LEVEL SECURITY")
     op.drop_constraint("pk_idempotency_scope_key", "idempotency_records", type_="primary")
     op.create_primary_key("idempotency_records_pkey", "idempotency_records", ["key"])
     op.drop_constraint("ck_ledger_entries_currency_iso", "ledger_entries", type_="check")
