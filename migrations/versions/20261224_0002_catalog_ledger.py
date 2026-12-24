@@ -86,9 +86,8 @@ def upgrade() -> None:
         "ledger_entries",
         "currency ~ '^[A-Z]{3}$'",
     )
-    op.create_unique_constraint(
-        "uq_idempotency_scope_key", "idempotency_records", ["scope", "key"]
-    )
+    op.drop_constraint("idempotency_records_pkey", "idempotency_records", type_="primary")
+    op.create_primary_key("pk_idempotency_scope_key", "idempotency_records", ["scope", "key"])
 
     op.execute("""
     CREATE FUNCTION public.gr000kdz_assert_ledger_balanced()
@@ -198,13 +197,16 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute("DROP TRIGGER IF EXISTS trg_audit_events_immutable ON public.audit_events")
+    op.execute("DROP TRIGGER IF EXISTS trg_ledger_transactions_immutable ON public.ledger_transactions")
+    op.execute("DROP FUNCTION IF EXISTS public.gr000kdz_prevent_posted_transaction_mutation()")
     op.execute("DROP FUNCTION IF EXISTS public.gr000kdz_audit_immutable()")
     op.execute("DROP TRIGGER IF EXISTS trg_ledger_entries_immutable ON public.ledger_entries")
     op.execute("DROP FUNCTION IF EXISTS public.gr000kdz_prevent_posted_ledger_mutation()")
     op.execute("DROP TRIGGER IF EXISTS trg_ledger_entries_balanced ON public.ledger_entries")
     op.execute("DROP TRIGGER IF EXISTS trg_ledger_transaction_balanced ON public.ledger_transactions")
     op.execute("DROP FUNCTION IF EXISTS public.gr000kdz_assert_ledger_balanced()")
-    op.drop_constraint("uq_idempotency_scope_key", "idempotency_records", type_="unique")
+    op.drop_constraint("pk_idempotency_scope_key", "idempotency_records", type_="primary")
+    op.create_primary_key("idempotency_records_pkey", "idempotency_records", ["key"])
     op.drop_constraint("ck_ledger_entries_currency_iso", "ledger_entries", type_="check")
     op.drop_constraint("ck_ledger_entries_one_sided_positive", "ledger_entries", type_="check")
     op.drop_constraint("fk_ledger_entries_transaction", "ledger_entries", type_="foreignkey")
