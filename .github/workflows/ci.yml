@@ -3,6 +3,10 @@ name: CI
 on:
   push:
   pull_request:
+    branches: ["main"]
+  schedule:
+    - cron: "0 5 * * 2"
+  workflow_dispatch:
 
 permissions:
   contents: read
