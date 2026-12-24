@@ -3,8 +3,7 @@
 ## Release posture
 
 This repository remains a pre-production foundation. Payment checkout and shipment
-creation return HTTP 501. Product, supplier, coverage and order routes are not complete
-persistent commerce workflows. Do not expose the API publicly or accept customer funds.
+creation return HTTP 501. Product catalog reads use PostgreSQL; product, supplier, coverage, country, user and order writes remain fail-closed (HTTP 501) until durable business workflows are implemented. Do not expose the API publicly or accept customer funds.
 
 ## Integrated repository tooling
 
@@ -48,15 +47,9 @@ validation when `APP_ENV` is `staging` or `production`.
 ## Known implementation gaps
 
 1. HS256 JWT verification now checks expiry, issuer, audience, subject and role claims.
-   Product, supplier, coverage and country configuration writes require operator/admin
-   roles; supplier-directory reads require privileged roles; order creation requires a
-   customer role; customer provisioning is bound to the authenticated subject. Full
-   identity-provider integration, token issuance/rotation, tenant/resource authorization,
-   account lifecycle and complete RBAC coverage are still not implemented.
-2. Products, suppliers, coverage, users and orders are not yet fully persisted and
-   governed by PostgreSQL repositories and transactional service workflows.
-3. The current ledger is a balance-validation primitive; durable transactional
-   double-entry posting and reconciliation are not complete.
+   Product, supplier, coverage and country writes require operator/admin roles before returning HTTP 501; supplier-directory reads require privileged roles; order creation requires a customer role before returning HTTP 501; user provisioning verifies subject ownership before returning HTTP 501. Full identity-provider integration, token issuance/rotation, tenant/resource authorization, account lifecycle and complete RBAC coverage are still not implemented.
+2. The product catalog has read-only PostgreSQL-backed endpoints. Supplier, coverage, country, user and order repositories and transactional service workflows are not implemented; all writes fail closed.
+3. The migration now installs PostgreSQL balance, immutability and row-level-security guards for ledger tables. The HTTP ledger endpoint remains validation-only; durable posting services, account authorization, reconciliation and operational reversal workflows are not complete.
 4. Pricing now includes supplier, shipping, other fees, payment fee, FX-risk reserve,
    refund-risk reserve and platform cost in the profit-floor calculation. Inputs must
    already be normalized to USD. There is no live FX source, fee discovery, or verified
