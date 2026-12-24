@@ -52,18 +52,16 @@ async def calculate_price(payload: PriceRequest) -> dict[str, str | bool]:
         "currency": "USD",
         "sell_price": str(sell_price),
         "minimum_profit_enforced": True,
-        "profit_valid": str(
-            validate_profit(
-                sell_price,
-                payload.supplier_cost,
-                payload.shipping_cost,
-                payload.fees,
-                payload.minimum_profit_rate,
-                payload.payment_fee,
-                payload.fx_risk_reserve,
-                payload.refund_risk_reserve,
-                payload.platform_cost,
-            )
+        "profit_valid": validate_profit(
+            sell_price,
+            payload.supplier_cost,
+            payload.shipping_cost,
+            payload.fees,
+            payload.minimum_profit_rate,
+            payload.payment_fee,
+            payload.fx_risk_reserve,
+            payload.refund_risk_reserve,
+            payload.platform_cost,
         ),
         "total_cost_usd": str(sum(costs, Decimal("0"))),
     }
