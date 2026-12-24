@@ -1,5 +1,7 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
+
+from app.core.auth import Principal, require_roles
 
 router = APIRouter(prefix="/products", tags=["products"])
 
@@ -11,7 +13,10 @@ class ProductCreate(BaseModel):
 
 
 @router.post("", status_code=201)
-async def create_product(payload: ProductCreate) -> dict[str, str]:
+async def create_product(
+    payload: ProductCreate,
+    _: Principal = Depends(require_roles("admin", "operator")),
+) -> dict[str, str]:
     return {
         "sku": payload.sku,
         "name": payload.name,
