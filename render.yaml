@@ -1,0 +1,61 @@
+services:
+  - type: web
+    name: gr000kdz-staging-api
+    runtime: docker
+    plan: 0.5c-512mb
+    region: frankfurt
+    dockerCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    preDeployCommand: alembic upgrade head
+    healthCheckPath: /health/ready
+    autoDeploy: false
+    envVars:
+      - key: APP_ENV
+        value: staging
+      - key: DATABASE_URL
+        fromDatabase:
+          name: gr000kdz-staging-db
+          property: connectionString
+      - key: JWT_SIGNING_KEY
+        generateValue: true
+      - key: JWT_ISSUER
+        value: gr000kdz-identity
+      - key: JWT_AUDIENCE
+        value: gr000kdz-api
+      - key: MINIMUM_PROFIT_RATE
+        value: "0.15"
+      - key: LOG_LEVEL
+        value: INFO
+
+  - type: worker
+    name: gr000kdz-staging-bot
+    runtime: docker
+    plan: 0.5c-512mb
+    region: frankfurt
+    dockerCommand: python -m app.telegram_bot
+    autoDeploy: false
+    envVars:
+      - key: APP_ENV
+        value: staging
+      - key: DATABASE_URL
+        fromDatabase:
+          name: gr000kdz-staging-db
+          property: connectionString
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: JWT_SIGNING_KEY
+        generateValue: true
+      - key: JWT_ISSUER
+        value: gr000kdz-identity
+      - key: JWT_AUDIENCE
+        value: gr000kdz-api
+      - key: LOG_LEVEL
+        value: INFO
+
+databases:
+  - name: gr000kdz-staging-db
+    databaseName: gr000kdz_staging
+    user: gr000kdz_app
+    plan: basic-256mb
+    region: frankfurt
+    postgresMajorVersion: "16"
+    diskSizeGB: 1
