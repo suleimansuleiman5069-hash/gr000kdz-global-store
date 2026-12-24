@@ -6,6 +6,8 @@ Infrastructure foundation for a modular, zero-inventory cross-border store.
 
 This repository currently provides a FastAPI modular monolith, a Telegram bot, PostgreSQL persistence primitives, and local Docker Compose development.
 
+The public catalog exposes only active products persisted in PostgreSQL. Product writes remain disabled until supplier/admin authorization and inventory controls are implemented.
+
 The following business-critical integrations remain **disabled / not implemented**: NOWPayments checkout and IPN webhooks, supplier fulfillment, shipping execution, and payment-gated order creation. Do not treat an HTTP response, local validation, or configured environment variable as evidence of a completed payment.
 
 ## Architecture
@@ -28,7 +30,9 @@ docker compose up --build
 ```
 
 API: `http://localhost:8000`
-Health: `http://localhost:8000/health`
+Liveness: `http://localhost:8000/health`
+Database readiness: `http://localhost:8000/health/ready`
+Public catalog: `http://localhost:8000/products`
 OpenAPI: `http://localhost:8000/docs`
 
 ## Local Python setup
