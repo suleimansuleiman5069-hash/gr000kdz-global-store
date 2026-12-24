@@ -1,56 +1,77 @@
-# Staging deployment configuration (Render + existing Supabase)
+# Staging architecture and configuration
 
-This Blueprint defines only the API web service and the Telegram polling worker. It deliberately does **not** create a database. Both services must use the existing, owner-authorized GR000KdZ Supabase database after its project identity, schema, migration history, and least-privilege connection have been verified.
+## Provider-neutral deployment boundary
 
-## Provisioning boundary
+The application is designed to run as two independently deployable processes:
 
-Do not apply this Blueprint or approve paid services until the account owner explicitly approves the Render cost. Do not create a second database. The Supabase project is currently not visible in the connected Supabase account context, so the correct database URL and migration target are not yet verified.
+- **API:** FastAPI served by Uvicorn, with the container listening on the port supplied by the hosting platform.
+- **Telegram worker:** a long-running polling process started with `python -m app.telegram_bot`.
 
-When the correct project is visible and audited:
-1. Create/use a dedicated least-privilege database role for this application. Do not use the Supabase service-role API key as a PostgreSQL password or expose any privileged key.
-2. Obtain the Supabase PostgreSQL connection string for that dedicated role. Prefer the Supabase Session Pooler connection for long-running asyncpg clients when direct IPv6 connectivity is not available. Use the exact URI format supplied by Supabase; the application normalizes `postgres://` and `postgresql://` schemes to `postgresql+asyncpg://`.
-3. Enter the same application database URI into the `DATABASE_URL` secret field for both Render services. It is marked `sync: false` so it is never committed to this repository.
-4. Enter `TELEGRAM_BOT_TOKEN` in the worker's Render secret field.
-5. Render generates `JWT_SIGNING_KEY` independently for each service. The API requires its own key for JWT verification. The worker loads settings but does not issue or verify API JWTs.
-6. Add the two Render deploy-hook URLs to GitHub Repository Secrets as `RENDER_STAGING_API_DEPLOY_HOOK` and `RENDER_STAGING_BOT_DEPLOY_HOOK`.
-7. Add the API HTTPS origin to GitHub Actions repository variables as `STAGING_API_BASE_URL`.
+GitHub Actions is the CI/CD control plane. It runs linting, tests, migration checks against an ephemeral CI-only PostgreSQL service, dependency/security audits, container build and smoke tests. It is not a persistent application host: it does not keep the API or Telegram worker running after a workflow finishes.
 
-## Migration safety
+No hosting provider is selected or mandatory. The deploy adapter must be added only after the owner chooses a provider and approves any cost. Until then, the workflow performs validation only; it must not call provider-specific deploy hooks or create hosting resources.
 
-The API pre-deploy migration command is intentionally omitted. The repository has one initial Alembic migration (`20261224_0001`) creating `audit_events`, `idempotency_records`, and `ledger_entries`. Do not run it against the delegated Supabase database until its existing tables, constraints, RLS, grants, and `alembic_version` state have been inspected and drift has been reconciled. A migration that collides with existing schema or data must not be force-applied.
+## Database boundary — existing Supabase only
 
-## Deployment behavior
+The application uses SQLAlchemy/asyncpg through `DATABASE_URL`. The intended value is the connection URI for the owner's existing GR000KdZ Supabase project, using a dedicated least-privilege PostgreSQL role.
 
-- CI runs lint, tests, local PostgreSQL migration checks, dependency audit, Bandit, Docker build, Trivy and a container smoke test.
-- The Staging deploy job is restricted to successful push or manual dispatch on `codex/production-readiness-foundation`.
-- It checks that `TELEGRAM_BOT_TOKEN` is present without printing it, validates the token with Telegram Bot API `getMe` without logging it, calls the two Render deploy hooks, then polls `/health/ready`.
-- `/health/ready` executes a real PostgreSQL `SELECT 1`; the Telegram worker checks the same database at startup and during `/start`.
-- The workflow does not create a database, run migrations on Supabase, deploy to Production, or enable payment/shipment operations.
+- Do not create, provision, or migrate to another persistent PostgreSQL database.
+- Do not use a Supabase service-role API key as a PostgreSQL password.
+- Prefer a Supplied Supabase connection option compatible with the runtime network and asyncpg; use the exact URI shown by the Supabase dashboard.
+- The Supabase project identity, schema, RLS, grants, and Alembic history must be inspected before any migration is applied.
+- The repository's initial migration creates `audit_events`, `idempotency_records`, and `ledger_entries`. It must not be applied to the existing Supabase project until schema drift and ownership are reviewed.
+- The CI PostgreSQL service is temporary, isolated to one GitHub Actions job, populated only with test data, and destroyed when that job ends. It is not a second hosted database and is never configured with Supabase credentials.
 
-## Required settings inventory
+The connected Supabase integration has not yet exposed a project identifiable as GR000KdZ Global Store. Therefore the production database connection remains unverified; no Supabase query or migration has been run.
 
-| Name | Storage | Classification | Status |
-|---|---|---|---|
-| `TELEGRAM_BOT_TOKEN` | GitHub Repository Secret and Render worker secret | Secret | Owner reports GitHub secret added; not yet verified by a completed workflow. Render copy is not verified. |
-| `DATABASE_URL` | Render API and worker secret environment | Secret | Missing/unverified until correct Supabase project and least-privilege URI are established. |
-| `JWT_SIGNING_KEY` | Render API and worker generated secret | Secret | Render can generate at Blueprint creation; not verified because services are not provisioned. |
-| `RENDER_STAGING_API_DEPLOY_HOOK` | GitHub Repository Secret | Secret | Required after API service exists; not verified. |
-| `RENDER_STAGING_BOT_DEPLOY_HOOK` | GitHub Repository Secret | Secret | Required after worker exists; not verified. |
-| `STAGING_API_BASE_URL` | GitHub Actions repository variable | Variable | Required after API service exists; not verified. |
-| `APP_ENV` | Render service environment | Variable | Blueprint sets `staging`. |
-| `JWT_ISSUER` | Render service environment | Variable | Blueprint sets `gr000kdz-identity`. |
-| `JWT_AUDIENCE` | Render service environment | Variable | Blueprint sets `gr000kdz-api`. |
-| `MINIMUM_PROFIT_RATE` | Render API environment | Variable | Blueprint sets `0.15`. |
-| `LOG_LEVEL` | Render service environment | Variable | Blueprint sets `INFO`. |
-| `GITHUB_TOKEN` | GitHub Actions runtime | Ephemeral token | Automatically provided to the Gitleaks job; no user-created secret required. |
+## Configuration separation
 
-Payment-provider credentials (`NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`) are not used by current application code or workflows. The checkout endpoint returns HTTP 501. Do not create or add those credentials until payment integration is implemented, sandbox requirements are defined, and separately approved.
+### Application settings
 
-## Operational verification
+| Variable | Classification | Purpose |
+|---|---|---|
+| `APP_ENV` | Non-secret | `development`, `test`, `staging`, or `production` |
+| `JWT_SIGNING_KEY` | Secret | Signing and verification key; use a unique random value per environment |
+| `JWT_ISSUER` | Non-secret | JWT issuer |
+| `JWT_AUDIENCE` | Non-secret | JWT audience |
+| `MINIMUM_PROFIT_RATE` | Non-secret | Business pricing threshold |
+| `LOG_LEVEL` | Non-secret | Application log level |
 
-Do not mark Staging or the bot live until:
-1. Both Render services are running with successful deployments.
-2. `/health/ready` returns HTTP 200 and `database: connected`.
-3. The worker logs confirm polling started without repeated errors.
-4. A real Telegram `/start` receives the database-connected response.
-5. CI's `deploy-staging` job succeeds.
+### Database settings
+
+| Variable | Classification | Storage |
+|---|---|---|
+| `DATABASE_URL` | Secret | Hosting platform's API and worker environment; sourced only from the existing Supabase project |
+
+The database URI is independent of the hosting provider. Moving the API or worker must not require creating or replacing the database.
+
+### Worker settings
+
+| Variable | Classification | Storage |
+|---|---|---|
+| `TELEGRAM_BOT_TOKEN` | Secret | Hosting platform's worker environment; GitHub Actions secret only if a future CI check explicitly needs it |
+
+### Hosting-provider settings
+
+These are not application database settings and must not be added until a provider is selected:
+
+- service/worker identifiers and region;
+- container start commands and health-check path;
+- runtime port (normally injected by the host);
+- provider deployment credentials or OIDC trust configuration;
+- staging API base URL for post-deploy checks;
+- resource sizing, autoscaling, restart policy, and cost limits.
+
+Prefer GitHub Actions OIDC federation when the chosen provider supports it, with repository/environment/branch claims restricted to the intended deployment workflow. Avoid long-lived cloud credentials where short-lived OIDC credentials are available.
+
+## Deployment safety
+
+1. Pull requests and pushes run CI only.
+2. A provider-specific deploy job is not enabled until the provider is selected and explicitly approved.
+3. Staging and Production use separate secrets, database roles, and JWT signing keys.
+4. The deployment process must not run Alembic against Supabase automatically until the schema audit is complete and migration execution is separately approved.
+5. Production deployment, payment activation, supplier purchasing, and shipment execution remain disabled.
+
+## Payment integration
+
+`NOWPAYMENTS_API_KEY` and `NOWPAYMENTS_IPN_SECRET` are not referenced by the current application code or workflows. Checkout remains HTTP 501. Do not add payment-provider credentials until the integration is implemented and independently approved.
