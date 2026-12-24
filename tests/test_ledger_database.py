@@ -73,7 +73,7 @@ async def test_posted_ledger_rejects_new_entries(database_engine: AsyncEngine) -
     transaction_id = await _create_posted_transaction(database_engine)
 
     with pytest.raises(DBAPIError):
-        async with engine.begin() as connection:
+        async with database_engine.begin() as connection:
             await connection.execute(
                 text(
                     """
@@ -91,7 +91,7 @@ async def test_posted_ledger_transaction_is_immutable(database_engine: AsyncEngi
     transaction_id = await _create_posted_transaction(database_engine)
 
     with pytest.raises(DBAPIError):
-        async with engine.begin() as connection:
+        async with database_engine.begin() as connection:
             await connection.execute(
                 text("UPDATE ledger_transactions SET amount_minor = 2000 WHERE id = :id"),
                 {"id": transaction_id},
@@ -103,7 +103,7 @@ async def test_unbalanced_transaction_cannot_be_posted(database_engine: AsyncEng
     transaction_id = uuid4()
 
     with pytest.raises(DBAPIError):
-        async with engine.begin() as connection:
+        async with database_engine.begin() as connection:
             await connection.execute(
                 text(
                     """
