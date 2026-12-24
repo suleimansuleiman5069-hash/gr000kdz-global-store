@@ -1,5 +1,7 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+
+from app.core.auth import Principal, require_roles
 
 router = APIRouter(prefix="/suppliers", tags=["suppliers"])
 
@@ -13,7 +15,10 @@ class SupplierCreate(BaseModel):
 
 
 @router.post("", status_code=201)
-async def create_supplier(payload: SupplierCreate) -> dict[str, str]:
+async def create_supplier(
+    payload: SupplierCreate,
+    _: Principal = Depends(require_roles("admin", "operator")),
+) -> dict[str, str]:
     if len(_SUPPLIERS) >= 5 and payload.supplier_id not in _SUPPLIERS:
         raise HTTPException(status_code=409, detail="initial supplier limit is five")
     if not payload.settlement_terms_documented:
@@ -27,5 +32,7 @@ async def create_supplier(payload: SupplierCreate) -> dict[str, str]:
 
 
 @router.get("")
-async def list_suppliers() -> dict[str, list[dict[str, str]]]:
+async def list_suppliers(
+    _: Principal = Depends(require_roles("admin", "operator", "auditor")),
+) -> dict[str, list[dict[str, str]]]:
     return {"suppliers": list(_SUPPLIERS.values())}
