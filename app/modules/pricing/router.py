@@ -26,13 +26,11 @@ async def calculate_price(payload: PriceRequest) -> dict[str, str | bool]:
     return {
         "sell_price": str(sell_price),
         "minimum_profit_enforced": True,
-        "profit_valid": str(
-            validate_profit(
-                sell_price,
-                payload.supplier_cost,
-                payload.shipping_cost,
-                payload.fees,
-                payload.minimum_profit_rate,
-            )
+        "profit_valid": validate_profit(
+            sell_price,
+            payload.supplier_cost,
+            payload.shipping_cost,
+            payload.fees,
+            payload.minimum_profit_rate,
         ),
     }
