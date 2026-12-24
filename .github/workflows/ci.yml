@@ -56,7 +56,20 @@ jobs:
           # This database is disposable CI-only state. Remove ledger fixtures
           # created by integration tests before rolling back the schema that
           # introduced their parent transaction table.
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "TRUNCATE TABLE ledger_entries"
+          python - <<'PY'
+          import asyncio
+          from sqlalchemy import text
+          from sqlalchemy.ext.asyncio import create_async_engine
+          from app.core.config import settings
+
+          async def main():
+              engine = create_async_engine(settings.database_url)
+              async with engine.begin() as connection:
+                  await connection.execute(text("TRUNCATE TABLE ledger_entries"))
+              await engine.dispose()
+
+          asyncio.run(main())
+          PY
           alembic downgrade 20261224_0001
           alembic upgrade head
       - name: Audit resolved dependencies
