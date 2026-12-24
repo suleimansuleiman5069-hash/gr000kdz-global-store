@@ -1,6 +1,8 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
 
+from app.core.database import database_is_ready
 from app.modules.accounting.router import router as accounting_router
 from app.modules.analytics.router import router as analytics_router
 from app.modules.countries.router import router as countries_router
@@ -28,6 +30,21 @@ async def value_error_handler(_: Request, exc: ValueError) -> JSONResponse:
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/health/ready")
+async def readiness() -> JSONResponse:
+    try:
+        await database_is_ready()
+    except (SQLAlchemyError, OSError):
+        return JSONResponse(
+            status_code=503,
+            content={"status": "not_ready", "database": "unavailable"},
+        )
+    return JSONResponse(
+        status_code=200,
+        content={"status": "ready", "database": "connected"},
+    )
 
 
 for router in (
