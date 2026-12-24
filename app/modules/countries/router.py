@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from app.core.auth import Principal, require_roles
@@ -11,12 +13,15 @@ class CountryCreate(BaseModel):
     name: str
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=501)
 async def create_country(
     payload: CountryCreate,
-    _: Principal = Depends(require_roles("admin", "operator")),
-) -> dict[str, str]:
+    _: Annotated[Principal, Depends(require_roles("admin", "operator"))],
+) -> None:
     code = payload.code.upper()
     if len(code) != 2:
         raise ValueError("country code must use ISO 3166-1 alpha-2 format")
-    return {"code": code, "name": payload.name}
+    raise HTTPException(
+        status_code=501,
+        detail="Country management is disabled until durable persistence and audit logging are implemented.",
+    )
