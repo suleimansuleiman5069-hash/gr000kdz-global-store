@@ -38,6 +38,7 @@ Use separate credentials and databases for staging and production.
 Required application configuration:
 - `DATABASE_URL`: PostgreSQL async SQLAlchemy URL.
 - `JWT_SIGNING_KEY`: unique random secret, at least 32 characters in staging/production.
+- `JWT_ISSUER` and `JWT_AUDIENCE`: must match the trusted identity provider's signed tokens.
 - `TELEGRAM_BOT_TOKEN`: only after the official bot account is confirmed and bot testing is authorized.
 - Payment and supplier credentials: only sandbox/test credentials until owner approval.
 
@@ -46,9 +47,12 @@ validation when `APP_ENV` is `staging` or `production`.
 
 ## Known implementation gaps
 
-1. Authentication issuer, JWT verification and full server-side RBAC are not complete.
-   Public user provisioning now rejects client-supplied role fields and only provisions
-   the customer role; this closes the direct role-escalation vector, not identity spoofing.
+1. HS256 JWT verification now checks expiry, issuer, audience, subject and role claims.
+   Product, supplier, coverage and country configuration writes require operator/admin
+   roles; supplier-directory reads require privileged roles; order creation requires a
+   customer role; customer provisioning is bound to the authenticated subject. Full
+   identity-provider integration, token issuance/rotation, tenant/resource authorization,
+   account lifecycle and complete RBAC coverage are still not implemented.
 2. Products, suppliers, coverage, users and orders are not yet fully persisted and
    governed by PostgreSQL repositories and transactional service workflows.
 3. The current ledger is a balance-validation primitive; durable transactional
@@ -65,7 +69,7 @@ validation when `APP_ENV` is `staging` or `production`.
 
 ## Release gates
 
-- Complete identity provider integration, JWT verification, RBAC and resource/tenant checks.
+- Integrate a trusted token issuer and key rotation; complete RBAC and resource/tenant checks.
 - Persist business entities and order transitions in PostgreSQL; test migrations and rollback.
 - Verify five supplier contracts and API adapters; TOP FLEXY remains non-exclusive.
 - Fail closed when supplier, shipping, payment, FX, refund or platform costs are unknown.
