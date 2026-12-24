@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 router = APIRouter(prefix="/products", tags=["products"])
@@ -11,11 +11,9 @@ class ProductCreate(BaseModel):
 
 
 @router.post("", status_code=201)
-async def create_product(payload: ProductCreate) -> dict[str, str]:
-    return {
-        "sku": payload.sku,
-        "name": payload.name,
-        "supplier_id": payload.supplier_id,
-        "inventory_model": "zero_inventory",
-        "status": "draft",
-    }
+async def create_product(payload: ProductCreate) -> None:
+    # A successful response would falsely imply durable product creation.
+    raise HTTPException(
+        status_code=501,
+        detail="Product creation is disabled until durable persistence and supplier authorization are implemented.",
+    )
