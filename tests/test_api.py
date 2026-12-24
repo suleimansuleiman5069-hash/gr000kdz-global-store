@@ -108,8 +108,8 @@ def test_customer_can_only_provision_own_identity(monkeypatch) -> None:
         json={"external_id": "customer-123"},
         headers=headers,
     )
-    assert response.status_code == 201
-    assert response.json()["role"] == "customer"
+    assert response.status_code == 501
+    assert response.json()["detail"].startswith("User provisioning is disabled")
 
 
 def test_customer_cannot_provision_another_identity(monkeypatch) -> None:
@@ -145,3 +145,32 @@ def test_payment_is_not_activated() -> None:
 def test_shipping_is_not_activated() -> None:
     response = client.post("/shipping/shipments")
     assert response.status_code == 501
+
+def test_customer_order_creation_fails_closed(monkeypatch) -> None:
+    headers = _auth_header(monkeypatch, role="customer", subject="customer-123")
+    response = client.post(
+        "/orders",
+        json={
+            "idempotency_key": "order-key-00000001",
+            "product_sku": "SKU-1",
+            "destination_country": "DZ",
+        },
+        headers=headers,
+    )
+    assert response.status_code == 501
+
+
+def test_ledger_validation_does_not_claim_durable_posting() -> None:
+    response = client.post(
+        "/accounting/ledger/validate",
+        json={
+            "lines": [
+                {"account_code": "cash", "debit_minor": 1000, "credit_minor": 0, "currency": "USD"},
+                {"account_code": "sales", "debit_minor": 0, "credit_minor": 1000, "currency": "USD"},
+            ]
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "validated_not_posted"
+    assert response.json()["posting_status"] == "not_posted"
+    assert "transaction_id" not in response.json()
