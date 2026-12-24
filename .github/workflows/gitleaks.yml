@@ -29,4 +29,4 @@ jobs:
           docker run --rm \
             -v "$PWD:/repo" \
             ghcr.io/gitleaks/gitleaks:v8.24.3 \
-            git /repo --redact --verbose --exit-code 1
+            git /repo --config /repo/.gitleaks.toml --redact --verbose --exit-code 1
