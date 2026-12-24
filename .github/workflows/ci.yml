@@ -2,21 +2,82 @@ name: CI
 
 on:
   push:
+    branches: ["**"]
   pull_request:
+    branches: ["**"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test:
+  quality-and-tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: gr000kdz
+          POSTGRES_USER: gr000kdz
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gr000kdz -d gr000kdz"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      APP_ENV: test
+      DATABASE_URL: postgresql+asyncpg://gr000kdz:ci-only-password@localhost:5432/gr000kdz
+      JWT_SIGNING_KEY: ci-only-key-not-for-deployment
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-      - run: python -m pip install --upgrade pip
-      - run: pip install -e ".[dev]"
-      - run: ruff check .
-      - run: pytest -q
+      - name: Install project and security tooling
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]" pytest-cov pip-audit bandit
+      - name: Lint
+        run: ruff check .
+      - name: Test with coverage
+        run: pytest --cov=app --cov-report=term-missing --cov-report=xml
+      - name: Validate migrations against ephemeral PostgreSQL
+        run: alembic upgrade head
+      - name: Audit resolved dependencies
+        run: pip-audit --skip-editable
+      - name: Python security lint
+        run: bandit -q -r app -ll
+      - name: Build container image
+        run: docker build --tag gr000kdz-global-store:${{ github.sha }} .
+      - name: Scan container image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: gr000kdz-global-store:${{ github.sha }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+      - name: Container liveness smoke test
+        run: |
+          docker run -d --name gr000kdz-smoke -p 8000:8000 gr000kdz-global-store:${{ github.sha }}
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent http://127.0.0.1:8000/health; then
+              docker rm -f gr000kdz-smoke
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs gr000kdz-smoke
+          docker rm -f gr000kdz-smoke
+          exit 1
