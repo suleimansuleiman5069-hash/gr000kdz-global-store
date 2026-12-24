@@ -51,6 +51,10 @@ jobs:
         run: alembic upgrade head
       - name: Test with coverage
         run: pytest --cov=app --cov-report=term-missing --cov-report=xml
+      - name: Verify migration rollback and re-apply
+        run: |
+          alembic downgrade 20261224_0001
+          alembic upgrade head
       - name: Audit resolved dependencies
         run: pip-audit --skip-editable
       - name: Python security lint
