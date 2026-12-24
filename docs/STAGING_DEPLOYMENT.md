@@ -1,55 +1,56 @@
-# Staging deployment (Render)
+# Staging deployment configuration (Render + existing Supabase)
 
-This repository uses Render as the proposed always-on Staging host. The Blueprint is deliberately isolated from Production and provisions one API service, one Telegram polling worker, and one managed PostgreSQL database in Frankfurt.
+This Blueprint defines only the API web service and the Telegram polling worker. It deliberately does **not** create a database. Both services must use the existing, owner-authorized GR000KdZ Supabase database after its project identity, schema, migration history, and least-privilege connection have been verified.
 
-## Provision the Blueprint
+## Provisioning boundary
 
-1. Sign in to Render using the business owner's authorized account.
-2. Open **New > Blueprint**, connect this repository, and select the existing branch `codex/production-readiness-foundation`.
-3. Review the resources before applying: `gr000kdz-staging-api`, `gr000kdz-staging-bot`, and `gr000kdz-staging-db`.
-4. The database and both services use paid always-on plans. Do not approve provisioning until the account owner has reviewed the live estimate and authorized the billing.
-5. During initial Blueprint setup, enter the existing Telegram bot token into the `TELEGRAM_BOT_TOKEN` prompt for the worker only. Never commit it or paste it into issues, PRs, or chat.
-6. Render generates the API and worker JWT signing keys independently. The bot does not issue API JWTs; only the API key is used by the API.
-7. After provisioning, copy the two service deploy-hook URLs from each service's Settings page. Add them as GitHub Repository Actions secrets:
-   - `RENDER_STAGING_API_DEPLOY_HOOK`
-   - `RENDER_STAGING_BOT_DEPLOY_HOOK`
-8. Add the API's public HTTPS origin as a GitHub Actions repository variable named `STAGING_API_BASE_URL` (origin only, no trailing slash).
-9. The repository secret `TELEGRAM_BOT_TOKEN` is checked by CI without printing its value. The Render worker separately needs the same token entered into Render's secret environment setting.
+Do not apply this Blueprint or approve paid services until the account owner explicitly approves the Render cost. Do not create a second database. The Supabase project is currently not visible in the connected Supabase account context, so the correct database URL and migration target are not yet verified.
+
+When the correct project is visible and audited:
+1. Create/use a dedicated least-privilege database role for this application. Do not use the Supabase service-role API key as a PostgreSQL password or expose any privileged key.
+2. Obtain the Supabase PostgreSQL connection string for that dedicated role. Prefer the Supabase Session Pooler connection for long-running asyncpg clients when direct IPv6 connectivity is not available. Use the exact URI format supplied by Supabase; the application normalizes `postgres://` and `postgresql://` schemes to `postgresql+asyncpg://`.
+3. Enter the same application database URI into the `DATABASE_URL` secret field for both Render services. It is marked `sync: false` so it is never committed to this repository.
+4. Enter `TELEGRAM_BOT_TOKEN` in the worker's Render secret field.
+5. Render generates `JWT_SIGNING_KEY` independently for each service. The API requires its own key for JWT verification. The worker loads settings but does not issue or verify API JWTs.
+6. Add the two Render deploy-hook URLs to GitHub Repository Secrets as `RENDER_STAGING_API_DEPLOY_HOOK` and `RENDER_STAGING_BOT_DEPLOY_HOOK`.
+7. Add the API HTTPS origin to GitHub Actions repository variables as `STAGING_API_BASE_URL`.
+
+## Migration safety
+
+The API pre-deploy migration command is intentionally omitted. The repository has one initial Alembic migration (`20261224_0001`) creating `audit_events`, `idempotency_records`, and `ledger_entries`. Do not run it against the delegated Supabase database until its existing tables, constraints, RLS, grants, and `alembic_version` state have been inspected and drift has been reconciled. A migration that collides with existing schema or data must not be force-applied.
 
 ## Deployment behavior
 
-- CI runs lint, tests, migration checks, dependency audit, Bandit, Docker build, Trivy and the container smoke test.
-- Only a successful push to `codex/production-readiness-foundation` can enter the Staging deploy job.
-- The job validates the Telegram token using Bot API `getMe` without logging the token, calls the two Render deploy hooks, then polls `/health/ready`.
-- Render runs `alembic upgrade head` as the API pre-deploy command. The API's readiness endpoint performs a real PostgreSQL `SELECT 1`.
-- The Telegram worker validates PostgreSQL connectivity at startup and during `/start`. Its reply reports the database check result.
-- This automation does not deploy to Production and does not enable payment or shipment operations.
+- CI runs lint, tests, local PostgreSQL migration checks, dependency audit, Bandit, Docker build, Trivy and a container smoke test.
+- The Staging deploy job is restricted to successful push or manual dispatch on `codex/production-readiness-foundation`.
+- It checks that `TELEGRAM_BOT_TOKEN` is present without printing it, validates the token with Telegram Bot API `getMe` without logging it, calls the two Render deploy hooks, then polls `/health/ready`.
+- `/health/ready` executes a real PostgreSQL `SELECT 1`; the Telegram worker checks the same database at startup and during `/start`.
+- The workflow does not create a database, run migrations on Supabase, deploy to Production, or enable payment/shipment operations.
 
-## Cost and limitations
+## Required settings inventory
 
-At the currently published Render rates, the initial baseline is approximately **US$20.30/month** before bandwidth/overages: two always-on 0.5 CPU / 512 MB services (about $7 each), a 256 MB paid Postgres instance (about $6), and 1 GB database storage (about $0.30). Confirm current pricing in the Render dashboard before provisioning. Free services are not selected because they can sleep and free Postgres is temporary; they are unsuitable for the requested continuously running bot and durable Staging data.
+| Name | Storage | Classification | Status |
+|---|---|---|---|
+| `TELEGRAM_BOT_TOKEN` | GitHub Repository Secret and Render worker secret | Secret | Owner reports GitHub secret added; not yet verified by a completed workflow. Render copy is not verified. |
+| `DATABASE_URL` | Render API and worker secret environment | Secret | Missing/unverified until correct Supabase project and least-privilege URI are established. |
+| `JWT_SIGNING_KEY` | Render API and worker generated secret | Secret | Render can generate at Blueprint creation; not verified because services are not provisioned. |
+| `RENDER_STAGING_API_DEPLOY_HOOK` | GitHub Repository Secret | Secret | Required after API service exists; not verified. |
+| `RENDER_STAGING_BOT_DEPLOY_HOOK` | GitHub Repository Secret | Secret | Required after worker exists; not verified. |
+| `STAGING_API_BASE_URL` | GitHub Actions repository variable | Variable | Required after API service exists; not verified. |
+| `APP_ENV` | Render service environment | Variable | Blueprint sets `staging`. |
+| `JWT_ISSUER` | Render service environment | Variable | Blueprint sets `gr000kdz-identity`. |
+| `JWT_AUDIENCE` | Render service environment | Variable | Blueprint sets `gr000kdz-api`. |
+| `MINIMUM_PROFIT_RATE` | Render API environment | Variable | Blueprint sets `0.15`. |
+| `LOG_LEVEL` | Render service environment | Variable | Blueprint sets `INFO`. |
+| `GITHUB_TOKEN` | GitHub Actions runtime | Ephemeral token | Automatically provided to the Gitleaks job; no user-created secret required. |
 
-This is a small Staging footprint, not a production capacity recommendation. Monitor memory and database connection usage and resize if the service restarts or reaches limits.
+Payment-provider credentials (`NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`) are not used by current application code or workflows. The checkout endpoint returns HTTP 501. Do not create or add those credentials until payment integration is implemented, sandbox requirements are defined, and separately approved.
 
 ## Operational verification
 
-1. Confirm both Render services show a successful live deploy.
-2. Request `https://<api-host>/health` and `/health/ready`; the latter must return HTTP 200 with `database: connected`.
-3. Open the Telegram bot and send `/start`. The reply must report the database as connected.
-4. Confirm the worker logs show polling started and no repeated database, authorization, or Telegram API errors.
-5. Confirm the CI run has a successful `deploy-staging` job.
-
-A valid `getMe` response proves the token is valid, not that the worker is polling. Do not label the bot live until the worker deploy is successful and a real Telegram `/start` response has been observed.
-
-## Secrets inventory
-
-| Name | Storage | Purpose |
-|---|---|---|
-| `TELEGRAM_BOT_TOKEN` | GitHub Repository Secret and Render worker secret | Bot API authentication |
-| `RENDER_STAGING_API_DEPLOY_HOOK` | GitHub Repository Secret | Trigger API deploy |
-| `RENDER_STAGING_BOT_DEPLOY_HOOK` | GitHub Repository Secret | Trigger worker deploy |
-| `STAGING_API_BASE_URL` | GitHub Actions repository variable | Public Staging readiness check |
-| `DATABASE_URL` | Render-generated database connection string, injected into API and worker | PostgreSQL connection |
-| `JWT_SIGNING_KEY` | Render-generated secret per service | API token verification configuration |
-
-Do not add payment provider keys, live merchant credentials, supplier credentials, or production secrets to this Staging setup.
+Do not mark Staging or the bot live until:
+1. Both Render services are running with successful deployments.
+2. `/health/ready` returns HTTP 200 and `database: connected`.
+3. The worker logs confirm polling started without repeated errors.
+4. A real Telegram `/start` receives the database-connected response.
+5. CI's `deploy-staging` job succeeds.
