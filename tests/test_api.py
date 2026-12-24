@@ -74,6 +74,7 @@ def test_pricing_endpoint() -> None:
     assert response.json()["sell_price"] == "115.00"
     assert response.json()["currency"] == "USD"
     assert response.json()["total_cost_usd"] == "100.00"
+    assert response.json()["profit_valid"] is True
 
 
 def test_pricing_rejects_unconverted_currency() -> None:
