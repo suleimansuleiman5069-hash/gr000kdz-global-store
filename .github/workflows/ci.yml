@@ -54,6 +54,16 @@ jobs:
         run: bandit -q -r app -ll
       - name: Build container image
         run: docker build --tag gr000kdz-global-store:${{ github.sha }} .
+      - name: Scan container image with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: gr000kdz-global-store:${{ github.sha }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
       - name: Container health smoke test
         run: |
           docker run -d --name gr000kdz-smoke -p 8000:8000 gr000kdz-global-store:${{ github.sha }}
