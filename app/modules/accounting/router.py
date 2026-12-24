@@ -12,5 +12,9 @@ class LedgerRequest(BaseModel):
 
 @router.post("/ledger/validate")
 async def validate_ledger(payload: LedgerRequest) -> dict[str, str]:
-    transaction_id = balanced_transaction(payload.lines)
-    return {"transaction_id": str(transaction_id), "status": "balanced"}
+    validation_id = balanced_transaction(payload.lines)
+    return {
+        "validation_id": str(validation_id),
+        "status": "validated_not_posted",
+        "posting_status": "not_posted",
+    }
