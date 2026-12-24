@@ -26,7 +26,9 @@ docker compose up --build
 ```
 
 API: `http://localhost:8000`
-Health: `http://localhost:8000/health`
+Liveness: `http://localhost:8000/health`
+Database readiness: `http://localhost:8000/health/ready`
+Public catalog: `http://localhost:8000/products`
 OpenAPI: `http://localhost:8000/docs`
 
 ## Local Python setup
