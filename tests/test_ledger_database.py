@@ -139,3 +139,39 @@ async def test_unbalanced_transaction_cannot_be_posted(database_engine: AsyncEng
                 text("UPDATE ledger_transactions SET status = 'posted' WHERE id = :id"),
                 {"id": transaction_id},
             )
+
+@pytest.mark.asyncio
+async def test_commerce_and_financial_tables_have_row_level_security(
+    database_engine: AsyncEngine,
+) -> None:
+    async with database_engine.connect() as connection:
+        result = await connection.execute(
+            text(
+                """
+                SELECT relname
+                FROM pg_class
+                WHERE relnamespace = 'public'::regnamespace
+                  AND relrowsecurity
+                  AND relname IN (
+                    'audit_events',
+                    'idempotency_records',
+                    'ledger_entries',
+                    'ledger_transactions',
+                    'suppliers',
+                    'categories',
+                    'products'
+                  )
+                """
+            )
+        )
+
+    protected_tables = set(result.scalars().all())
+    assert protected_tables == {
+        "audit_events",
+        "idempotency_records",
+        "ledger_entries",
+        "ledger_transactions",
+        "suppliers",
+        "categories",
+        "products",
+    }
