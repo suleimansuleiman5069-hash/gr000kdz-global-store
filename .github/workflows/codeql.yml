@@ -22,4 +22,15 @@ jobs:
         with:
           languages: python
           build-mode: none
-      - uses: github/codeql-action/analyze@v3
+      - name: Analyze without repository code-scanning upload
+        uses: github/codeql-action/analyze@v3
+        with:
+          upload: false
+      - name: Retain SARIF results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codeql-sarif
+          path: results/*.sarif
+          if-no-files-found: ignore
+          retention-days: 14
