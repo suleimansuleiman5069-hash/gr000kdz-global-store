@@ -33,3 +33,30 @@ def test_payment_is_not_activated() -> None:
 def test_shipping_is_not_activated() -> None:
     response = client.post("/shipping/shipments")
     assert response.status_code == 501
+
+
+def test_order_creation_fails_closed_until_payment_gate_exists() -> None:
+    response = client.post(
+        "/orders",
+        json={
+            "idempotency_key": "test-key",
+            "product_sku": "SKU-1",
+            "supplier_id": "supplier-1",
+            "destination_country": "DZ",
+        },
+    )
+    assert response.status_code == 501
+
+
+def test_supplier_endpoints_do_not_claim_in_memory_success() -> None:
+    created = client.post(
+        "/suppliers",
+        json={
+            "supplier_id": "supplier-1",
+            "name": "Example Supplier",
+            "settlement_terms_documented": True,
+        },
+    )
+    listed = client.get("/suppliers")
+    assert created.status_code == 501
+    assert listed.status_code == 501
