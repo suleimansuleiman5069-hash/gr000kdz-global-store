@@ -157,7 +157,7 @@ def upgrade() -> None:
     CREATE FUNCTION public.gr000kdz_prevent_posted_ledger_mutation()
     RETURNS trigger
     LANGUAGE plpgsql
-    AS $
+    AS $fn$
     DECLARE
       target_id uuid;
       current_status text;
@@ -185,7 +185,7 @@ def upgrade() -> None:
       IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
       RETURN NEW;
     END;
-    $;
+    $fn$;
     """)
     op.execute("""
     CREATE TRIGGER trg_ledger_entries_immutable
