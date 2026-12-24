@@ -1,8 +1,29 @@
+from datetime import datetime, timedelta, timezone
+
+import jwt
 from fastapi.testclient import TestClient
 
+from app.core.config import settings
 from app.main import app
 
 client = TestClient(app)
+
+
+def _auth_header(monkeypatch, *, role: str, subject: str) -> dict[str, str]:
+    key = "ci-test-signing-key-with-at-least-32-characters"
+    monkeypatch.setattr(settings, "jwt_signing_key", key)
+    token = jwt.encode(
+        {
+            "sub": subject,
+            "role": role,
+            "iss": settings.jwt_issuer,
+            "aud": settings.jwt_audience,
+            "exp": datetime.now(timezone.utc) + timedelta(minutes=5),
+        },
+        key,
+        algorithm="HS256",
+    )
+    return {"Authorization": f"Bearer {token}"}
 
 
 def test_health() -> None:
@@ -51,10 +72,45 @@ def test_user_cannot_self_assign_privileged_role() -> None:
     assert response.status_code == 422
 
 
-def test_public_user_provisioning_is_customer_only() -> None:
+def test_user_provisioning_requires_authenticated_identity() -> None:
     response = client.post("/users", json={"external_id": "customer-123"})
+    assert response.status_code == 401
+
+
+def test_customer_can_only_provision_own_identity(monkeypatch) -> None:
+    headers = _auth_header(monkeypatch, role="customer", subject="customer-123")
+    response = client.post(
+        "/users",
+        json={"external_id": "customer-123"},
+        headers=headers,
+    )
     assert response.status_code == 201
     assert response.json()["role"] == "customer"
+
+
+def test_customer_cannot_provision_another_identity(monkeypatch) -> None:
+    headers = _auth_header(monkeypatch, role="customer", subject="customer-123")
+    response = client.post(
+        "/users",
+        json={"external_id": "someone-else"},
+        headers=headers,
+    )
+    assert response.status_code == 403
+
+
+def test_customer_cannot_manage_products(monkeypatch) -> None:
+    headers = _auth_header(monkeypatch, role="customer", subject="customer-123")
+    response = client.post(
+        "/products",
+        json={"sku": "SKU-1", "name": "Example", "supplier_id": "hidden"},
+        headers=headers,
+    )
+    assert response.status_code == 403
+
+
+def test_supplier_directory_is_not_public() -> None:
+    response = client.get("/suppliers")
+    assert response.status_code == 401
 
 
 def test_payment_is_not_activated() -> None:
