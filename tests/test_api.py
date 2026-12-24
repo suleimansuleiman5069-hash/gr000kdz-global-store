@@ -23,6 +23,7 @@ def test_pricing_endpoint() -> None:
     )
     assert response.status_code == 200
     assert response.json()["sell_price"] == "109.25"
+    assert response.json()["profit_valid"] is True
 
 
 def test_payment_is_not_activated() -> None:
