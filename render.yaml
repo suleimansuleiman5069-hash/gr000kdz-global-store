@@ -5,16 +5,13 @@ services:
     plan: 0.5c-512mb
     region: frankfurt
     dockerCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
-    preDeployCommand: alembic upgrade head
     healthCheckPath: /health/ready
     autoDeploy: false
     envVars:
       - key: APP_ENV
         value: staging
       - key: DATABASE_URL
-        fromDatabase:
-          name: gr000kdz-staging-db
-          property: connectionString
+        sync: false
       - key: JWT_SIGNING_KEY
         generateValue: true
       - key: JWT_ISSUER
@@ -37,9 +34,7 @@ services:
       - key: APP_ENV
         value: staging
       - key: DATABASE_URL
-        fromDatabase:
-          name: gr000kdz-staging-db
-          property: connectionString
+        sync: false
       - key: TELEGRAM_BOT_TOKEN
         sync: false
       - key: JWT_SIGNING_KEY
@@ -50,12 +45,3 @@ services:
         value: gr000kdz-api
       - key: LOG_LEVEL
         value: INFO
-
-databases:
-  - name: gr000kdz-staging-db
-    databaseName: gr000kdz_staging
-    user: gr000kdz_app
-    plan: basic-256mb
-    region: frankfurt
-    postgresMajorVersion: "16"
-    diskSizeGB: 1
