@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.auth import Principal, require_roles
 from app.core.database import get_session
 from app.core.models import Product
 
@@ -58,9 +59,10 @@ async def get_product(
 
 
 @router.post("", status_code=501)
-async def create_product(payload: ProductCreate) -> None:
-    # Product writes stay disabled until authenticated supplier/admin
-    # authorization and durable inventory reservation are implemented.
+async def create_product(
+    payload: ProductCreate,
+    _: Annotated[Principal, Depends(require_roles("admin", "operator"))],
+) -> None:
     raise HTTPException(
         status_code=501,
         detail="Product creation is disabled until supplier authorization and inventory controls are implemented.",
