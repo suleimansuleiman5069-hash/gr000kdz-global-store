@@ -15,18 +15,43 @@ def required_profit(total_cost: Decimal, minimum_profit_rate: Decimal) -> Decima
     return max(MINIMUM_PROFIT_USD, total_cost * minimum_profit_rate)
 
 
+def _total_cost(
+    supplier_cost: Decimal,
+    shipping_cost: Decimal,
+    fees: Decimal,
+    payment_fee: Decimal = Decimal("0"),
+    fx_risk_reserve: Decimal = Decimal("0"),
+    refund_risk_reserve: Decimal = Decimal("0"),
+    platform_cost: Decimal = Decimal("0"),
+) -> Decimal:
+    components = (
+        supplier_cost,
+        shipping_cost,
+        fees,
+        payment_fee,
+        fx_risk_reserve,
+        refund_risk_reserve,
+        platform_cost,
+    )
+    if any(component < 0 for component in components):
+        raise ProfitPolicyError("cost components cannot be negative")
+    return sum(components, Decimal("0"))
+
+
 def calculate_sell_price(
     supplier_cost: Decimal,
     shipping_cost: Decimal,
     fees: Decimal,
     minimum_profit_rate: Decimal,
+    payment_fee: Decimal = Decimal("0"),
+    fx_risk_reserve: Decimal = Decimal("0"),
+    refund_risk_reserve: Decimal = Decimal("0"),
+    platform_cost: Decimal = Decimal("0"),
 ) -> Decimal:
-    if minimum_profit_rate < 0:
-        raise ProfitPolicyError("minimum_profit_rate cannot be negative")
-    if supplier_cost < 0 or shipping_cost < 0 or fees < 0:
-        raise ProfitPolicyError("cost components cannot be negative")
-
-    total_cost = supplier_cost + shipping_cost + fees
+    total_cost = _total_cost(
+        supplier_cost, shipping_cost, fees, payment_fee,
+        fx_risk_reserve, refund_risk_reserve, platform_cost,
+    )
     sell_price = total_cost + required_profit(total_cost, minimum_profit_rate)
     return sell_price.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
@@ -37,12 +62,15 @@ def validate_profit(
     shipping_cost: Decimal,
     fees: Decimal,
     minimum_profit_rate: Decimal,
+    payment_fee: Decimal = Decimal("0"),
+    fx_risk_reserve: Decimal = Decimal("0"),
+    refund_risk_reserve: Decimal = Decimal("0"),
+    platform_cost: Decimal = Decimal("0"),
 ) -> bool:
     if sell_price < 0:
         raise ProfitPolicyError("sell_price cannot be negative")
-    if supplier_cost < 0 or shipping_cost < 0 or fees < 0:
-        raise ProfitPolicyError("cost components cannot be negative")
-
-    total_cost = supplier_cost + shipping_cost + fees
-    gross_profit = sell_price - total_cost
-    return gross_profit >= required_profit(total_cost, minimum_profit_rate)
+    total_cost = _total_cost(
+        supplier_cost, shipping_cost, fees, payment_fee,
+        fx_risk_reserve, refund_risk_reserve, platform_cost,
+    )
+    return sell_price - total_cost >= required_profit(total_cost, minimum_profit_rate)
