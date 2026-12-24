@@ -1,3 +1,4 @@
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -31,7 +32,7 @@ class ProductPublic(BaseModel):
 @router.get("", response_model=list[ProductPublic])
 async def list_products(
     limit: int = Query(default=24, ge=1, le=100),
-    session: AsyncSession = Depends(get_session),
+    session: Annotated[AsyncSession, Depends(get_session)],
 ) -> list[Product]:
     result = await session.execute(
         select(Product)
