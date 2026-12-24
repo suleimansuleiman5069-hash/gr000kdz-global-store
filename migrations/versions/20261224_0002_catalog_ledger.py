@@ -168,6 +168,11 @@ def upgrade() -> None:
         target_id := OLD.transaction_id;
       END IF;
 
+      IF TG_OP = 'UPDATE' AND NEW.transaction_id <> OLD.transaction_id THEN
+        RAISE EXCEPTION 'ledger entries cannot be moved between transactions'
+          USING ERRCODE = '55000';
+      END IF;
+
       SELECT status INTO current_status
         FROM public.ledger_transactions
         WHERE id = target_id;
