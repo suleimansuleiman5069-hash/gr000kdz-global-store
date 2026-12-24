@@ -60,3 +60,14 @@ def test_supplier_endpoints_do_not_claim_in_memory_success() -> None:
     listed = client.get("/suppliers")
     assert created.status_code == 501
     assert listed.status_code == 501
+
+def test_non_durable_resource_creation_fails_closed() -> None:
+    cases = [
+        ("/products", {"sku": "SKU-1", "name": "Item", "supplier_id": "supplier-1"}),
+        ("/users", {"external_id": "external-1", "role": "customer"}),
+        ("/countries", {"code": "DZ", "name": "Algeria"}),
+        ("/coverage", {"supplier_id": "supplier-1", "country_code": "DZ"}),
+    ]
+    for path, payload in cases:
+        response = client.post(path, json=payload)
+        assert response.status_code == 501
