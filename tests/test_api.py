@@ -89,10 +89,12 @@ def test_pricing_rejects_unconverted_currency() -> None:
     assert response.status_code == 422
 
 
-def test_user_cannot_self_assign_privileged_role() -> None:
+def test_user_cannot_self_assign_privileged_role(monkeypatch) -> None:
+    headers = _auth_header(monkeypatch, role="customer", subject="customer-123")
     response = client.post(
         "/users",
         json={"external_id": "customer-123", "role": "operator"},
+        headers=headers,
     )
     assert response.status_code == 422
 
