@@ -78,3 +78,95 @@ jobs:
           docker logs gr000kdz-smoke
           docker rm -f gr000kdz-smoke
           exit 1
+
+  deploy-staging:
+    needs: quality-and-tests
+    if: github.event_name == 'push' && github.ref == 'refs/heads/codex/production-readiness-foundation'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: staging
+    steps:
+      - name: Verify Telegram secret exists without exposing it
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os
+          import sys
+          token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+          if not token:
+              print("::error::Repository secret TELEGRAM_BOT_TOKEN is missing or unavailable to this workflow.")
+              sys.exit(1)
+          print("TELEGRAM_BOT_TOKEN: configured (value not displayed).")
+          PY
+      - name: Verify Telegram token with Bot API without printing it
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import sys
+          import urllib.request
+          token = os.environ["TELEGRAM_BOT_TOKEN"]
+          request = urllib.request.Request(
+              "https://api.telegram.org/bot" + token + "/getMe",
+              headers={"Accept": "application/json"},
+          )
+          try:
+              with urllib.request.urlopen(request, timeout=15) as response:
+                  payload = json.loads(response.read())
+              if not payload.get("ok"):
+                  raise ValueError("Telegram API rejected the token")
+              bot = payload.get("result", {})
+              print("Telegram token valid; bot username: @" + str(bot.get("username", "unknown")))
+          except Exception:
+              print("::error::Telegram Bot API validation failed; token value was not logged.")
+              sys.exit(1)
+          PY
+      - name: Require Staging deployment configuration
+        env:
+          API_DEPLOY_HOOK: ${{ secrets.RENDER_STAGING_API_DEPLOY_HOOK }}
+          BOT_DEPLOY_HOOK: ${{ secrets.RENDER_STAGING_BOT_DEPLOY_HOOK }}
+          API_BASE_URL: ${{ vars.STAGING_API_BASE_URL }}
+        run: |
+          python - <<'PY'
+          import os
+          import sys
+          missing = [
+              name for name, value in {
+                  "RENDER_STAGING_API_DEPLOY_HOOK": os.getenv("API_DEPLOY_HOOK"),
+                  "RENDER_STAGING_BOT_DEPLOY_HOOK": os.getenv("BOT_DEPLOY_HOOK"),
+                  "STAGING_API_BASE_URL (Actions variable)": os.getenv("API_BASE_URL"),
+              }.items() if not value
+          ]
+          if missing:
+              print("::error::Staging deployment is not configured. Missing: " + ", ".join(missing))
+              sys.exit(1)
+          print("Staging deployment configuration: present.")
+          PY
+      - name: Trigger API and Telegram worker deployments
+        env:
+          API_DEPLOY_HOOK: ${{ secrets.RENDER_STAGING_API_DEPLOY_HOOK }}
+          BOT_DEPLOY_HOOK: ${{ secrets.RENDER_STAGING_BOT_DEPLOY_HOOK }}
+        run: |
+          for hook in "$API_DEPLOY_HOOK" "$BOT_DEPLOY_HOOK"; do
+            code=$(curl --silent --show-error --output /dev/null --write-out "%{http_code}" --request POST "$hook")
+            case "$code" in
+              2*) echo "Render deploy hook accepted (HTTP $code)." ;;
+              *) echo "::error::Render deploy hook failed (HTTP $code)."; exit 1 ;;
+            esac
+          done
+      - name: Wait for Staging API and PostgreSQL readiness
+        env:
+          API_BASE_URL: ${{ vars.STAGING_API_BASE_URL }}
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent --show-error "$API_BASE_URL/health/ready"; then
+              echo
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Staging API did not become ready within 10 minutes."
+          exit 1
