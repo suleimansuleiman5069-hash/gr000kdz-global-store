@@ -53,6 +53,10 @@ jobs:
         run: pytest --cov=app --cov-report=term-missing --cov-report=xml
       - name: Verify migration rollback and re-apply
         run: |
+          # This database is disposable CI-only state. Remove ledger fixtures
+          # created by integration tests before rolling back the schema that
+          # introduced their parent transaction table.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "TRUNCATE TABLE ledger_entries"
           alembic downgrade 20261224_0001
           alembic upgrade head
       - name: Audit resolved dependencies
