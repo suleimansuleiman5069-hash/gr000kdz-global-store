@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://gr000kdz:change-me@localhost:5432/gr000kdz"
     telegram_bot_token: str | None = None
     jwt_signing_key: str = "development-only-key-change-before-deployment"
+    jwt_issuer: str = "gr000kdz-identity"
+    jwt_audience: str = "gr000kdz-api"
     minimum_profit_rate: float = Field(default=0.15, ge=0)
     log_level: str = "INFO"
 
