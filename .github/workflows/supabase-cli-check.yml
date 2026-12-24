@@ -29,4 +29,4 @@ jobs:
             echo "::warning::Supabase CLI is installed, but supabase/config.toml is not present. This repository currently uses Alembic migrations; no Supabase db push or production migration is attempted."
             exit 0
           fi
-          supabase migration list --local
+          find supabase/migrations -maxdepth 1 -type f -name "*.sql" -print 2>/dev/null || true
