@@ -3,8 +3,6 @@ from pydantic import BaseModel
 
 router = APIRouter(prefix="/suppliers", tags=["suppliers"])
 
-_SUPPLIERS: dict[str, dict[str, str]] = {}
-
 
 class SupplierCreate(BaseModel):
     supplier_id: str
@@ -13,19 +11,18 @@ class SupplierCreate(BaseModel):
 
 
 @router.post("", status_code=201)
-async def create_supplier(payload: SupplierCreate) -> dict[str, str]:
-    if len(_SUPPLIERS) >= 5 and payload.supplier_id not in _SUPPLIERS:
-        raise HTTPException(status_code=409, detail="initial supplier limit is five")
-    if not payload.settlement_terms_documented:
-        raise HTTPException(status_code=422, detail="settlement terms must be documented")
-    _SUPPLIERS[payload.supplier_id] = {
-        "supplier_id": payload.supplier_id,
-        "name": payload.name,
-        "settlement_model": "post_sale",
-    }
-    return _SUPPLIERS[payload.supplier_id]
+async def create_supplier(payload: SupplierCreate) -> None:
+    # In-memory supplier records are not durable and must not be represented
+    # as production supplier data.
+    raise HTTPException(
+        status_code=501,
+        detail="Supplier management is disabled until durable persistence and audit logging are implemented.",
+    )
 
 
 @router.get("")
-async def list_suppliers() -> dict[str, list[dict[str, str]]]:
-    return {"suppliers": list(_SUPPLIERS.values())}
+async def list_suppliers() -> None:
+    raise HTTPException(
+        status_code=501,
+        detail="Supplier listing is disabled until durable persistence is implemented.",
+    )
