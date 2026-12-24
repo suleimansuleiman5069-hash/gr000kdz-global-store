@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 router = APIRouter(prefix="/orders", tags=["orders"])
@@ -12,12 +12,10 @@ class OrderCreate(BaseModel):
 
 
 @router.post("", status_code=201)
-async def create_order(payload: OrderCreate) -> dict[str, str]:
-    if len(payload.destination_country) != 2:
-        raise ValueError("destination_country must use ISO 3166-1 alpha-2 format")
-    return {
-        "status": "pending_supplier_acceptance",
-        "inventory_model": "zero_inventory",
-        "supplier_id": payload.supplier_id,
-        "idempotency_key": payload.idempotency_key,
-    }
+async def create_order(payload: OrderCreate) -> None:
+    # Do not acknowledge or create an order until persistence, idempotency,
+    # verified payment state, and supplier-fulfillment gating are implemented.
+    raise HTTPException(
+        status_code=501,
+        detail="Order creation is disabled until durable idempotency and payment verification are implemented.",
+    )
