@@ -13,7 +13,25 @@ concurrency:
 jobs:
   quality-and-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: gr000kdz
+          POSTGRES_USER: gr000kdz
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gr000kdz -d gr000kdz"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://gr000kdz:ci-only-password@localhost:5432/gr000kdz
+      APP_ENV: test
+      JWT_SIGNING_KEY: ci-only-key-not-for-deployment
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -24,9 +42,29 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]" pytest-cov pip-audit bandit
-      - run: ruff check .
-      - run: pytest --cov=app --cov-report=term-missing --cov-report=xml
-      - run: pip-audit
-      - run: bandit -q -r app -ll
+      - name: Lint
+        run: ruff check .
+      - name: Test with coverage
+        run: pytest --cov=app --cov-report=term-missing --cov-report=xml
+      - name: Apply database migrations
+        run: alembic upgrade head
+      - name: Audit resolved dependencies
+        run: pip-audit --skip-editable
+      - name: Python security lint
+        run: bandit -q -r app -ll
       - name: Build container image
         run: docker build --tag gr000kdz-global-store:${{ github.sha }} .
+      - name: Container health smoke test
+        run: |
+          docker run -d --name gr000kdz-smoke -p 8000:8000 gr000kdz-global-store:${{ github.sha }}
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent http://127.0.0.1:8000/health; then
+              docker logs gr000kdz-smoke
+              docker rm -f gr000kdz-smoke
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs gr000kdz-smoke
+          docker rm -f gr000kdz-smoke
+          exit 1
