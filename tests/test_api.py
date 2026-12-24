@@ -1,9 +1,11 @@
 from datetime import datetime, timedelta, timezone
+from unittest.mock import AsyncMock
 
 import jwt
+from sqlalchemy.exc import SQLAlchemyError
 from fastapi.testclient import TestClient
 
-from app.core.config import settings
+from app.core.config import Settings, settings
 from app.main import app
 
 client = TestClient(app)
@@ -30,6 +32,28 @@ def test_health() -> None:
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_readiness_reports_database_connected(monkeypatch) -> None:
+    monkeypatch.setattr("app.main.database_is_ready", AsyncMock(return_value=True))
+    response = client.get("/health/ready")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ready", "database": "connected"}
+
+
+def test_readiness_fails_closed_when_database_is_unavailable(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "app.main.database_is_ready",
+        AsyncMock(side_effect=SQLAlchemyError("database unavailable")),
+    )
+    response = client.get("/health/ready")
+    assert response.status_code == 503
+    assert response.json() == {"status": "not_ready", "database": "unavailable"}
+
+
+def test_render_postgres_url_is_normalized_for_asyncpg() -> None:
+    configured = Settings(database_url="postgresql://user:pass@db.example:5432/store")
+    assert configured.database_url == "postgresql+asyncpg://user:pass@db.example:5432/store"
 
 
 def test_pricing_endpoint() -> None:
