@@ -4,8 +4,10 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.pool import NullPool
 
-from app.core.database import engine
+from app.core.config import settings
 
 pytestmark = pytest.mark.skipif(
     os.getenv("RUN_DB_INTEGRATION_TESTS") != "1",
@@ -13,9 +15,11 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-async def _create_posted_transaction(amount_minor: int = 1000):
+async def _create_posted_transaction(
+    database_engine: AsyncEngine, amount_minor: int = 1000
+):
     transaction_id = uuid4()
-    async with engine.begin() as connection:
+    async with database_engine.begin() as connection:
         await connection.execute(
             text(
                 """
@@ -57,9 +61,16 @@ async def _create_posted_transaction(amount_minor: int = 1000):
     return transaction_id
 
 
+@pytest.fixture
+async def database_engine():
+    test_engine = create_async_engine(settings.database_url, poolclass=NullPool)
+    yield test_engine
+    await test_engine.dispose()
+
+
 @pytest.mark.asyncio
-async def test_posted_ledger_rejects_new_entries() -> None:
-    transaction_id = await _create_posted_transaction()
+async def test_posted_ledger_rejects_new_entries(database_engine: AsyncEngine) -> None:
+    transaction_id = await _create_posted_transaction(database_engine)
 
     with pytest.raises(DBAPIError):
         async with engine.begin() as connection:
@@ -76,8 +87,8 @@ async def test_posted_ledger_rejects_new_entries() -> None:
 
 
 @pytest.mark.asyncio
-async def test_posted_ledger_transaction_is_immutable() -> None:
-    transaction_id = await _create_posted_transaction()
+async def test_posted_ledger_transaction_is_immutable(database_engine: AsyncEngine) -> None:
+    transaction_id = await _create_posted_transaction(database_engine)
 
     with pytest.raises(DBAPIError):
         async with engine.begin() as connection:
@@ -88,7 +99,7 @@ async def test_posted_ledger_transaction_is_immutable() -> None:
 
 
 @pytest.mark.asyncio
-async def test_unbalanced_transaction_cannot_be_posted() -> None:
+async def test_unbalanced_transaction_cannot_be_posted(database_engine: AsyncEngine) -> None:
     transaction_id = uuid4()
 
     with pytest.raises(DBAPIError):
