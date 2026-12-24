@@ -1,0 +1,5 @@
+[allowlist]
+description = "Exact non-production JWT signing fixture used by tests only; not a credential."
+regexTarget = "secret"
+regexes = ['''^ci-test-signing-key-with-at-least-32-characters$''']
+paths = ['''^tests/test_api\.py$''']
