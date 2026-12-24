@@ -31,8 +31,8 @@ class ProductPublic(BaseModel):
 
 @router.get("", response_model=list[ProductPublic])
 async def list_products(
-    limit: int = Query(default=24, ge=1, le=100),
     session: Annotated[AsyncSession, Depends(get_session)],
+    limit: int = Query(default=24, ge=1, le=100),
 ) -> list[Product]:
     result = await session.execute(
         select(Product)
