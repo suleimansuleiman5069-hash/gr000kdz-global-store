@@ -51,7 +51,7 @@ def get_current_principal(
 
     subject = claims.get("sub")
     role = claims.get("role")
-    if not isinstance(subject, str) or not subject or role not in _ALLOWED_ROLES:
+    if not isinstance(subject, str) or not subject or not isinstance(role, str) or role not in _ALLOWED_ROLES:
         raise HTTPException(status_code=401, detail="Invalid access-token claims")
     return Principal(subject=subject, role=role)
 
