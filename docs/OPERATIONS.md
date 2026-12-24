@@ -19,6 +19,7 @@ persistent commerce workflows. Do not expose the API publicly or accept customer
 | pip-audit | CI | Audit of resolved third-party Python dependencies; editable local project is excluded |
 | Bandit | CI | Python security lint |
 | Docker | CI | Image build and HTTP health smoke test |
+| Trivy | CI | CRITICAL/HIGH OS and library vulnerability scan of the built image |
 | PostgreSQL 16 | CI service | Applies Alembic migrations against an ephemeral database |
 
 Dependency Review was removed because GitHub returned that it is unsupported for this
