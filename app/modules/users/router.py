@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -12,15 +14,14 @@ class UserCreate(BaseModel):
     external_id: str = Field(min_length=1, max_length=128)
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=501)
 async def create_user(
     payload: UserCreate,
-    principal: Principal = Depends(get_current_principal),
-) -> dict[str, str]:
+    principal: Annotated[Principal, Depends(get_current_principal)],
+) -> None:
     if payload.external_id != principal.subject:
         raise HTTPException(status_code=403, detail="Users may only provision their own identity")
-    return {
-        "external_id": principal.subject,
-        "role": "customer",
-        "status": "provisioning",
-    }
+    raise HTTPException(
+        status_code=501,
+        detail="User provisioning is disabled until durable identity mapping and audit logging are implemented.",
+    )
