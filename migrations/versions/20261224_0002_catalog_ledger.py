@@ -157,24 +157,56 @@ def upgrade() -> None:
     CREATE FUNCTION public.gr000kdz_prevent_posted_ledger_mutation()
     RETURNS trigger
     LANGUAGE plpgsql
-    AS $$
-    DECLARE current_status text;
+    AS $
+    DECLARE
+      target_id uuid;
+      current_status text;
     BEGIN
-      SELECT status INTO current_status FROM public.ledger_transactions
-      WHERE id = OLD.transaction_id;
+      IF TG_OP = 'INSERT' THEN
+        target_id := NEW.transaction_id;
+      ELSE
+        target_id := OLD.transaction_id;
+      END IF;
+
+      SELECT status INTO current_status
+        FROM public.ledger_transactions
+        WHERE id = target_id;
+
       IF current_status = 'posted' THEN
         RAISE EXCEPTION 'posted ledger entries are immutable; create a reversal transaction'
+          USING ERRCODE = '55000';
+      END IF;
+
+      IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+      RETURN NEW;
+    END;
+    $;
+    """)
+    op.execute("""
+    CREATE TRIGGER trg_ledger_entries_immutable
+    BEFORE INSERT OR UPDATE OR DELETE ON public.ledger_entries
+    FOR EACH ROW EXECUTE FUNCTION public.gr000kdz_prevent_posted_ledger_mutation();
+    """)
+
+    op.execute("""
+    CREATE FUNCTION public.gr000kdz_prevent_posted_transaction_mutation()
+    RETURNS trigger
+    LANGUAGE plpgsql
+    AS $
+    BEGIN
+      IF OLD.status = 'posted' THEN
+        RAISE EXCEPTION 'posted ledger transactions are immutable; create a reversal transaction'
           USING ERRCODE = '55000';
       END IF;
       IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
       RETURN NEW;
     END;
-    $$;
+    $;
     """)
     op.execute("""
-    CREATE TRIGGER trg_ledger_entries_immutable
-    BEFORE UPDATE OR DELETE ON public.ledger_entries
-    FOR EACH ROW EXECUTE FUNCTION public.gr000kdz_prevent_posted_ledger_mutation();
+    CREATE TRIGGER trg_ledger_transactions_immutable
+    BEFORE UPDATE OR DELETE ON public.ledger_transactions
+    FOR EACH ROW EXECUTE FUNCTION public.gr000kdz_prevent_posted_transaction_mutation();
     """)
 
     op.execute("""
