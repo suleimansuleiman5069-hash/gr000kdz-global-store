@@ -1,11 +1,11 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from app.core.auth import Principal, require_roles
 
 router = APIRouter(prefix="/suppliers", tags=["suppliers"])
-
-_SUPPLIERS: dict[str, dict[str, str]] = {}
 
 
 class SupplierCreate(BaseModel):
@@ -14,25 +14,22 @@ class SupplierCreate(BaseModel):
     settlement_terms_documented: bool = False
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=501)
 async def create_supplier(
     payload: SupplierCreate,
-    _: Principal = Depends(require_roles("admin", "operator")),
-) -> dict[str, str]:
-    if len(_SUPPLIERS) >= 5 and payload.supplier_id not in _SUPPLIERS:
-        raise HTTPException(status_code=409, detail="initial supplier limit is five")
-    if not payload.settlement_terms_documented:
-        raise HTTPException(status_code=422, detail="settlement terms must be documented")
-    _SUPPLIERS[payload.supplier_id] = {
-        "supplier_id": payload.supplier_id,
-        "name": payload.name,
-        "settlement_model": "post_sale",
-    }
-    return _SUPPLIERS[payload.supplier_id]
+    _: Annotated[Principal, Depends(require_roles("admin", "operator"))],
+) -> None:
+    raise HTTPException(
+        status_code=501,
+        detail="Supplier management is disabled until durable persistence, verification, and audit logging are implemented.",
+    )
 
 
-@router.get("")
+@router.get("", status_code=501)
 async def list_suppliers(
-    _: Principal = Depends(require_roles("admin", "operator", "auditor")),
-) -> dict[str, list[dict[str, str]]]:
-    return {"suppliers": list(_SUPPLIERS.values())}
+    _: Annotated[Principal, Depends(require_roles("admin", "operator", "auditor"))],
+) -> None:
+    raise HTTPException(
+        status_code=501,
+        detail="Supplier listing is disabled until durable persistence is implemented.",
+    )
