@@ -1,0 +1,38 @@
+from decimal import Decimal
+
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+
+from app.core.profit_engine import calculate_sell_price, validate_profit
+
+router = APIRouter(prefix="/pricing", tags=["pricing"])
+
+
+class PriceRequest(BaseModel):
+    supplier_cost: Decimal = Field(ge=0)
+    shipping_cost: Decimal = Field(ge=0)
+    fees: Decimal = Field(ge=0)
+    minimum_profit_rate: Decimal = Field(default=Decimal("0.15"), ge=0)
+
+
+@router.post("/calculate")
+async def calculate_price(payload: PriceRequest) -> dict[str, str | bool]:
+    sell_price = calculate_sell_price(
+        payload.supplier_cost,
+        payload.shipping_cost,
+        payload.fees,
+        payload.minimum_profit_rate,
+    )
+    return {
+        "sell_price": str(sell_price),
+        "minimum_profit_enforced": True,
+        "profit_valid": str(
+            validate_profit(
+                sell_price,
+                payload.supplier_cost,
+                payload.shipping_cost,
+                payload.fees,
+                payload.minimum_profit_rate,
+            )
+        ),
+    }
