@@ -19,7 +19,7 @@ The application uses SQLAlchemy/asyncpg through `DATABASE_URL`. The intended val
 - Do not use a Supabase service-role API key as a PostgreSQL password.
 - Prefer a Supplied Supabase connection option compatible with the runtime network and asyncpg; use the exact URI shown by the Supabase dashboard.
 - The Supabase project identity, schema, RLS, grants, and Alembic history must be inspected before any migration is applied.
-- The repository's initial migration creates `audit_events`, `idempotency_records`, and `ledger_entries`. It must not be applied to the existing Supabase project until schema drift and ownership are reviewed.
+- The migration chain creates audit/idempotency records, ledger transactions and entries, supplier/category/product catalog tables, PostgreSQL double-entry balance and immutability triggers, and enables RLS on protected tables. It must not be applied to the existing Supabase project until schema drift, existing RLS policies, grants, ownership and Alembic history are reviewed.
 - The CI PostgreSQL service is temporary, isolated to one GitHub Actions job, populated only with test data, and destroyed when that job ends. It is not a second hosted database and is never configured with Supabase credentials.
 
 The connected Supabase integration has not yet exposed a project identifiable as GR000KdZ Global Store. Therefore the production database connection remains unverified; no Supabase query or migration has been run.
