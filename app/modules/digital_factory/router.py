@@ -64,6 +64,21 @@ _DRAFTS: dict[str, dict] = {
         "status": "published",
         "publishable": True,
         "published_at": "2026-12-25T19:17:00Z",
+    },
+    "DIGITAL-AI-AGENT-REVENUE-CHECKLIST": {
+        "sku": "DIGITAL-AI-AGENT-REVENUE-CHECKLIST",
+        "title": "AI Agent Revenue Checklist: From Zero to Paid Work",
+        "description": "Original practical checklist for building and monetizing AI agents. Covers discovery, packaging, pricing, delivery, and payment rules. Reviewed 2026-12-25. Quality and rights gates passed. No internal systems.",
+        "product_type": "guide",
+        "license_type": "original",
+        "quality_passed": True,
+        "rights_cleared": True,
+        "base_price_minor": 1200,
+        "content_preview": "Opportunity scan, packaging, pricing with net margin, delivery gates, payment verification, scaling rules.",
+        "reviewed_at": "2026-12-25T21:20:00Z",
+        "status": "published",
+        "publishable": True,
+        "published_at": "2026-12-25T21:20:00Z",
     }
 }
 
