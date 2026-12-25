@@ -1,6 +1,10 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.core.config import settings
 from app.modules.accounting.router import router as accounting_router
 from app.modules.analytics.router import router as analytics_router
 from app.modules.countries.router import router as countries_router
@@ -13,11 +17,31 @@ from app.modules.shipping.router import router as shipping_router
 from app.modules.suppliers.router import router as suppliers_router
 from app.modules.users.router import router as users_router
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Fail-fast security checks for production
+    settings.require_production_secrets()
+    yield
+
+
 app = FastAPI(
     title="GR000KdZ Global Store",
-    version="0.1.0",
-    docs_url="/docs",
+    version="0.2.0",
+    docs_url="/docs" if not settings.is_production else None,
+    redoc_url=None,
+    lifespan=lifespan,
 )
+
+if settings.cors_origins:
+    origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+    )
 
 
 @app.exception_handler(ValueError)
@@ -27,7 +51,13 @@ async def value_error_handler(_: Request, exc: ValueError) -> JSONResponse:
 
 @app.get("/health")
 async def health() -> dict[str, str]:
-    return {"status": "ok"}
+    return {"status": "ok", "version": "0.2.0", "env": settings.app_env}
+
+
+@app.get("/ready")
+async def ready() -> dict[str, str]:
+    # Extend later with DB ping
+    return {"status": "ready"}
 
 
 for router in (

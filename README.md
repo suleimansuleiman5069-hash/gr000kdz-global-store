@@ -1,59 +1,82 @@
 # GR000KdZ Global Store
 
-Infrastructure foundation for a modular, zero-inventory cross-border store.
+Modular, zero-inventory cross-border store platform (FastAPI + aiogram + PostgreSQL).
 
-## Scope
+## Current status (v0.2.0)
 
-This repository implements the platform skeleton only. It does not execute payments, create supplier
-debts, purchase inventory, ship orders, or expose a public production service.
+- Infrastructure foundation + expanded domain models (User, Product, Order, Payment)
+- Telegram bot with Arabic UX, category/product/country flow (sandbox mode)
+- Pricing engine, ledger primitives, supplier matching hooks
+- Payments & shipping intentionally gated (501) until secrets + authorization
+- CI: lint, tests, dependency review, Trivy fs scan
+- Security: production fail-fast for weak JWT/DB credentials, CORS opt-in, docs disabled in prod
+
+**This build does not execute live payments, create supplier debts, purchase inventory, or ship orders.**
 
 ## Architecture
 
 - FastAPI modular monolith
-- Telegram bot through aiogram
-- PostgreSQL with async SQLAlchemy and Alembic
+- Telegram bot (aiogram 3)
+- PostgreSQL + async SQLAlchemy + Alembic
 - Docker Compose for local development
 - Zero inventory: suppliers own stock and fulfill after customer sale
-- Supplier settlement is post-sale only
-- Supplier-to-country matching and a minimum-profit pricing engine
-- Idempotency, audit events, least-privilege identities, and double-entry ledger primitives
+- Supplier settlement post-sale only
+- Minimum-profit pricing engine + double-entry ledger primitives
+- Idempotency + audit event tables
 
 ## Quick start
 
 ```bash
 cp .env.example .env
+# set TELEGRAM_BOT_TOKEN if running the bot
 docker compose up --build
 ```
 
-API: `http://localhost:8000`
-Health: `http://localhost:8000/health`
-OpenAPI: `http://localhost:8000/docs`
+- API: http://localhost:8000
+- Health: http://localhost:8000/health
+- OpenAPI: http://localhost:8000/docs (disabled when APP_ENV=production)
 
-## Local Python setup
+Bot (profile):
+
+```bash
+docker compose --profile bot up bot
+# or: python -m app.telegram_bot
+```
+
+## Local Python
 
 ```bash
 python -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 pytest -q
 ruff check .
+ruff format --check .
 ```
 
-## Operations
-
-Database migrations:
+## Migrations
 
 ```bash
 alembic upgrade head
 ```
 
-Telegram bot (requires `TELEGRAM_BOT_TOKEN`):
-
-```bash
-python -m app.telegram_bot
-```
+New tables (Users/Products/Orders/Payments) require a follow-up migration before persistence is enabled.
 
 ## Security
 
-Use an external secrets manager in deployed environments. `.env.example` contains placeholders only.
-No secret should be committed to Git. Deployments must assign separate database roles and API identities
-with least privilege. Payment and shipping integrations are intentionally not implemented.
+- Never commit secrets. Use external secrets manager in deployed environments.
+- `JWT_SIGNING_KEY` and `DATABASE_URL` are validated at startup in production.
+- Payment webhooks must verify signatures before any state change.
+- Least-privilege DB roles and separate API identities are required for production.
+
+## Roadmap (next engineering cycles)
+
+1. Alembic migration for domain tables + repository layer
+2. Wire order create → pricing → supplier match → payment intent (NOWPayments)
+3. Order Guardian (status machine, refunds, dispute window)
+4. Real catalog from DB + Telegram inline product cards
+5. Monitoring (structured logs, Sentry/error tracking), staging environment
+6. Hardening: rate limits, auth for admin routes, secret rotation
+
+## License / ownership
+
+Private — GR000KdZ / GR000KDZ_OFFICIAL
