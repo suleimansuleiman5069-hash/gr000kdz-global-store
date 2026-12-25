@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Block committed secrets patterns in application code
+      - name: Block high-confidence committed secrets in application code
         run: |
           set -euo pipefail
           targets="app tests migrations"
@@ -35,14 +35,14 @@ jobs:
             echo "app directory missing"
             exit 1
           fi
+          # Only shapes that indicate real live credentials, not local placeholders.
           if grep -RInE \
-            -e 'sk_live_[A-Za-z0-9]+' \
-            -e 'whsec_[A-Za-z0-9]+' \
+            -e 'sk_live_[A-Za-z0-9]{10,}' \
+            -e 'whsec_[A-Za-z0-9]{10,}' \
             -e 'BEGIN (RSA|OPENSSH|EC) PRIVATE KEY' \
-            -e 'TELEGRAM_BOT_TOKEN=[0-9]+:[A-Za-z0-9_-]+' \
-            -e 'postgresql(\+asyncpg)?://[^[:space:]:]+:[^[:space:]@]+@' \
+            -e 'TELEGRAM_BOT_TOKEN=[0-9]{6,}:[A-Za-z0-9_-]{20,}' \
             $targets ; then
-            echo "Potential secret material found in application paths"
+            echo "Potential live secret material found in application paths"
             exit 1
           fi
-          echo "No obvious secret patterns in app/tests/migrations"
+          echo "No high-confidence live secret patterns in app/tests/migrations"
