@@ -16,10 +16,32 @@ class LedgerLine:
 
 
 def balanced_transaction(lines: list[LedgerLine]) -> uuid.UUID:
-    if not lines:
-        raise LedgerBalanceError("ledger transaction cannot be empty")
-    if any(line.debit_minor < 0 or line.credit_minor < 0 for line in lines):
-        raise LedgerBalanceError("negative ledger amounts are forbidden")
+    if len(lines) < 2:
+        raise LedgerBalanceError("a double-entry transaction requires at least two lines")
+
+    for line in lines:
+        if not line.account_code or not line.account_code.strip():
+            raise LedgerBalanceError("account_code is required")
+        if len(line.account_code) > 64:
+            raise LedgerBalanceError("account_code cannot exceed 64 characters")
+        if (
+            isinstance(line.debit_minor, bool)
+            or isinstance(line.credit_minor, bool)
+            or not isinstance(line.debit_minor, int)
+            or not isinstance(line.credit_minor, int)
+        ):
+            raise LedgerBalanceError("ledger amounts must be integer minor units")
+        if line.debit_minor < 0 or line.credit_minor < 0:
+            raise LedgerBalanceError("negative ledger amounts are forbidden")
+        if (line.debit_minor > 0) == (line.credit_minor > 0):
+            raise LedgerBalanceError("each ledger line must contain exactly one positive side")
+        if (
+            len(line.currency) != 3
+            or not line.currency.isalpha()
+            or line.currency != line.currency.upper()
+        ):
+            raise LedgerBalanceError("currency must be a three-letter uppercase code")
+
     if len({line.currency for line in lines}) != 1:
         raise LedgerBalanceError("all lines must use the same currency")
 
