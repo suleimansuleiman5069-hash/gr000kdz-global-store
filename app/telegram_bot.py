@@ -6,19 +6,24 @@ from aiogram.filters import Command, CommandStart
 from aiogram.types import Message
 
 from app.core.config import settings
+from app.modules.digital_factory.router import _DRAFTS
 
 dp = Dispatcher()
 
-CATALOG_NOTE = (
-    "📦 كتالوج GR000KdZ Global Marketplace\n\n"
-    "• EDU-BINANCE-101 — Binance Fundamentals (Course, published, 19 USD)\n"
-    "• DIGITAL-CRYPTO-SECURITY-CHECKLIST — Crypto Security (Guide, published, 9 USD)\n"
-    "• DIGITAL-LAUNCH-CHECKLIST-101 — Digital Product Launch Checklist (Guide, published, 9 USD)\n"
-    "• DIGITAL-AI-AGENT-REVENUE-CHECKLIST — AI Agent Revenue Checklist (Guide, published, 12 USD)\n\n"
-    "موردون: TOP_FLEXY, MUCHENG, YOUTOGAME, G2BULK\n\n"
-    "المدفوعات غير مفعّلة حالياً حتى اعتماد مزود الدفع.\n"
-    "للدعم: /support"
-)
+
+def build_catalog_note() -> str:
+    published = [
+        d for d in _DRAFTS.values()
+        if d.get("status") == "published" and d.get("quality_passed") and d.get("rights_cleared")
+    ]
+    lines = ["📦 كتالوج GR000KdZ Global Marketplace\n"]
+    for d in published:
+        price = d.get("base_price_minor", 0) // 100
+        lines.append(f"• {d['sku']} — {d['title']} ({d['product_type']}, {price} USD)")
+    lines.append("\nموردون: TOP_FLEXY, MUCHENG, YOUTOGAME, G2BULK")
+    lines.append("\nالمدفوعات غير مفعّلة حالياً حتى اعتماد مزود الدفع.")
+    lines.append("للدعم: /support")
+    return "\n".join(lines)
 
 
 @dp.message(CommandStart())
@@ -36,7 +41,7 @@ async def start(message: Message) -> None:
 
 @dp.message(Command("catalog"))
 async def catalog(message: Message) -> None:
-    await message.answer(CATALOG_NOTE)
+    await message.answer(build_catalog_note())
 
 
 @dp.message(Command("status"))

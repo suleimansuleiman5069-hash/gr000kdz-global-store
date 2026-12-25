@@ -79,6 +79,21 @@ _DRAFTS: dict[str, dict] = {
         "status": "published",
         "publishable": True,
         "published_at": "2026-12-25T21:20:00Z",
+    },
+    "DIGITAL-GLOBAL-MARKET-ENTRY-CHECKLIST": {
+        "sku": "DIGITAL-GLOBAL-MARKET-ENTRY-CHECKLIST",
+        "title": "Global Market Entry Checklist: From Zero Capital to First Sale",
+        "description": "Original checklist for entering a new digital market with zero capital: validation, supplier matching, pricing with net margin, compliance basics, launch channels. Quality and rights gates passed. No internal systems.",
+        "product_type": "guide",
+        "license_type": "original",
+        "quality_passed": True,
+        "rights_cleared": True,
+        "base_price_minor": 1100,
+        "content_preview": "Market selection, competitor scan, supplier scoring (reliability 30%, cost 25%, speed 20%, quality 15%, coverage 10%), net profit pricing, payment rules, first-sale gates.",
+        "reviewed_at": "2026-12-25T23:20:00Z",
+        "status": "published",
+        "publishable": True,
+        "published_at": "2026-12-25T23:20:00Z",
     }
 }
 
