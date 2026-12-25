@@ -1,6 +1,9 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
+from app.core.database import engine
 from app.modules.accounting.router import router as accounting_router
 from app.modules.analytics.router import router as analytics_router
 from app.modules.countries.router import router as countries_router
@@ -27,7 +30,31 @@ async def value_error_handler(_: Request, exc: ValueError) -> JSONResponse:
 
 @app.get("/health")
 async def health() -> dict[str, str]:
+    """Liveness probe: confirms that the API process is responding."""
     return {"status": "ok"}
+
+
+async def database_ready() -> bool:
+    try:
+        async with engine.connect() as connection:
+            await connection.execute(text("SELECT 1"))
+        return True
+    except SQLAlchemyError:
+        return False
+
+
+@app.get("/health/ready")
+async def readiness() -> JSONResponse:
+    """Readiness probe: only reports ready when the configured database responds."""
+    if not await database_ready():
+        return JSONResponse(
+            status_code=503,
+            content={"status": "not_ready", "dependencies": {"database": "unavailable"}},
+        )
+    return JSONResponse(
+        status_code=200,
+        content={"status": "ready", "dependencies": {"database": "available"}},
+    )
 
 
 for router in (
