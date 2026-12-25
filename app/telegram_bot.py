@@ -10,10 +10,12 @@ from app.core.config import settings
 dp = Dispatcher()
 
 CATALOG_NOTE = (
-    "كتالوج GR000KdZ (مرحلة البنية)\n"
-    "- منتجات رقمية ودورات وسكريبتات قيد التجهيز\n"
-    "- المدفوعات والشحن غير مفعّلين حتى اعتماد مزود الدفع\n"
-    "- للدعم: استخدم /support"
+    "📦 كتالوج GR000KdZ Global Marketplace\n\n"
+    "• EDU-BINANCE-101 — Binance Fundamentals (Course, draft)\n"
+    "• منتجات رقمية وأدلة وسكريبتات قيد التجهيز\n"
+    "• موردون: TOP_FLEXY, MUCHENG, YOUTOGAME, G2BULK\n\n"
+    "المدفوعات غير مفعّلة حالياً حتى اعتماد مزود الدفع.\n"
+    "للدعم: /support"
 )
 
 
@@ -21,12 +23,12 @@ CATALOG_NOTE = (
 async def start(message: Message) -> None:
     await message.answer(
         "مرحباً بك في GR000KdZ Global Marketplace.\n"
-        "هذه واجهة تشغيلية أولية.\n\n"
+        "واجهة البيع الأساسية عبر تيليجرام.\n\n"
         "الأوامر:\n"
         "/catalog — عرض الكتالوج\n"
         "/status — حالة النظام\n"
         "/support — الدعم\n\n"
-        "لا تُنفَّذ مدفوعات حقيقية في هذه المرحلة."
+        "لا تُنفّذ مدفوعات حقيقية في هذه المرحلة."
     )
 
 
@@ -39,6 +41,7 @@ async def catalog(message: Message) -> None:
 async def status(message: Message) -> None:
     await message.answer(
         "النظام: بنية تحتية نشطة\n"
+        "الحافة: https://gr000kdz-global-store.gr00okdz.workers.dev\n"
         "المدفوعات: معطّلة (501) حتى التفويض\n"
         "الشحن: معطّل\n"
         "قاعدة البيانات: مخطط أساسي مطبّق على Supabase"
