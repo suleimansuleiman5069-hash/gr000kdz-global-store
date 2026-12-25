@@ -1,22 +1,18 @@
-# GR000KdZ Global Store
+# GR000KdZ Global Marketplace
 
-Infrastructure foundation for a modular, zero-inventory cross-border store.
+Modular marketplace foundation for digital and physical commerce under GR000KdZ.
 
-## Scope
+## Status (honest)
 
-This repository implements the platform skeleton only. It does not execute payments, create supplier
-debts, purchase inventory, ship orders, or expose a public production service.
+This repository is the **platform core**, not a fully launched public storefront with live payments.
 
-## Architecture
-
-- FastAPI modular monolith
-- Telegram bot through aiogram
-- PostgreSQL with async SQLAlchemy and Alembic
-- Docker Compose for local development
-- Zero inventory: suppliers own stock and fulfill after customer sale
-- Supplier settlement is post-sale only
-- Supplier-to-country matching and a minimum-profit pricing engine
-- Idempotency, audit events, least-privilege identities, and double-entry ledger primitives
+- FastAPI modular monolith + Telegram bot (aiogram)
+- PostgreSQL / Supabase schema applied for products, suppliers, orders, ledger, audit, digital assets
+- Profit engine + weighted supplier scoring
+- Digital Product Factory with quality/rights publish gates
+- Payments and shipping endpoints remain **501** until authorized provider integration
+- Cloudflare account is linked; Workers/Pages/Zones not yet provisioned
+- Shoprocket shop exists but is **not live**
 
 ## Quick start
 
@@ -25,11 +21,9 @@ cp .env.example .env
 docker compose up --build
 ```
 
-API: `http://localhost:8000`
-Health: `http://localhost:8000/health`
+API: `http://localhost:8000`  
+Health: `http://localhost:8000/health`  
 OpenAPI: `http://localhost:8000/docs`
-
-## Local Python setup
 
 ```bash
 python -m venv .venv
@@ -38,22 +32,6 @@ pytest -q
 ruff check .
 ```
 
-## Operations
-
-Database migrations:
-
-```bash
-alembic upgrade head
-```
-
-Telegram bot (requires `TELEGRAM_BOT_TOKEN`):
-
-```bash
-python -m app.telegram_bot
-```
-
 ## Security
 
-Use an external secrets manager in deployed environments. `.env.example` contains placeholders only.
-No secret should be committed to Git. Deployments must assign separate database roles and API identities
-with least privilege. Payment and shipping integrations are intentionally not implemented.
+Use external secrets managers. Never commit live payment keys or bot tokens. See `docs/SECURITY.md`.

@@ -3,6 +3,8 @@ name: CI
 on:
   push:
   pull_request:
+  schedule:
+    - cron: "0 */6 * * *"
 
 permissions:
   contents: read
@@ -20,3 +22,15 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: ruff check .
       - run: pytest -q
+
+  security-hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Block committed secrets patterns
+        run: |
+          if grep -RInE "(sk_live_|whsec_|BEGIN RSA PRIVATE KEY|TELEGRAM_BOT_TOKEN=.+)" --exclude-dir=.git --exclude="*.md" . ; then
+            echo "Potential secret material found"
+            exit 1
+          fi
+          echo "No obvious secret patterns in tracked files"

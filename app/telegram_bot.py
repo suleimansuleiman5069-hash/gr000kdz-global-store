@@ -2,19 +2,54 @@ import asyncio
 import logging
 
 from aiogram import Bot, Dispatcher
-from aiogram.filters import CommandStart
+from aiogram.filters import Command, CommandStart
 from aiogram.types import Message
 
 from app.core.config import settings
 
 dp = Dispatcher()
 
+CATALOG_NOTE = (
+    "كتالوج GR000KdZ (مرحلة البنية)\n"
+    "- منتجات رقمية ودورات وسكريبتات قيد التجهيز\n"
+    "- المدفوعات والشحن غير مفعّلين حتى اعتماد مزود الدفع\n"
+    "- للدعم: استخدم /support"
+)
+
 
 @dp.message(CommandStart())
 async def start(message: Message) -> None:
     await message.answer(
-        "مرحباً بك في واجهة GR000KdZ الأساسية. "
-        "هذه المرحلة للبنية التحتية ولا تتضمن مدفوعات أو شحنًا منشَّطًا."
+        "مرحباً بك في GR000KdZ Global Marketplace.\n"
+        "هذه واجهة تشغيلية أولية.\n\n"
+        "الأوامر:\n"
+        "/catalog — عرض الكتالوج\n"
+        "/status — حالة النظام\n"
+        "/support — الدعم\n\n"
+        "لا تُنفَّذ مدفوعات حقيقية في هذه المرحلة."
+    )
+
+
+@dp.message(Command("catalog"))
+async def catalog(message: Message) -> None:
+    await message.answer(CATALOG_NOTE)
+
+
+@dp.message(Command("status"))
+async def status(message: Message) -> None:
+    await message.answer(
+        "النظام: بنية تحتية نشطة\n"
+        "المدفوعات: معطّلة (501) حتى التفويض\n"
+        "الشحن: معطّل\n"
+        "قاعدة البيانات: مخطط أساسي مطبّق على Supabase"
+    )
+
+
+@dp.message(Command("support"))
+async def support(message: Message) -> None:
+    await message.answer(
+        "قناة المتجر: @GR000KDZ_GLOBAL_STORE\n"
+        "للحالات التشغيلية الحرجة استخدم البريد المسجّل للشركة."
     )
 
 

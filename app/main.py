@@ -5,6 +5,7 @@ from app.modules.accounting.router import router as accounting_router
 from app.modules.analytics.router import router as analytics_router
 from app.modules.countries.router import router as countries_router
 from app.modules.coverage.router import router as coverage_router
+from app.modules.digital_factory.router import router as digital_factory_router
 from app.modules.orders.router import router as orders_router
 from app.modules.payments.router import router as payments_router
 from app.modules.pricing.router import router as pricing_router
@@ -14,8 +15,8 @@ from app.modules.suppliers.router import router as suppliers_router
 from app.modules.users.router import router as users_router
 
 app = FastAPI(
-    title="GR000KdZ Global Store",
-    version="0.1.0",
+    title="GR000KdZ Global Marketplace",
+    version="0.2.0",
     docs_url="/docs",
 )
 
@@ -27,7 +28,13 @@ async def value_error_handler(_: Request, exc: ValueError) -> JSONResponse:
 
 @app.get("/health")
 async def health() -> dict[str, str]:
-    return {"status": "ok"}
+    return {"status": "ok", "service": "gr000kdz-global-marketplace", "version": "0.2.0"}
+
+
+@app.get("/ready")
+async def ready() -> dict[str, str]:
+    # Readiness without exposing secrets; deeper DB checks require configured DATABASE_URL.
+    return {"status": "ready", "payments": "disabled", "shipping": "disabled"}
 
 
 for router in (
@@ -42,5 +49,6 @@ for router in (
     shipping_router,
     accounting_router,
     analytics_router,
+    digital_factory_router,
 ):
     app.include_router(router)

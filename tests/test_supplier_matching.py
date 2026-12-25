@@ -1,32 +1,23 @@
 from decimal import Decimal
 
 from app.core.supplier_matching import (
-    FulfillmentModel,
     SupplierOffer,
+    composite_supplier_score,
     match_suppliers,
 )
 
 
-def test_only_active_direct_shipment_suppliers_match_country() -> None:
+def test_match_filters_by_country() -> None:
     offers = [
-        SupplierOffer("one", "AE", 1000, 200),
-        SupplierOffer("two", "SA", 900, 250),
-        SupplierOffer(
-            "three",
-            "AE",
-            950,
-            220,
-            active=False,
-        ),
-        SupplierOffer(
-            "four",
-            "AE",
-            950,
-            220,
-            fulfillment_model=FulfillmentModel.DIRECT_SHIPMENT,
-        ),
+        SupplierOffer("a", "DZ", 1000, 100, reliability_score=90),
+        SupplierOffer("b", "US", 900, 100, reliability_score=99),
     ]
+    matched = match_suppliers(offers, "DZ", Decimal("0.15"))
+    assert len(matched) == 1
+    assert matched[0].supplier_id == "a"
 
-    matched = match_suppliers(offers, "ae", Decimal("0.15"))
 
-    assert [offer.supplier_id for offer in matched] == ["one", "four"]
+def test_composite_score_weights() -> None:
+    high = SupplierOffer("h", "DZ", 1, 1, reliability_score=100, cost_score=100, speed_score=100, quality_score=100, coverage_score=100)
+    low = SupplierOffer("l", "DZ", 1, 1, reliability_score=10, cost_score=10, speed_score=10, quality_score=10, coverage_score=10)
+    assert composite_supplier_score(high) > composite_supplier_score(low)

@@ -8,7 +8,15 @@ client = TestClient(app)
 def test_health() -> None:
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["version"] == "0.2.0"
+
+
+def test_ready() -> None:
+    response = client.get("/ready")
+    assert response.status_code == 200
+    assert response.json()["payments"] == "disabled"
 
 
 def test_pricing_endpoint() -> None:
