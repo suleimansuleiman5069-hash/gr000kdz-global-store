@@ -21,6 +21,6 @@ def test_production_settings_reject_local_database() -> None:
     with pytest.raises(ValueError, match="DATABASE_URL"):
         Settings(
             app_env="production",
-            database_url="postgresql+asyncpg://store:secure-db-host:5432/store",
+            database_url="postgresql+asyncpg://store:localhost:5432/store",
             jwt_signing_key="a" * 48,
         )
