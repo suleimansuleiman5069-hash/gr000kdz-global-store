@@ -24,9 +24,11 @@ def get_engine() -> AsyncEngine:
 
 
 def get_session_factory() -> async_sessionmaker[AsyncSession]:
+    global _session_factory
     if _session_factory is None:
         get_engine()
-    assert _session_factory is not None
+    if _session_factory is None:
+        raise RuntimeError("session factory failed to initialize")
     return _session_factory
 
 
