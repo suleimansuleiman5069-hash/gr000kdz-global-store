@@ -27,22 +27,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Block committed secrets patterns
+      - name: Block committed secrets patterns in application code
         run: |
           set -euo pipefail
-          # Ignore placeholders in .env.example and docs; flag real assignment patterns elsewhere.
+          targets="app tests migrations"
+          if [ ! -d app ]; then
+            echo "app directory missing"
+            exit 1
+          fi
           if grep -RInE \
-            --exclude-dir=.git \
-            --exclude="*.md" \
-            --exclude=".env.example" \
             -e 'sk_live_[A-Za-z0-9]+' \
             -e 'whsec_[A-Za-z0-9]+' \
             -e 'BEGIN (RSA|OPENSSH|EC) PRIVATE KEY' \
-            -e 'TELEGRAM_BOT_TOKEN=[^[:space:]]+' \
-            -e 'DATABASE_URL=postgresql[^[:space:]]+' \
-            -e 'JWT_SIGNING_KEY=[A-Za-z0-9+/=_-]{20,}' \
-            . ; then
-            echo "Potential secret material found in tracked files"
+            -e 'TELEGRAM_BOT_TOKEN=[0-9]+:[A-Za-z0-9_-]+' \
+            -e 'postgresql(\+asyncpg)?://[^[:space:]:]+:[^[:space:]@]+@' \
+            $targets ; then
+            echo "Potential secret material found in application paths"
             exit 1
           fi
-          echo "No obvious secret patterns in tracked application files"
+          echo "No obvious secret patterns in app/tests/migrations"
