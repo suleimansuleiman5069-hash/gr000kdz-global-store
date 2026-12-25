@@ -17,7 +17,7 @@ from app.modules.users.router import router as users_router
 
 app = FastAPI(
     title="GR000KdZ Global Marketplace",
-    version="0.3.0",
+    version="0.4.0",
     docs_url="/docs",
 )
 
@@ -36,12 +36,18 @@ async def value_error_handler(_: Request, exc: ValueError) -> JSONResponse:
 
 @app.get("/health")
 async def health() -> dict[str, str]:
-    return {"status": "ok", "service": "gr000kdz-global-marketplace", "version": "0.3.0"}
+    return {"status": "ok", "service": "gr000kdz-global-marketplace", "version": "0.4.0"}
 
 
 @app.get("/ready")
 async def ready() -> dict[str, str]:
     return {"status": "ready", "payments": "disabled", "shipping": "disabled"}
+
+
+@app.get("/catalog")
+async def catalog_root():
+    from app.modules.products.router import get_catalog
+    return await get_catalog()
 
 
 for router in (
