@@ -49,6 +49,21 @@ _DRAFTS: dict[str, dict] = {
         "status": "published",
         "publishable": True,
         "published_at": "2026-12-25T19:30:00Z",
+    },
+    "DIGITAL-LAUNCH-CHECKLIST-101": {
+        "sku": "DIGITAL-LAUNCH-CHECKLIST-101",
+        "title": "Global Digital Product Launch Checklist",
+        "description": "Original actionable checklist for launching a simple digital product with minimal capital. Quality and rights gates passed. No internal systems.",
+        "product_type": "guide",
+        "license_type": "original",
+        "quality_passed": True,
+        "rights_cleared": True,
+        "base_price_minor": 900,
+        "content_preview": "Validation, content creation, quality gates, delivery setup, payment rules, launch channels. See products/DIGITAL-LAUNCH-CHECKLIST-101.md",
+        "reviewed_at": "2026-12-25T19:17:00Z",
+        "status": "published",
+        "publishable": True,
+        "published_at": "2026-12-25T19:17:00Z",
     }
 }
 
