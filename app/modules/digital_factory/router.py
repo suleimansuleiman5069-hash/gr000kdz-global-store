@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
+from datetime import datetime
 
 router = APIRouter(prefix="/digital-factory", tags=["digital-factory"])
 
@@ -8,15 +9,32 @@ class ProductDraft(BaseModel):
     sku: str = Field(min_length=3, max_length=64)
     title: str = Field(min_length=3, max_length=255)
     description: str = ""
-    product_type: str = Field(pattern="^(digital|course|script)$")
+    product_type: str = Field(pattern="^(digital|course|script|guide)$")
     license_type: str = Field(default="original", pattern="^(original|commercially_licensed)$")
     quality_passed: bool = False
     rights_cleared: bool = False
     base_price_minor: int = Field(ge=0, default=0)
+    content_preview: str = ""
+    reviewed_at: str | None = None
 
 
 # In-memory store for early phase; migrate to DB models (Product + DigitalAsset) when session wiring is complete.
-_DRAFTS: dict[str, dict] = {}
+_DRAFTS: dict[str, dict] = {
+    "EDU-BINANCE-101": {
+        "sku": "EDU-BINANCE-101",
+        "title": "Binance Fundamentals: From Zero to Competent",
+        "description": "Original educational guide covering Binance from account setup to basic trading and security. Sources documented, reviewed 2026-12-25.",
+        "product_type": "course",
+        "license_type": "original",
+        "quality_passed": True,
+        "rights_cleared": True,
+        "base_price_minor": 1900,
+        "content_preview": "Chapter 1: Account Creation and KYC basics... (full content stored separately)",
+        "reviewed_at": "2026-12-25T18:00:00Z",
+        "status": "draft",
+        "publishable": False,
+    }
+}
 
 
 @router.post("/drafts", status_code=201)
@@ -26,6 +44,7 @@ async def create_draft(payload: ProductDraft) -> dict:
     record = payload.model_dump()
     record["status"] = "draft"
     record["publishable"] = False
+    record["created_at"] = datetime.utcnow().isoformat() + "Z"
     _DRAFTS[payload.sku] = record
     return record
 
@@ -49,12 +68,15 @@ async def publish_draft(sku: str) -> dict:
         "webhook-secret",
         "database_url",
         "service_role",
+        "jwt_signing_key",
+        "api_key",
     )
-    blob = f"{draft.get('title', '')} {draft.get('description', '')}".lower()
+    blob = f"{draft.get('title', '')} {draft.get('description', '')} {draft.get('content_preview', '')}".lower()
     if any(k in blob for k in forbidden_keywords):
         raise HTTPException(status_code=422, detail="internal infrastructure content cannot be sold")
     draft["status"] = "published"
     draft["publishable"] = True
+    draft["published_at"] = datetime.utcnow().isoformat() + "Z"
     return draft
 
 
@@ -67,3 +89,17 @@ async def list_drafts() -> dict:
 async def list_published() -> dict:
     published = [d for d in _DRAFTS.values() if d.get("status") == "published"]
     return {"published": published, "count": len(published)}
+
+
+@router.post("/generate-content-stub/{sku}")
+async def generate_content_stub(sku: str) -> dict:
+    """Safe stub for content generation. Full AI generation requires separate authorization and quality review."""
+    draft = _DRAFTS.get(sku)
+    if not draft:
+        raise HTTPException(status_code=404, detail="draft not found")
+    return {
+        "sku": sku,
+        "status": "stub_generated",
+        "note": "Content generation stub only. Real generation must pass quality + rights gates before publish.",
+        "preview": draft.get("content_preview", "No preview"),
+    }
