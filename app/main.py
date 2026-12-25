@@ -1,4 +1,5 @@
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.modules.accounting.router import router as accounting_router
@@ -16,8 +17,15 @@ from app.modules.users.router import router as users_router
 
 app = FastAPI(
     title="GR000KdZ Global Marketplace",
-    version="0.2.0",
+    version="0.3.0",
     docs_url="/docs",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 
@@ -28,12 +36,11 @@ async def value_error_handler(_: Request, exc: ValueError) -> JSONResponse:
 
 @app.get("/health")
 async def health() -> dict[str, str]:
-    return {"status": "ok", "service": "gr000kdz-global-marketplace", "version": "0.2.0"}
+    return {"status": "ok", "service": "gr000kdz-global-marketplace", "version": "0.3.0"}
 
 
 @app.get("/ready")
 async def ready() -> dict[str, str]:
-    # Readiness without exposing secrets; deeper DB checks require configured DATABASE_URL.
     return {"status": "ready", "payments": "disabled", "shipping": "disabled"}
 
 

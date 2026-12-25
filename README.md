@@ -1,37 +1,34 @@
 # GR000KdZ Global Marketplace
 
-Modular marketplace foundation for digital and physical commerce under GR000KdZ.
+## Live public edge
+
+**https://gr000kdz-global-store.gr00okdz.workers.dev**
+
+| Endpoint | Status |
+|----------|--------|
+| `GET /health` | live |
+| `GET /ready` | live |
+| `GET /catalog` | live |
+| `POST /pricing/calculate` | live |
+| `POST /payments/checkout` | **501** (disabled) |
+| `POST /shipping/shipments` | **501** (disabled) |
 
 ## Status (honest)
 
-This repository is the **platform core**, not a fully launched public storefront with live payments.
+- Cloudflare Workers edge is **deployed and smoke-tested**
+- Supabase schema + seed data applied
+- Full FastAPI monolith is source of truth in this repo (CI green)
+- Shoprocket exists but is **not live** for real charges
+- Telegram bot requires `TELEGRAM_BOT_TOKEN` to run
+- No payment capture without explicit authorization
 
-- FastAPI modular monolith + Telegram bot (aiogram)
-- PostgreSQL / Supabase schema applied for products, suppliers, orders, ledger, audit, digital assets
-- Profit engine + weighted supplier scoring
-- Digital Product Factory with quality/rights publish gates
-- Payments and shipping endpoints remain **501** until authorized provider integration
-- Cloudflare account is linked; Workers/Pages/Zones not yet provisioned
-- Shoprocket shop exists but is **not live**
-
-## Quick start
+## Local
 
 ```bash
 cp .env.example .env
-docker compose up --build
-```
-
-API: `http://localhost:8000`  
-Health: `http://localhost:8000/health`  
-OpenAPI: `http://localhost:8000/docs`
-
-```bash
-python -m venv .venv
-.venv/bin/pip install -e ".[dev]"
+pip install -e ".[dev]"
 pytest -q
 ruff check .
 ```
 
-## Security
-
-Use external secrets managers. Never commit live payment keys or bot tokens. See `docs/SECURITY.md`.
+See `docs/DEPLOYMENT.md` and `docs/SECRETS.md`.
