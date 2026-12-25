@@ -11,6 +11,32 @@ def test_health() -> None:
     assert response.json() == {"status": "ok"}
 
 
+def test_readiness_reports_database_available(monkeypatch) -> None:
+    async def database_ready() -> bool:
+        return True
+
+    monkeypatch.setattr("app.main.database_ready", database_ready)
+    response = client.get("/health/ready")
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "ready",
+        "dependencies": {"database": "available"},
+    }
+
+
+def test_readiness_fails_closed_when_database_is_unavailable(monkeypatch) -> None:
+    async def database_not_ready() -> bool:
+        return False
+
+    monkeypatch.setattr("app.main.database_ready", database_not_ready)
+    response = client.get("/health/ready")
+    assert response.status_code == 503
+    assert response.json() == {
+        "status": "not_ready",
+        "dependencies": {"database": "unavailable"},
+    }
+
+
 def test_pricing_endpoint() -> None:
     response = client.post(
         "/pricing/calculate",
