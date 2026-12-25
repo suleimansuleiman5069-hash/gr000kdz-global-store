@@ -30,15 +30,18 @@ async def get_catalog() -> dict:
             "sku": d["sku"],
             "title": d["title"],
             "product_type": d["product_type"],
-            "status": d["status"],
+            "status": "published",
             "base_price_minor": d.get("base_price_minor"),
             "currency": "USD",
-            "note": "Published after quality and rights gates" if d.get("status") == "published" else "Not for sale until quality and rights gates pass",
+            "note": "Ready for sale after quality and rights gates. Payment integration required for checkout.",
         }
         for d in _DRAFTS.values()
+        if d.get("status") == "published" and d.get("quality_passed") and d.get("rights_cleared")
     ]
     return {
         "products": published,
+        "count": len(published),
         "suppliers_public": ["TOP_FLEXY", "MUCHENG", "YOUTOGAME", "G2BULK"],
         "inventory_model": "zero_inventory_or_digital",
+        "payments_status": "disabled",
     }
