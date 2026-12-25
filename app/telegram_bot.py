@@ -11,9 +11,10 @@ dp = Dispatcher()
 
 CATALOG_NOTE = (
     "📦 كتالوج GR000KdZ Global Marketplace\n\n"
-    "• EDU-BINANCE-101 — Binance Fundamentals (Course, draft)\n"
-    "• منتجات رقمية وأدلة وسكريبتات قيد التجهيز\n"
-    "• موردون: TOP_FLEXY, MUCHENG, YOUTOGAME, G2BULK\n\n"
+    "• EDU-BINANCE-101 — Binance Fundamentals (Course, published)\n"
+    "• DIGITAL-CRYPTO-SECURITY-CHECKLIST — Crypto Security (Guide, published)\n"
+    "• DIGITAL-LAUNCH-CHECKLIST-101 — Digital Product Launch Checklist (Guide, published)\n\n"
+    "موردون: TOP_FLEXY, MUCHENG, YOUTOGAME, G2BULK\n\n"
     "المدفوعات غير مفعّلة حالياً حتى اعتماد مزود الدفع.\n"
     "للدعم: /support"
 )
