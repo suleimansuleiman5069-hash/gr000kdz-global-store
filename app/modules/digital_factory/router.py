@@ -15,7 +15,7 @@ class ProductDraft(BaseModel):
     base_price_minor: int = Field(ge=0, default=0)
 
 
-# In-memory gate for early phase; persistence via DB models when session wiring is complete.
+# In-memory store for early phase; migrate to DB models (Product + DigitalAsset) when session wiring is complete.
 _DRAFTS: dict[str, dict] = {}
 
 
@@ -23,8 +23,6 @@ _DRAFTS: dict[str, dict] = {}
 async def create_draft(payload: ProductDraft) -> dict:
     if payload.sku in _DRAFTS:
         raise HTTPException(status_code=409, detail="sku already exists")
-    if payload.license_type not in {"original", "commercially_licensed"}:
-        raise HTTPException(status_code=422, detail="invalid license_type")
     record = payload.model_dump()
     record["status"] = "draft"
     record["publishable"] = False
@@ -43,7 +41,15 @@ async def publish_draft(sku: str) -> dict:
             detail="quality_passed and rights_cleared required before publish",
         )
     # Hard gate: never publish internal company infrastructure as products.
-    forbidden_keywords = ("internal", "admin-tool", "supplier-secret", "ledger-key", "webhook-secret")
+    forbidden_keywords = (
+        "internal",
+        "admin-tool",
+        "supplier-secret",
+        "ledger-key",
+        "webhook-secret",
+        "database_url",
+        "service_role",
+    )
     blob = f"{draft.get('title', '')} {draft.get('description', '')}".lower()
     if any(k in blob for k in forbidden_keywords):
         raise HTTPException(status_code=422, detail="internal infrastructure content cannot be sold")
@@ -55,3 +61,9 @@ async def publish_draft(sku: str) -> dict:
 @router.get("/drafts")
 async def list_drafts() -> dict:
     return {"drafts": list(_DRAFTS.values())}
+
+
+@router.get("/published")
+async def list_published() -> dict:
+    published = [d for d in _DRAFTS.values() if d.get("status") == "published"]
+    return {"published": published, "count": len(published)}
