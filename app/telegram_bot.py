@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from app.core.config import settings
 from app.core.database import get_session_factory
 from app.core.models import Product
+from app.modules.users.service import upsert_telegram_user
 from app.telegram_ui import (
     PAGE_SIZE,
     category_keyboard,
@@ -53,7 +54,18 @@ async def _show_categories(target: Message | CallbackQuery, language: str) -> No
 
 @dp.message(CommandStart())
 async def start(message: Message) -> None:
-    language = language_for(message.from_user.language_code if message.from_user else None)
+    telegram_user = message.from_user
+    if telegram_user is None:
+        return
+    factory = get_session_factory()
+    async with factory() as session:
+        async with session.begin():
+            await upsert_telegram_user(
+                session,
+                telegram_id=telegram_user.id,
+                username=telegram_user.username,
+            )
+    language = language_for(telegram_user.language_code)
     await message.answer(
         tr(language, "welcome"),
         reply_markup=main_menu_keyboard(language),
