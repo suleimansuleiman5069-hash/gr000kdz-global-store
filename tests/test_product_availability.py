@@ -1,7 +1,9 @@
 from types import SimpleNamespace
 
 import pytest
+from pydantic import ValidationError
 
+from app.modules.products.router import ProductAvailabilityUpdate
 from app.modules.products.service import (
     is_product_available,
     normalize_country_code,
@@ -59,3 +61,40 @@ def test_country_codes_are_normalized_and_validated() -> None:
     assert normalize_country_code(None) is None
     with pytest.raises(ValueError):
         normalize_country_code("DZA")
+
+
+def test_verified_country_scope_requires_a_nonempty_allow_list() -> None:
+    with pytest.raises(ValidationError):
+        ProductAvailabilityUpdate(
+            availability_verified=True,
+            availability_scope="countries",
+            available_countries=[],
+        )
+
+
+def test_availability_update_normalizes_country_codes() -> None:
+    payload = ProductAvailabilityUpdate(
+        availability_verified=True,
+        availability_scope="countries",
+        available_countries=["dz", "fr"],
+    )
+    assert payload.available_countries == ["DZ", "FR"]
+
+
+def test_availability_update_rejects_conflicting_country_lists() -> None:
+    with pytest.raises(ValidationError):
+        ProductAvailabilityUpdate(
+            availability_verified=True,
+            availability_scope="countries",
+            available_countries=["DZ"],
+            excluded_countries=["dz"],
+        )
+
+
+def test_worldwide_scope_does_not_accept_an_allow_list() -> None:
+    with pytest.raises(ValidationError):
+        ProductAvailabilityUpdate(
+            availability_verified=True,
+            availability_scope="worldwide",
+            available_countries=["DZ"],
+        )
