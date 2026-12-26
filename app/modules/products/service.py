@@ -349,8 +349,6 @@ async def list_customer_countries(session: AsyncSession) -> list[str]:
         if metadata.get("pricing_verified") is not True:
             continue
         if metadata.get("fulfillment_mode") == "internal_digital":
-            if metadata.get("availability_scope") == "worldwide":
-                countries.add("WW")
             continue
         if not metadata.get("pricing_source_offer_id") or not metadata.get("pricing_verified_cost_reference"):
             continue
