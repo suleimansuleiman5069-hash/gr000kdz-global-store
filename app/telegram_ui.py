@@ -667,6 +667,7 @@ def order_detail_text(order: dict[str, Any], language: str) -> str:
         f'{tr(language, "order_total")}: {format_minor_units(order["amount_minor"])} {order["currency"]}',
         f'{tr(language, "order_status")}: {order["status"]}',
         f'{tr(language, "order_payment")}: {order["payment_status"]}',
+        f'{tr(language, "order_delivery")}: {order.get("delivery_status", "—")}',
         "",
         tr(language, "order_timeline"),
     ]
