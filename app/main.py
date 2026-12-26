@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.database import database_is_ready, get_session
+from app.core.database import database_is_ready, database_schema_is_ready, get_session
 from app.modules.accounting.router import router as accounting_router
 from app.modules.analytics.router import router as analytics_router
 from app.modules.countries.router import router as countries_router
@@ -41,6 +41,8 @@ async def health() -> dict[str, str]:
 async def ready() -> dict[str, str | bool]:
     if not await database_is_ready():
         raise HTTPException(status_code=503, detail="Database is not reachable")
+    if not await database_schema_is_ready():
+        raise HTTPException(status_code=503, detail="Production database schema or digital assets are not ready")
     return {
         "status": "ready",
         "database": "connected",
