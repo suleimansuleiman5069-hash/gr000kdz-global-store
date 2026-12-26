@@ -36,10 +36,13 @@
 - Each journal has an immutable header and immutable lines. The header stores the expected total, currency, and a hashed idempotency key.
 - The immutable chart of accounts must be populated by an authorized administrator before journal posting. No account defaults are seeded.
 - PostgreSQL deferred constraint triggers verify the complete journal at commit; row-level and truncate guards prevent mutation after posting.
-- A separate PostgreSQL integration job applies Alembic migrations to an isolated CI database and tests idempotency, rollback, balance enforcement, account registration, RLS, and immutability. It also applies both production Supabase SQL migrations to a second isolated database.
-- The production Supabase database has not been changed by this feature branch. The production SQL migrations are `supabase/migrations/20261226140000_ledger_posting_guards.sql` and `supabase/migrations/20261226150000_ledger_accounts.sql`; review and authorize them separately before enabling ledger posting.
-- Production migration history is tracked by `supabase_migrations.schema_migrations` (existing versions: `20261225143534` and `20261226125258`). No `public.alembic_version` table exists. Do not run `alembic upgrade head` against production; the Alembic revision is for isolated/self-hosted databases and CI only.
-- Before applying the Supabase SQL migration, re-check that `ledger_entries` contains no orphan transaction IDs, confirm the current table definitions and RLS/grants, then apply it through the Supabase migration workflow so the Supabase history is recorded. Verify the new header table, FK, constraints, triggers, RLS, and service-role grants afterward.
+- A separate PostgreSQL integration job applies Alembic migrations to an isolated CI database and tests idempotency, rollback, balance enforcement, account registration, RLS, immutability, loyalty batching, and delivery concurrency. It also applies the Supabase SQL migrations to a second isolated PostgreSQL database.
+- Read-only production verification on 2026-12-26 confirmed 11 entries in `supabase_migrations.schema_migrations`: `20261225143534`, `20261226125258`, `20261226143038`, `20261226143040`, `20261226143134`, `20261226191635`, `20261226191645`, `20261226191703`, `20261226193058`, `20261226193200`, and `20261226194057`. The production schema contains 16 public tables.
+- This branch adds `supabase/migrations/20261226203000_loyalty_cycle_month_index.sql`; it has not been applied to production. The new readiness gate requires this index before the API can report ready.
+- The `supplier_offers` table is not present in production. Its SQL migration exists in the repository but remains unapplied; this is consistent with supplier dispatch remaining paused. Apply and verify it before enabling supplier-backed catalog publication or dispatch.
+- The dedicated `gr000kdz_app` login is not present in production. The updated manual setup script creates it with `NOBYPASSRLS`, explicit RLS policies, and least-privilege table grants. Generate and insert its password locally, then update the production `DATABASE_URL` secret; never commit or send that password.
+- No `public.alembic_version` table exists. Do not run `alembic upgrade head` against production; Alembic revisions are for isolated/self-hosted databases and CI only. Apply Supabase migrations through the approved Supabase migration workflow so migration history is recorded.
+- Cloudflare deployment and Telegram webhook registration remain deferred. GitHub Actions currently fails before any job steps start (empty step lists and unavailable job logs); do not merge or deploy until the checks execute and pass.
 
 ## Local run
 
@@ -74,8 +77,8 @@ Never treat a GitHub commit or a successful container build as proof of producti
 
 ## Database privilege verification
 
-- RLS is enabled on the customer, loyalty, ledger, order and delivery tables; public, anon and authenticated roles have no direct table access.
-- The application service role has no DELETE privilege on application tables.
-- Audit events and both financial and loyalty ledgers are append-only for the service role (SELECT/INSERT only).
-- Orders, products, digital assets, referrals, redemptions, agent applications, Telegram identities and delivery outbox allow only SELECT/INSERT/UPDATE as required.
-- Recheck these grants after any schema or role migration; do not grant broad ALL privileges to service_role.
+- RLS is enabled on the 16 current public application tables. Read-only production inspection found no RLS policies yet; public, anon and authenticated table privileges are revoked.
+- Until the dedicated application role is provisioned, the runtime must not be treated as production-ready. The release readiness query now requires `current_user = 'gr000kdz_app'`, `NOBYPASSRLS`, `NOINHERIT`, no superuser/database/role-creation privileges, and the monthly-cycle index.
+- The role setup script creates explicit policies for the backend role while SQL grants keep audit events and financial/loyalty ledgers SELECT/INSERT only. Operational tables permit only the required SELECT/INSERT/UPDATE privileges; DELETE remains revoked.
+- The role setup script contains assertions that fail if RLS bypass is enabled, the 16 policies are not present, or forbidden UPDATE/DELETE privileges are granted.
+- Recheck these grants and policies after any schema or role migration; do not grant broad ALL privileges or BYPASSRLS to the application role or service_role.
