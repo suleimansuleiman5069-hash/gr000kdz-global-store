@@ -22,6 +22,7 @@ async def test_telegram_order_is_unpaid_and_idempotent() -> None:
     engine = create_async_engine(database_url, pool_pre_ping=True)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     telegram_id = 8_100_000_000_000_000_000 + (uuid4().int % 100_000_000_000_000_000)
+    second_telegram_id = 8_200_000_000_000_000_000 + (uuid4().int % 10_000_000_000_000_000)
     supplier_id, product_id, offer_id = uuid4(), uuid4(), uuid4()
     sku = f"TG-{uuid4().hex[:12].upper()}"
     token = uuid4().hex[:18]
@@ -106,6 +107,18 @@ async def test_telegram_order_is_unpaid_and_idempotent() -> None:
         assert first["payment_status"] == "unpaid"
 
         async with factory() as session:
+            async with session.begin():
+                other_customer_order = await create_telegram_unpaid_order(
+                    session,
+                    telegram_id=second_telegram_id,
+                    username="other_buyer",
+                    product_id=product_id,
+                    destination_country="DZ",
+                    request_token=token,
+                )
+        assert other_customer_order["id"] != first["id"]
+
+        async with factory() as session:
             order = await session.scalar(select(Order).where(Order.idempotency_key == f"telegram:{telegram_id}:{token}"))
             assert order is not None
             assert order.telegram_id == telegram_id
@@ -130,14 +143,14 @@ async def test_telegram_order_is_unpaid_and_idempotent() -> None:
         async with factory() as session:
             async with session.begin():
                 order_ids = (await session.scalars(
-                    select(Order.id).where(Order.telegram_id == telegram_id)
+                    select(Order.id).where(Order.telegram_id.in_([telegram_id, second_telegram_id]))
                 )).all()
                 for order_id in order_ids:
                     await session.execute(
                         delete(AuditEvent).where(AuditEvent.resource_id == str(order_id))
                     )
-                await session.execute(delete(Order).where(Order.telegram_id == telegram_id))
-                await session.execute(delete(TelegramUser).where(TelegramUser.telegram_id == telegram_id))
+                await session.execute(delete(Order).where(Order.telegram_id.in_([telegram_id, second_telegram_id])))
+                await session.execute(delete(TelegramUser).where(TelegramUser.telegram_id.in_([telegram_id, second_telegram_id])))
                 await session.execute(delete(SupplierOffer).where(SupplierOffer.id == offer_id))
                 await session.execute(delete(Product).where(Product.id == product_id))
                 await session.execute(delete(Supplier).where(Supplier.id == supplier_id))
