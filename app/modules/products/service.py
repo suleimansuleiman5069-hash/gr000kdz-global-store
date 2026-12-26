@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.models import Product, Supplier, SupplierOffer
+from app.core.models import DigitalAsset, Product, Supplier, SupplierOffer
 from app.core.profit_engine import calculate_sell_price
 
 _COUNTRY_CODE = re.compile(r"^[A-Z]{2}$")
@@ -192,6 +192,67 @@ async def get_current_supplier_offer(
     if not supplier_offer_is_current(product, offer, supplier):
         return None
     return offer, supplier
+
+
+async def product_publication_error(
+    session: AsyncSession, product: Product
+) -> str | None:
+    metadata = product.product_metadata
+    if not isinstance(metadata, dict):
+        return "Product metadata is invalid"
+    if (
+        metadata.get("pricing_verified") is not True
+        or not metadata.get("pricing_source_offer_id")
+        or not metadata.get("pricing_verified_cost_reference")
+        or not metadata.get("pricing_review_reference")
+        or product.base_price_minor <= 0
+        or product.currency != "USD"
+    ):
+        return "A verified all-in USD final price is required"
+    if (
+        metadata.get("availability_verified") is not True
+        or not metadata.get("availability_verification_reference")
+    ):
+        return "Verified destination availability and its evidence reference are required"
+
+    scope = metadata.get("availability_scope")
+    raw_available = metadata.get("available_countries", [])
+    raw_excluded = metadata.get("excluded_countries", [])
+    if not isinstance(raw_available, list) or not isinstance(raw_excluded, list):
+        return "Destination country lists are invalid"
+    available = _country_codes(raw_available)
+    excluded = _country_codes(raw_excluded)
+    if len(available) != len(raw_available) or len(excluded) != len(raw_excluded):
+        return "Destination country lists contain invalid country codes"
+    if available & excluded:
+        return "A destination cannot be both available and excluded"
+    if scope == "worldwide":
+        if available or excluded:
+            return "Worldwide availability must not contain country exceptions"
+    elif scope == "countries":
+        if not available:
+            return "Country-scoped availability requires an explicit allow-list"
+    else:
+        return "A verified worldwide or country-scoped market is required"
+
+    source = await get_current_supplier_offer(session, product)
+    if source is None:
+        return "A current verified offer from an active supplier is required"
+    offer, supplier = source
+    destinations = {None} if scope == "worldwide" else available - excluded
+    if not all(
+        supplier_offer_is_current(product, offer, supplier, country)
+        for country in destinations
+    ):
+        return "The verified supplier offer does not cover every advertised destination"
+
+    if product.product_type in {"digital", "course", "script", "guide", "software"}:
+        asset = await session.scalar(
+            select(DigitalAsset).where(DigitalAsset.product_id == product.id)
+        )
+        if asset is None or not asset.quality_passed or not asset.rights_cleared:
+            return "Digital asset quality and commercial-rights gates must pass"
+    return None
 
 
 async def list_customer_products(
