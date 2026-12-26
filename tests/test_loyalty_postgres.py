@@ -227,14 +227,24 @@ async def test_referral_qualification_agent_rewards_and_redemptions():
                 discount_order = await session.scalar(
                     select(Order).where(Order.id == discount_order_id)
                 )
+                discount_key = f"discount:{uuid4()}"
                 discount = await request_redemption(
                     session,
                     telegram_id=normal_referrer,
                     reward_type="discount",
                     points=20,
-                    idempotency_key=f"discount:{uuid4()}",
+                    idempotency_key=discount_key,
                     order_id=discount_order_id,
                 )
+                duplicate_discount = await request_redemption(
+                    session,
+                    telegram_id=normal_referrer,
+                    reward_type="discount",
+                    points=20,
+                    idempotency_key=discount_key,
+                    order_id=discount_order_id,
+                )
+                assert duplicate_discount.id == discount.id
                 assert discount.status == "approved"
                 assert discount.amount_minor == 3_000
                 assert discount_order.amount_minor == 7_000
