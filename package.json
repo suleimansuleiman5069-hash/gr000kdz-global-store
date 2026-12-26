@@ -9,7 +9,7 @@
     "cf:typecheck": "wrangler types && tsc --noEmit"
   },
   "devDependencies": {
-    "typescript": "^5.9.3",
-    "wrangler": "^4.141.0"
+    "typescript": "5.9.3",
+    "wrangler": "4.177.0"
   }
 }
