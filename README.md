@@ -5,6 +5,8 @@
 Official repository: `suleimansuleiman5069-hash/gr000kdz-global-store`  
 Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 
+**Current version: 0.6.0**
+
 ## Current implementation status
 
 - PostgreSQL-backed global product catalog with one shared eligibility service and category taxonomy for REST and Telegram.
@@ -20,7 +22,8 @@ Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 - PostgreSQL-backed digital product drafts with quality and rights gates.
 - Telegram identity stores only Telegram numeric ID, public username, and system timestamps.
 - Digital products require quality, commercial-rights, verified final-price, and verified destination-availability gates before publication. Non-digital supplier offers are now matched through the same product identity and destination scope; taxonomy support alone never makes an offer sellable.
-- New unpaid orders pass through CREATED → PRICE_VALIDATED → PAYMENT_PENDING using Order Guardian validation; the resulting PAYMENT_PENDING state and initial transitions are recorded with audit events. Later payment, supplier, processing, completion, and refund transitions are not yet wired to persistent handlers.
+- New unpaid orders pass through CREATED → PRICE_VALIDATED → PAYMENT_PENDING using Order Guardian validation; the resulting PAYMENT_PENDING state and initial transitions are recorded with audit events.
+- **Payments (v0.6.0)**: NOWPayments invoice creation + IPN webhook are implemented and feature-flagged. Set `PAYMENTS_ENABLED=true` + API key + IPN secret to activate. Signature-verified IPN moves orders to `PAYMENT_CONFIRMED`. Shipping remains disabled.
 - Persistent double-entry ledger with immutable transaction headers, chart-of-accounts registry, and journal lines.
 - Ledger posting, idempotency, and audit logging execute in one database transaction.
 - PostgreSQL deferred constraint triggers verify every journal against its header at commit.
@@ -28,12 +31,21 @@ Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 - Fail-closed administrative API authentication.
 - CORS restricted to configured origins.
 - Database-backed readiness check.
-- Payments and shipping intentionally disabled.
-- Cloudflare and Telegram administrative deployment remain deferred.
 
-The ledger API records internal accounting journal entries only. It does not capture, transfer, settle, refund, or verify money. The production Supabase SQL migrations are `supabase/migrations/20261226140000_ledger_posting_guards.sql` and `supabase/migrations/20261226150000_ledger_accounts.sql`; they are included in this branch but have not been applied. The Alembic migrations `20261226_0005_core_catalog_entities.py` and `20261226_0006_supplier_offers.py` create the core catalog/order/supplier/asset tables and supplier offer registry for isolated/self-hosted databases and CI. Matching Supabase SQL migrations are included under `supabase/migrations`, including the minimal Telegram identity table; none of these migrations have been applied to the production project.
+## Payments API (feature-flagged)
 
-The existing Cloudflare Worker is a separate deployed edge surface. Changes on this branch do not change that Worker until a separately authorized deployment is performed.
+- `GET /payments/status` — reports whether payments are ready.
+- `POST /payments/invoice` — creates a NOWPayments invoice linked to an existing order. Requires `PAYMENTS_ENABLED=true` and secrets.
+- `POST /payments/ipn` — NOWPayments IPN endpoint. Verifies `x-nowpayments-sig` (HMAC-SHA512) before any state change.
+
+Activation requires:
+
+```
+PAYMENTS_ENABLED=true
+NOWPAYMENTS_API_KEY=...
+NOWPAYMENTS_IPN_SECRET=...
+NOWPAYMENTS_IPN_CALLBACK_URL=https://your-domain/payments/ipn
+```
 
 ## Product availability contract
 
@@ -49,7 +61,7 @@ Availability is stored in the product's internal metadata and is never exposed a
 - The same rules apply to catalog listing, product detail, and unpaid order creation. Both verification flags require evidence references; final price additionally requires a verified supplier offer.
 - Telegram destination selection is session-navigation data only; it is not persisted as a customer attribute.
 
-Administrative final-price update: `PUT /products/{sku}/price` (requires `X-Admin-Key`, a verified `supplier_offer_id`, and a pricing-review reference; supplier cost, shipping, mandatory fees, and the configured minimum margin are loaded/calculated server-side). Administrative availability update: `PUT /products/{sku}/availability` (requires `X-Admin-Key` and a market-evidence reference). Unified publication: `POST /products/{sku}/publish` (requires `X-Admin-Key` and `publish_confirmed=true`; rechecks live supplier status, offer expiry, price provenance/margin, every advertised destination, and digital quality/rights where applicable). Supplier lifecycle: `POST /suppliers` creates an inactive supplier with a settlement-terms reference; `PUT /suppliers/{supplier_code}/activate` explicitly activates it; `PUT /suppliers/{supplier_code}/deactivate` disables it; `POST /suppliers/offers` creates a draft offer; `PUT /suppliers/offers/{offer_id}/verify` verifies an offer against a reference; `PUT /suppliers/offers/{offer_id}/disable` disables an offer with an audit reason; `GET /suppliers/products/{sku}/offers?destination_country=DZ` previews verified, active, in-date offers ranked by the configured 30/25/20/15/10 supplier weights. Supplier ranking is advisory only; it does not select or submit an offer automatically. Customer catalog: `GET /products/catalog?destination_country=DZ`. No pricing or availability verification activates payment or supplier fulfillment.
+Administrative final-price update: `PUT /products/{sku}/price` (requires `X-Admin-Key`, a verified `supplier_offer_id`, and a pricing-review reference; supplier cost, shipping, mandatory fees, and the configured minimum margin are loaded/calculated server-side). Administrative availability update: `PUT /products/{sku}/availability` (requires `X-Admin-Key` and a market-evidence reference). Unified publication: `POST /products/{sku}/publish` (requires `X-Admin-Key` and `publish_confirmed=true`; rechecks live supplier status, offer expiry, price provenance/margin, every advertised destination, and digital quality/rights where applicable). Supplier lifecycle: `POST /suppliers` creates an inactive supplier with a settlement-terms reference; `PUT /suppliers/{supplier_code}/activate` explicitly activates it; `PUT /suppliers/{supplier_code}/deactivate` disables it; `POST /suppliers/offers` creates a draft offer; `PUT /suppliers/offers/{offer_id}/verify` verifies an offer against a reference; `PUT /suppliers/offers/{offer_id}/disable` disables an offer with an audit reason; `GET /suppliers/products/{sku}/offers?destination_country=DZ` previews verified, active, in-date offers ranked by the configured 30/25/20/15/10 supplier weights. Supplier ranking is advisory only; it does not select or submit an offer automatically. Customer catalog: `GET /products/catalog?destination_country=DZ`.
 
 ## Runtime configuration
 
@@ -64,6 +76,10 @@ Required to enable administrative writes:
 Optional bot runtime:
 
 - `TELEGRAM_BOT_TOKEN`: server-side only.
+
+Payments (optional):
+
+- `PAYMENTS_ENABLED`, `NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`, `NOWPAYMENTS_IPN_CALLBACK_URL`.
 
 Set `CORS_ALLOWED_ORIGINS` to exact trusted frontend origins. Do not use wildcard origins in production.
 
@@ -88,11 +104,11 @@ Accounts must be explicitly registered before posting; no chart-of-accounts defa
 
 ## Safety boundaries
 
-- Checkout, invoice creation, payment verification, refunds, and fulfillment are disabled.
-- Creating an order records an unpaid order only.
+- Real money movement requires `PAYMENTS_ENABLED=true` + verified NOWPayments secrets.
+- IPN signature is mandatory before any payment-status change.
 - Supplier records are not exposed through the public catalog.
 - Ledger postings are internal accounting records and do not represent verified settlement or revenue.
-- No real revenue is recognized without verified settlement.
+- No real revenue is recognized without verified settlement (IPN confirmed).
 - Do not put credentials in source files, commits, logs, or client-side code.
 
 See `docs/DEPLOYMENT.md`, `docs/SECURITY.md`, and `docs/SECRETS.md`.
