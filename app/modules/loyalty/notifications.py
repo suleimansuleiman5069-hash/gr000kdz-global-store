@@ -49,7 +49,13 @@ async def notify_monthly_points_expiry(
             LoyaltyLedgerEntry,
             LoyaltyLedgerEntry.telegram_id == TelegramUser.telegram_id,
         )
-        .where(LoyaltyLedgerEntry.cycle_month == cycle_month)
+        .where(
+            LoyaltyLedgerEntry.cycle_month == cycle_month,
+            ~select(LoyaltyMonthlyNotice.id).where(
+                LoyaltyMonthlyNotice.telegram_id == TelegramUser.telegram_id,
+                LoyaltyMonthlyNotice.cycle_month == cycle_month,
+            ).exists(),
+        )
         .distinct()
         .order_by(TelegramUser.telegram_id.asc())
         .limit(max(1, min(limit, 1000)))
