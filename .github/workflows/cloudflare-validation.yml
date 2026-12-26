@@ -1,0 +1,40 @@
+name: Cloudflare deployment validation
+
+on:
+  push:
+    paths:
+      - "cloudflare/**"
+      - "wrangler.jsonc"
+      - "package.json"
+      - "tsconfig.json"
+      - "Dockerfile"
+      - ".github/workflows/cloudflare-validation.yml"
+  pull_request:
+    paths:
+      - "cloudflare/**"
+      - "wrangler.jsonc"
+      - "package.json"
+      - "tsconfig.json"
+      - "Dockerfile"
+      - ".github/workflows/cloudflare-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install Cloudflare toolchain
+        run: npm install --no-audit --no-fund
+      - name: Generate Cloudflare runtime types
+        run: npx wrangler types
+      - name: Type-check Worker gateway
+        run: npx tsc --noEmit
+      - name: Build API container image
+        run: docker build --pull --tag gr000kdz-global-store-api:ci .
