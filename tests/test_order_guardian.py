@@ -36,7 +36,7 @@ def test_happy_path_requires_explicit_trust_evidence() -> None:
         (OrderStatus.CREATED, OrderStatus.PAYMENT_PENDING),
         (OrderStatus.PRICE_VALIDATED, OrderStatus.PAYMENT_CONFIRMED),
         (OrderStatus.PAYMENT_PENDING, OrderStatus.SUPPLIER_SUBMITTED),
-        (OrderStatus.COMPLETED, OrderStatus.REFUND_PENDING),
+        (OrderStatus.REFUNDED, OrderStatus.REFUND_PENDING),
         (OrderStatus.REFUNDED, OrderStatus.COMPLETED),
         (OrderStatus.FAILED, OrderStatus.PROCESSING),
     ],
@@ -85,3 +85,16 @@ def test_new_order_initialization_uses_canonical_guardian_states() -> None:
         OrderStatus.PRICE_VALIDATED,
         OrderStatus.PAYMENT_PENDING,
     )
+
+
+
+def test_completed_order_can_only_enter_authorized_refund_reconciliation() -> None:
+    with pytest.raises(OrderTransitionAuthorizationError):
+        validate_order_transition(
+            OrderStatus.COMPLETED, OrderStatus.REFUND_PENDING
+        )
+    assert validate_order_transition(
+        OrderStatus.COMPLETED,
+        OrderStatus.REFUND_PENDING,
+        refund_authorized=True,
+    ) is OrderStatus.REFUND_PENDING
