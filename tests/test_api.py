@@ -29,7 +29,8 @@ def test_pricing_endpoint() -> None:
         },
     )
     assert response.status_code == 200
-    assert response.json()["sell_price"] == "109.25"
+    assert response.json()["sell_price"] == "111.77"
+    assert response.json()["profit_measure"] == "gross_margin_on_sell_price"
 
 
 def test_payment_is_not_activated() -> None:
@@ -70,5 +71,39 @@ def test_ledger_posting_requires_admin_authentication() -> None:
                 {"account_code": "sales", "credit_minor": 1000, "currency": "USD"},
             ]
         },
+    )
+    assert response.status_code == 503
+
+
+
+def test_supplier_offer_registry_is_admin_only() -> None:
+    response = client.post("/suppliers/offers", json={})
+    assert response.status_code == 503
+
+
+def test_supplier_activation_is_admin_only() -> None:
+    response = client.put("/suppliers/SUP-01/activate", json={"activation_confirmed": True})
+    assert response.status_code == 503
+
+
+
+def test_product_publish_requires_admin_authentication() -> None:
+    response = client.post("/products/SKU-001/publish", json={"publish_confirmed": True})
+    assert response.status_code == 503
+
+
+
+def test_supplier_deactivation_is_admin_only() -> None:
+    response = client.put(
+        "/suppliers/SUP-01/deactivate",
+        json={"deactivation_confirmed": True, "reason": "contract review"},
+    )
+    assert response.status_code == 503
+
+
+def test_supplier_offer_disable_is_admin_only() -> None:
+    response = client.put(
+        "/suppliers/offers/00000000-0000-0000-0000-000000000001/disable",
+        json={"disable_confirmed": True, "reason": "supplier quality issue"},
     )
     assert response.status_code == 503

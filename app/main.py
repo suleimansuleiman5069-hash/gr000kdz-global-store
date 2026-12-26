@@ -1,4 +1,4 @@
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,7 +25,7 @@ app = FastAPI(
 )
 app.add_middleware(
     CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "OPTIONS"],
     allow_headers=["Content-Type", "X-Admin-Key", "Idempotency-Key"],
 )
 
@@ -43,9 +43,12 @@ async def ready() -> dict[str, str | bool]:
 
 
 @app.get("/catalog")
-async def catalog_root(session: AsyncSession = Depends(get_session)):
+async def catalog_root(
+    destination_country: str | None = Query(default=None, min_length=2, max_length=2, pattern="^[A-Za-z]{2}$"),
+    session: AsyncSession = Depends(get_session),
+):
     from app.modules.products.router import get_catalog
-    return await get_catalog(session)
+    return await get_catalog(destination_country=destination_country, session=session)
 
 
 for router in (

@@ -1,20 +1,39 @@
 import asyncio
 import logging
+import secrets
 from uuid import UUID
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
 from aiogram.types import CallbackQuery, Message
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.database import get_session_factory
-from app.core.models import Product
+from app.core.models import TelegramUser
+from app.modules.orders.telegram_service import (
+    TelegramOrderConflict,
+    TelegramProductUnavailable,
+    create_telegram_unpaid_order,
+)
+from app.modules.products.service import (
+    customer_product_type,
+    get_customer_product_by_id,
+    list_customer_countries,
+    list_customer_products,
+    normalize_country_code,
+    PRODUCT_TYPES,
+)
+from app.modules.users.service import upsert_telegram_user
 from app.telegram_ui import (
     PAGE_SIZE,
+    account_profile_text,
+    category_from_token,
     category_keyboard,
     category_page_title,
     clamp_page,
+    country_keyboard,
+    format_minor_units,
     language_for,
     main_menu_keyboard,
     product_detail_keyboard,
@@ -26,34 +45,59 @@ from app.telegram_ui import (
 dp = Dispatcher()
 
 
-async def _published_categories() -> list[str]:
+def _country_from_token(token: str) -> str | None:
+    return None if token == "WW" else normalize_country_code(token)
+
+
+async def _published_categories(destination_country: str | None = None) -> list[str]:
     factory = get_session_factory()
     async with factory() as session:
-        result = await session.scalars(
-            select(Product.product_type)
-            .where(Product.status == "published")
-            .distinct()
-            .order_by(Product.product_type.asc())
+        products = await list_customer_products(
+            session, destination_country=destination_country
         )
-        return list(result.all())
+        return sorted({customer_product_type(product) for product in products})
 
 
-async def _show_categories(target: Message | CallbackQuery, language: str) -> None:
-    categories = await _published_categories()
-    message = (
-        target.message if isinstance(target, CallbackQuery) else target
-    )
-    if message is None:
-        return
+async def _show_destinations(message: Message, language: str, page: int = 0) -> None:
+    factory = get_session_factory()
+    async with factory() as session:
+        countries = await list_customer_countries(session)
     await message.answer(
-        tr(language, "categories"),
-        reply_markup=category_keyboard(categories, language),
+        tr(language, "destination_prompt"),
+        reply_markup=country_keyboard(countries, language, page),
     )
+
+
+async def _show_categories(
+    message: Message,
+    language: str,
+    destination_country: str | None = None,
+    *,
+    edit: bool = False,
+) -> None:
+    categories = await _published_categories(destination_country)
+    text = tr(language, "categories")
+    markup = category_keyboard(categories, language, destination_country)
+    if edit:
+        await message.edit_text(text, reply_markup=markup)
+    else:
+        await message.answer(text, reply_markup=markup)
 
 
 @dp.message(CommandStart())
 async def start(message: Message) -> None:
-    language = language_for(message.from_user.language_code if message.from_user else None)
+    telegram_user = message.from_user
+    if telegram_user is None:
+        return
+    factory = get_session_factory()
+    async with factory() as session:
+        async with session.begin():
+            await upsert_telegram_user(
+                session,
+                telegram_id=telegram_user.id,
+                username=telegram_user.username,
+            )
+    language = language_for(telegram_user.language_code)
     await message.answer(
         tr(language, "welcome"),
         reply_markup=main_menu_keyboard(language),
@@ -63,17 +107,82 @@ async def start(message: Message) -> None:
 @dp.message(Command("catalog"))
 async def catalog(message: Message) -> None:
     language = language_for(message.from_user.language_code if message.from_user else None)
-    await _show_categories(message, language)
+    await _show_destinations(message, language)
 
 
-@dp.callback_query(F.data == "catalog:home")
-async def catalog_home(callback: CallbackQuery) -> None:
+@dp.callback_query(F.data == "menu:destination")
+async def menu_destination(callback: CallbackQuery) -> None:
     language = language_for(callback.from_user.language_code)
+    factory = get_session_factory()
+    async with factory() as session:
+        countries = await list_customer_countries(session)
     if callback.message is not None:
         await callback.message.edit_text(
-            tr(language, "categories"),
-            reply_markup=category_keyboard(await _published_categories(), language),
+            tr(language, "destination_prompt"),
+            reply_markup=country_keyboard(countries, language),
         )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("countries:"))
+async def destination_country_page(callback: CallbackQuery) -> None:
+    language = language_for(callback.from_user.language_code)
+    try:
+        page = int((callback.data or "").split(":", maxsplit=1)[1])
+        if page < 0 or page > 100:
+            raise ValueError("invalid country page")
+    except (ValueError, IndexError):
+        await callback.answer("Invalid destination page.", show_alert=True)
+        return
+
+    factory = get_session_factory()
+    async with factory() as session:
+        countries = await list_customer_countries(session)
+    if callback.message is not None:
+        await callback.message.edit_text(
+            tr(language, "destination_prompt"),
+            reply_markup=country_keyboard(countries, language, page),
+        )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("country:"))
+async def select_destination_country(callback: CallbackQuery) -> None:
+    language = language_for(callback.from_user.language_code)
+    try:
+        token = (callback.data or "").split(":", maxsplit=1)[1]
+        country = _country_from_token(token)
+    except (ValueError, IndexError):
+        await callback.answer("Invalid destination country.", show_alert=True)
+        return
+    if callback.message is not None:
+        await _show_categories(
+            callback.message, language, country, edit=True
+        )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("catalog:home"))
+async def catalog_home(callback: CallbackQuery) -> None:
+    language = language_for(callback.from_user.language_code)
+    parts = (callback.data or "").split(":", maxsplit=2)
+    token = parts[2] if len(parts) == 3 else None
+    if callback.message is not None:
+        if token is None:
+            factory = get_session_factory()
+            async with factory() as session:
+                countries = await list_customer_countries(session)
+            await callback.message.edit_text(
+                tr(language, "destination_prompt"),
+                reply_markup=country_keyboard(countries, language),
+            )
+        else:
+            try:
+                country = _country_from_token(token)
+            except ValueError:
+                await callback.answer("Invalid destination country.", show_alert=True)
+                return
+            await _show_categories(callback.message, language, country, edit=True)
     await callback.answer()
 
 
@@ -81,36 +190,35 @@ async def catalog_home(callback: CallbackQuery) -> None:
 async def category_page(callback: CallbackQuery) -> None:
     language = language_for(callback.from_user.language_code)
     try:
-        _, category, raw_page = (callback.data or "").split(":", maxsplit=2)
+        _, raw_category, raw_page, token = (callback.data or "").split(":", maxsplit=3)
+        category = category_from_token(raw_category)
         requested_page = int(raw_page)
-        if requested_page < 0 or requested_page > 100_000 or (category != "all" and not category.isalnum()):
-            raise ValueError("invalid category or page")
-    except ValueError:
+        country = _country_from_token(token)
+        if category is None or (category != "all" and category not in PRODUCT_TYPES):
+            raise ValueError("invalid category")
+        if requested_page < 0 or requested_page > 100_000:
+            raise ValueError("invalid page")
+    except (ValueError, IndexError):
         await callback.answer("Invalid catalog navigation.", show_alert=True)
         return
 
     factory = get_session_factory()
     async with factory() as session:
-        filters = [Product.status == "published"]
-        if category != "all":
-            filters.append(Product.product_type == category)
-        total = await session.scalar(
-            select(func.count()).select_from(Product).where(*filters)
-        ) or 0
-        page = clamp_page(requested_page, total)
-        result = await session.scalars(
-            select(Product)
-            .where(*filters)
-            .order_by(Product.title.asc())
-            .offset(page * PAGE_SIZE)
-            .limit(PAGE_SIZE)
+        products = await list_customer_products(
+            session,
+            destination_country=country,
+            product_type=None if category == "all" else category,
         )
-        products = result.all()
+        total = len(products)
+        page = clamp_page(requested_page, total)
+        selected_products = products[page * PAGE_SIZE:(page + 1) * PAGE_SIZE]
 
     if callback.message is not None:
         await callback.message.edit_text(
-            tr(language, "empty") if not products else category_page_title(category, page, language),
-            reply_markup=product_list_keyboard(products, language, category, page, total),
+            tr(language, "empty") if not selected_products else category_page_title(category, page, language),
+            reply_markup=product_list_keyboard(
+                selected_products, language, category, page, total, country
+            ),
         )
     await callback.answer()
 
@@ -119,21 +227,25 @@ async def category_page(callback: CallbackQuery) -> None:
 async def product_detail(callback: CallbackQuery) -> None:
     language = language_for(callback.from_user.language_code)
     try:
-        _, raw_product_id, return_category, raw_page = (callback.data or "").split(":", maxsplit=3)
+        _, raw_product_id, raw_return_category, raw_page, token = (
+            (callback.data or "").split(":", maxsplit=4)
+        )
+        return_category = category_from_token(raw_return_category)
         product_id = UUID(raw_product_id)
         return_page = int(raw_page)
+        country = _country_from_token(token)
+        if return_category is None or (return_category != "all" and return_category not in PRODUCT_TYPES):
+            raise ValueError("invalid return category")
         if return_page < 0 or return_page > 100_000:
             raise ValueError("invalid return page")
-        if return_category != "all" and not return_category.isalnum():
-            raise ValueError("invalid return category")
     except (ValueError, IndexError):
         await callback.answer("Invalid product reference.", show_alert=True)
         return
 
     factory = get_session_factory()
     async with factory() as session:
-        product = await session.scalar(
-            select(Product).where(Product.id == product_id, Product.status == "published")
+        product = await get_customer_product_by_id(
+            session, product_id, destination_country=country
         )
 
     if product is None:
@@ -143,7 +255,91 @@ async def product_detail(callback: CallbackQuery) -> None:
     if callback.message is not None:
         await callback.message.edit_text(
             product_detail_text(product, language),
-            reply_markup=product_detail_keyboard(language, return_category, return_page),
+            reply_markup=product_detail_keyboard(
+                language,
+                return_category,
+                return_page,
+                country,
+                product_id=str(product.id),
+                request_token=secrets.token_urlsafe(13) if country is not None else None,
+            ),
+        )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("order:"))
+async def create_telegram_order(callback: CallbackQuery) -> None:
+    language = language_for(callback.from_user.language_code)
+    try:
+        _, raw_product_id, raw_country, request_token = (
+            (callback.data or "").split(":", maxsplit=3)
+        )
+        product_id = UUID(raw_product_id)
+        country = _country_from_token(raw_country)
+        if country is None:
+            raise ValueError("A concrete destination country is required")
+        if not 12 <= len(request_token) <= 24:
+            raise ValueError("Invalid order request token")
+    except (ValueError, IndexError):
+        await callback.answer("Invalid order request.", show_alert=True)
+        return
+
+    factory = get_session_factory()
+    try:
+        async with factory() as session:
+            async with session.begin():
+                order = await create_telegram_unpaid_order(
+                    session,
+                    telegram_id=callback.from_user.id,
+                    username=callback.from_user.username,
+                    product_id=product_id,
+                    destination_country=country,
+                    request_token=request_token,
+                )
+    except TelegramProductUnavailable:
+        await callback.answer(tr(language, "order_unavailable"), show_alert=True)
+        return
+    except TelegramOrderConflict:
+        await callback.answer(tr(language, "order_conflict"), show_alert=True)
+        return
+    except ValueError:
+        await callback.answer("Invalid order request.", show_alert=True)
+        return
+
+    await callback.answer(tr(language, "order_created"))
+    if callback.message is not None:
+        await callback.message.answer(
+            f"{tr(language, 'order_created')}\n"
+            + tr(language, "order_created_detail").format(
+                order_id=order["id"][:8],
+                status=order["status"],
+                amount=format_minor_units(order["amount_minor"]),
+                currency=order["currency"],
+            )
+        )
+
+
+@dp.callback_query(F.data == "menu:account")
+async def menu_account(callback: CallbackQuery) -> None:
+    language = language_for(callback.from_user.language_code)
+    factory = get_session_factory()
+    async with factory() as session:
+        profile = await session.scalar(
+            select(TelegramUser).where(
+                TelegramUser.telegram_id == callback.from_user.id
+            )
+        )
+
+    if callback.message is not None:
+        if profile is None:
+            response_text = tr(language, "account_unavailable")
+        else:
+            response_text = account_profile_text(
+                profile.telegram_id, profile.username, language
+            )
+        await callback.message.edit_text(
+            response_text,
+            reply_markup=main_menu_keyboard(language),
         )
     await callback.answer()
 

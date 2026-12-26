@@ -6,27 +6,41 @@ from typing import Any
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 PAGE_SIZE = 6
+COUNTRY_PAGE_SIZE = 40
 SUPPORTED_LANGUAGES = {"en", "ar", "fr"}
 
 _MESSAGES = {
     "en": {
         "welcome": "Welcome to GR000KdZ Global Marketplace.\nBrowse the published catalog below.",
         "catalog": "Browse the catalog",
+        "destination": "Choose destination",
+        "destination_prompt": "Choose the destination country for product availability:",
+        "worldwide": "Worldwide products",
+        "account": "My account",
+        "account_unavailable": "Your account profile is not available yet. Send /start to initialize it.",
+        "account_profile": "Your Telegram profile\nTelegram ID: {telegram_id}\nUsername: {username}",
+        "username_not_set": "Not set",
         "categories": "Choose a category:",
         "all_products": "All products",
-        "empty": "No published products are available in this category yet.",
-        "product_missing": "This product is no longer available.",
+        "empty": "No verified products are available for this destination and category yet.",
+        "product_missing": "This product is no longer available for this destination.",
         "product_type": "Category",
-        "price": "Price",
+        "final_price": "Final price",
         "description": "Description",
         "no_description": "No description provided.",
-        "checkout_disabled": "Checkout and payment collection are currently disabled. Viewing this product does not create an order.",
+        "checkout_disabled": "You can create an unpaid order request. Payment and supplier fulfillment remain disabled.",
+        "create_order": "Create unpaid order",
+        "choose_country_to_order": "Choose a destination country to order",
+        "order_created": "Unpaid order recorded",
+        "order_created_detail": "Order: {order_id}\nStatus: {status}\nAmount: {amount} {currency}\nPayment: unpaid. Supplier submission and delivery are disabled.",
+        "order_unavailable": "This product is no longer eligible for that destination. Refresh the catalog.",
+        "order_conflict": "This order request token conflicts with an earlier request.",
         "back_categories": "Back to categories",
         "back_products": "Back to products",
         "previous": "Previous",
         "next": "Next",
         "status": "Service status",
-        "status_text": "Catalog: available when products are published.\nPayments: disabled.\nSupplier fulfillment: disabled.",
+        "status_text": "Catalog: verified products only.\nPayments: disabled.\nSupplier fulfillment: disabled.",
         "support": "Support",
         "support_text": "Contact official support: @GR000KDZ_SUPPORT",
         "official_channel": "Official channel",
@@ -36,26 +50,48 @@ _MESSAGES = {
         "course": "Courses",
         "script": "Scripts",
         "guide": "Guides",
+        "telegram_account": "Telegram Accounts",
+        "game_card": "Game Cards",
+        "connectivity": "Connectivity",
+        "mobile_topup": "Mobile Top-ups",
+        "internet_topup": "Internet Top-ups",
+        "chat_service": "Chat Services",
+        "binance_service": "Binance Services",
+        "subscription": "Subscriptions",
+        "software": "Software",
         "other": "Other",
     },
     "ar": {
         "welcome": "مرحباً بك في GR000KdZ Global Marketplace.\nتصفح المنتجات المنشورة أدناه.",
         "catalog": "تصفح الكتالوج",
+        "destination": "اختر بلدك",
+        "destination_prompt": "اختر بلد الوجهة لعرض المنتجات المتاحة فيه:",
+        "worldwide": "المنتجات المتاحة عالمياً",
+        "account": "حسابي",
+        "account_unavailable": "ملف حسابك غير متاح حالياً. أرسل /start لتهيئته.",
+        "account_profile": "ملفك على Telegram\nمعرّف Telegram: {telegram_id}\nاسم المستخدم: {username}",
+        "username_not_set": "غير محدد",
         "categories": "اختر القسم:",
         "all_products": "جميع المنتجات",
-        "empty": "لا توجد منتجات منشورة في هذا القسم حالياً.",
-        "product_missing": "هذا المنتج لم يعد متاحاً.",
+        "empty": "لا توجد منتجات موثقة التوفر لهذا البلد والقسم حالياً.",
+        "product_missing": "هذا المنتج لم يعد متاحاً لبلد الوجهة.",
         "product_type": "القسم",
-        "price": "السعر",
+        "final_price": "السعر النهائي",
         "description": "الوصف",
         "no_description": "لا يوجد وصف متاح.",
-        "checkout_disabled": "الطلب والدفع معطلان حالياً. استعراض المنتج لا ينشئ طلباً.",
+        "checkout_disabled": "يمكنك إنشاء طلب غير مدفوع. الدفع وتنفيذ الموردين ما زالا معطلين.",
+        "create_order": "إنشاء طلب غير مدفوع",
+        "choose_country_to_order": "اختر بلد الوجهة لإنشاء الطلب",
+        "order_created": "تم تسجيل طلب غير مدفوع",
+        "order_created_detail": "الطلب: {order_id}\nالحالة: {status}\nالمبلغ: {amount} {currency}\nالدفع: غير مدفوع. إرسال الطلب للمورد والتسليم معطلان.",
+        "order_unavailable": "لم يعد المنتج مؤهلاً لهذا البلد. حدّث الكتالوج.",
+        "order_conflict": "رمز الطلب مستخدم مسبقاً مع بيانات مختلفة.",
         "back_categories": "العودة إلى الأقسام",
         "back_products": "العودة إلى المنتجات",
         "previous": "السابق",
         "next": "التالي",
         "status": "حالة الخدمة",
-        "status_text": "الكتالوج: متاح عند نشر المنتجات.\nالدفع: معطل.\nتنفيذ الموردين: معطل.",
+        "status_text": "الكتالوج: المنتجات الموثقة فقط.\nالدفع: معطل.\nتنفيذ الموردين: معطل.",
         "support": "الدعم",
         "support_text": "تواصل مع الدعم الرسمي: @GR000KDZ_SUPPORT",
         "official_channel": "القناة الرسمية",
@@ -65,26 +101,48 @@ _MESSAGES = {
         "course": "دورات",
         "script": "برمجيات",
         "guide": "أدلة",
+        "telegram_account": "حسابات Telegram",
+        "game_card": "بطاقات الألعاب",
+        "connectivity": "خدمات الاتصال",
+        "mobile_topup": "تعبئة الهاتف",
+        "internet_topup": "تعبئة الإنترنت",
+        "chat_service": "خدمات المحادثة",
+        "binance_service": "خدمات Binance",
+        "subscription": "اشتراكات",
+        "software": "برمجيات",
         "other": "أخرى",
     },
     "fr": {
         "welcome": "Bienvenue sur GR000KdZ Global Marketplace.\nConsultez le catalogue publié ci-dessous.",
         "catalog": "Parcourir le catalogue",
+        "destination": "Choisir le pays",
+        "destination_prompt": "Choisissez le pays de destination pour afficher les produits disponibles :",
+        "worldwide": "Produits disponibles dans le monde entier",
+        "account": "Mon compte",
+        "account_unavailable": "Votre profil n’est pas encore disponible. Envoyez /start pour l’initialiser.",
+        "account_profile": "Votre profil Telegram\nID Telegram : {telegram_id}\nNom d’utilisateur : {username}",
+        "username_not_set": "Non défini",
         "categories": "Choisissez une catégorie :",
         "all_products": "Tous les produits",
-        "empty": "Aucun produit publié dans cette catégorie pour le moment.",
-        "product_missing": "Ce produit n'est plus disponible.",
+        "empty": "Aucun produit dont la disponibilité est vérifiée pour ce pays et cette catégorie.",
+        "product_missing": "Ce produit n'est plus disponible pour cette destination.",
         "product_type": "Catégorie",
-        "price": "Prix",
+        "final_price": "Prix final",
         "description": "Description",
         "no_description": "Aucune description disponible.",
-        "checkout_disabled": "Les commandes et paiements sont actuellement désactivés. Consulter ce produit ne crée aucune commande.",
+        "checkout_disabled": "Vous pouvez enregistrer une demande non payée. Le paiement et l’exécution fournisseur restent désactivés.",
+        "create_order": "Créer une commande non payée",
+        "choose_country_to_order": "Choisissez un pays de destination pour commander",
+        "order_created": "Commande non payée enregistrée",
+        "order_created_detail": "Commande : {order_id}\nStatut : {status}\nMontant : {amount} {currency}\nPaiement : non payé. Soumission fournisseur et livraison désactivées.",
+        "order_unavailable": "Ce produit n’est plus éligible pour cette destination. Actualisez le catalogue.",
+        "order_conflict": "Ce jeton de commande est déjà associé à une autre demande.",
         "back_categories": "Retour aux catégories",
         "back_products": "Retour aux produits",
         "previous": "Précédent",
         "next": "Suivant",
         "status": "État du service",
-        "status_text": "Catalogue : disponible lorsque des produits sont publiés.\nPaiements : désactivés.\nExécution fournisseur : désactivée.",
+        "status_text": "Catalogue : produits vérifiés uniquement.\nPaiements : désactivés.\nExécution fournisseur : désactivée.",
         "support": "Assistance",
         "support_text": "Contacter l'assistance officielle : @GR000KDZ_SUPPORT",
         "official_channel": "Canal officiel",
@@ -94,6 +152,15 @@ _MESSAGES = {
         "course": "Formations",
         "script": "Scripts",
         "guide": "Guides",
+        "telegram_account": "Comptes Telegram",
+        "game_card": "Cartes de jeu",
+        "connectivity": "Connectivité",
+        "mobile_topup": "Recharges mobiles",
+        "internet_topup": "Recharges Internet",
+        "chat_service": "Services de chat",
+        "binance_service": "Services Binance",
+        "subscription": "Abonnements",
+        "software": "Logiciels",
         "other": "Autre",
     },
 }
@@ -118,16 +185,92 @@ def clamp_page(page: int, total: int, page_size: int = PAGE_SIZE) -> int:
     return min(max(page, 0), last_page)
 
 
-def category_keyboard(categories: Sequence[str], language: str) -> InlineKeyboardMarkup:
+_PRODUCT_TYPE_TOKENS = {
+    "digital": "d",
+    "physical": "p",
+    "service": "sv",
+    "course": "c",
+    "script": "sc",
+    "guide": "g",
+    "telegram_account": "ta",
+    "game_card": "gc",
+    "connectivity": "cn",
+    "mobile_topup": "mt",
+    "internet_topup": "it",
+    "chat_service": "cs",
+    "binance_service": "bs",
+    "subscription": "su",
+    "software": "sw",
+    "other": "o",
+}
+_TOKEN_PRODUCT_TYPES = {token: product_type for product_type, token in _PRODUCT_TYPE_TOKENS.items()}
+
+
+def category_token(category: str) -> str:
+    if category == "all":
+        return "a"
+    return _PRODUCT_TYPE_TOKENS[category]
+
+
+def category_from_token(token: str) -> str | None:
+    if token == "a":
+        return "all"
+    return _TOKEN_PRODUCT_TYPES.get(token)
+
+
+def _country_token(destination_country: str | None) -> str:
+    return destination_country.upper() if destination_country else "WW"
+
+
+def country_keyboard(
+    countries: Sequence[str], language: str, page: int = 0
+) -> InlineKeyboardMarkup:
+    total_pages = max(1, (len(countries) + COUNTRY_PAGE_SIZE - 1) // COUNTRY_PAGE_SIZE)
+    selected_page = clamp_page(page, len(countries), COUNTRY_PAGE_SIZE)
+    start = selected_page * COUNTRY_PAGE_SIZE
+    selected = countries[start:start + COUNTRY_PAGE_SIZE]
+    rows = [[InlineKeyboardButton(
+        text=tr(language, "worldwide"), callback_data="country:WW"
+    )]]
+    for index in range(0, len(selected), 2):
+        pair = selected[index:index + 2]
+        rows.append([
+            InlineKeyboardButton(text=code, callback_data=f"country:{code}")
+            for code in pair
+        ])
+    navigation = []
+    if selected_page > 0:
+        navigation.append(InlineKeyboardButton(
+            text=tr(language, "previous"), callback_data=f"countries:{selected_page - 1}"
+        ))
+    if selected_page + 1 < total_pages:
+        navigation.append(InlineKeyboardButton(
+            text=tr(language, "next"), callback_data=f"countries:{selected_page + 1}"
+        ))
+    if navigation:
+        rows.append(navigation)
+    rows.append([InlineKeyboardButton(
+        text=tr(language, "official_channel"), url="https://t.me/GR000KdZ_GLOBAL_STORE"
+    )])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def category_keyboard(
+    categories: Sequence[str], language: str, destination_country: str | None = None
+) -> InlineKeyboardMarkup:
+    country = _country_token(destination_country)
     rows = [
         [InlineKeyboardButton(
             text=tr(language, category) if category in _MESSAGES["en"] else category.title(),
-            callback_data=f"category:{category}:0",
+            callback_data=f"category:{category_token(category)}:0:{country}",
         )]
         for category in categories
     ]
     rows.insert(0, [InlineKeyboardButton(
-        text=tr(language, "all_products"), callback_data="category:all:0"
+        text=tr(language, "all_products"), callback_data=f"category:a:0:{country}"
+    )])
+    rows.append([InlineKeyboardButton(
+        text=tr(language, "destination"), callback_data="menu:destination"
     )])
     rows.append([InlineKeyboardButton(
         text=tr(language, "official_channel"), url="https://t.me/GR000KdZ_GLOBAL_STORE"
@@ -138,6 +281,8 @@ def category_keyboard(categories: Sequence[str], language: str) -> InlineKeyboar
 def main_menu_keyboard(language: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=tr(language, "catalog"), callback_data="catalog:home")],
+        [InlineKeyboardButton(text=tr(language, "destination"), callback_data="menu:destination")],
+        [InlineKeyboardButton(text=tr(language, "account"), callback_data="menu:account")],
         [
             InlineKeyboardButton(text=tr(language, "status"), callback_data="menu:status"),
             InlineKeyboardButton(text=tr(language, "support"), callback_data="menu:support"),
@@ -160,55 +305,97 @@ def format_minor_units(amount_minor: int) -> str:
 
 
 def product_list_keyboard(
-    products: Sequence[Any], language: str, category: str, page: int, total: int
+    products: Sequence[Any],
+    language: str,
+    category: str,
+    page: int,
+    total: int,
+    destination_country: str | None = None,
 ) -> InlineKeyboardMarkup:
+    country = _country_token(destination_country)
     rows = []
     for product in products:
         label = f"{product.title[:38]} — {format_minor_units(product.base_price_minor)} {product.currency}"
         rows.append([InlineKeyboardButton(
-            text=label[:60], callback_data=f"product:{product.id}:{category}:{page}"
+            text=label[:60],
+            callback_data=f"product:{product.id}:{category_token(category)}:{page}:{country}",
         )])
 
     navigation = []
     if page > 0:
         navigation.append(InlineKeyboardButton(
             text=tr(language, "previous"),
-            callback_data=f"category:{category}:{page - 1}",
+            callback_data=f"category:{category_token(category)}:{page - 1}:{country}",
         ))
     if (page + 1) * PAGE_SIZE < total:
         navigation.append(InlineKeyboardButton(
             text=tr(language, "next"),
-            callback_data=f"category:{category}:{page + 1}",
+            callback_data=f"category:{category_token(category)}:{page + 1}:{country}",
         ))
     if navigation:
         rows.append(navigation)
     rows.append([InlineKeyboardButton(
-        text=tr(language, "back_categories"), callback_data="catalog:home"
+        text=tr(language, "back_categories"), callback_data=f"catalog:home:{country}"
     )])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def product_detail_keyboard(language: str, category: str, page: int) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[
+def product_detail_keyboard(
+    language: str,
+    category: str,
+    page: int,
+    destination_country: str | None = None,
+    *,
+    product_id: str | None = None,
+    request_token: str | None = None,
+) -> InlineKeyboardMarkup:
+    country = _country_token(destination_country)
+    rows = []
+    if destination_country is not None and product_id and request_token:
+        callback_data = f"order:{product_id}:{country}:{request_token}"
+        if len(callback_data.encode("utf-8")) > 64:
+            raise ValueError("Telegram order callback data exceeds 64 bytes")
+        rows.append([InlineKeyboardButton(
+            text=tr(language, "create_order"), callback_data=callback_data
+        )])
+    elif destination_country is None:
+        rows.append([InlineKeyboardButton(
+            text=tr(language, "choose_country_to_order"),
+            callback_data="menu:destination",
+        )])
+    rows.extend([
         [InlineKeyboardButton(
             text=tr(language, "back_products"),
-            callback_data=f"category:{category}:{page}",
+            callback_data=f"category:{category_token(category)}:{page}:{country}",
         )],
         [InlineKeyboardButton(
-            text=tr(language, "back_categories"), callback_data="catalog:home"
+            text=tr(language, "back_categories"), callback_data=f"catalog:home:{country}"
         )],
     ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def product_detail_text(product: Any, language: str) -> str:
     description = (product.description or "").strip() or tr(language, "no_description")
     description = description[:900]
-    category = tr(language, product.product_type) if product.product_type in _MESSAGES["en"] else product.product_type
+    metadata = getattr(product, "product_metadata", {}) or {}
+    if not isinstance(metadata, dict):
+        metadata = {}
+    product_type = metadata.get("display_type", product.product_type)
+    category = tr(language, product_type) if product_type in _MESSAGES["en"] else product_type
     price = f"{format_minor_units(product.base_price_minor)} {product.currency}"
     return (
         f"{product.title}\n\n"
         f"{tr(language, 'product_type')}: {category}\n"
-        f"{tr(language, 'price')}: {price}\n\n"
+        f"{tr(language, 'final_price')}: {price}\n\n"
         f"{tr(language, 'description')}:\n{description}\n\n"
         f"{tr(language, 'checkout_disabled')}"
+    )
+
+
+def account_profile_text(telegram_id: int, username: str | None, language: str) -> str:
+    display_username = f"@{username}" if username else tr(language, "username_not_set")
+    return tr(language, "account_profile").format(
+        telegram_id=telegram_id,
+        username=display_username,
     )

@@ -3,6 +3,7 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
   schedule:
     - cron: "0 */6 * * *"
 
@@ -57,7 +58,7 @@ jobs:
       - name: Apply isolated test database migrations
         run: alembic upgrade head
       - name: Verify PostgreSQL ledger atomicity and integrity
-        run: pytest -q tests/test_ledger_postgres.py
+        run: pytest -q tests/test_ledger_postgres.py tests/test_telegram_users.py tests/test_telegram_order_postgres.py tests/test_marketplace_postgres.py
       - name: Create isolated Supabase migration test database
         run: |
           PGPASSWORD=postgres psql -h localhost -U postgres -d postgres \
@@ -78,10 +79,40 @@ jobs:
             "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
             -v ON_ERROR_STOP=1 \
             -f supabase/migrations/20261226150000_ledger_accounts.sql
+      - name: Apply least-privilege ledger grants on isolated PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261226160000_ledger_service_role_least_privilege.sql
+      - name: Apply minimal Telegram identity SQL migration on isolated PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261226162000_telegram_users.sql
+      - name: Apply core marketplace SQL migration on isolated PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261226163000_core_catalog_entities.sql
+      - name: Apply supplier offer SQL migration on isolated PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261226170000_supplier_offer_registry.sql
+      - name: Apply Telegram order identity SQL migration
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261226173000_telegram_order_identity.sql
       - name: Verify production SQL migration behavior
         env:
           TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/gr000kdz_supabase_test
-        run: pytest -q tests/test_ledger_postgres.py
+        run: pytest -q tests/test_ledger_postgres.py tests/test_telegram_order_postgres.py tests/test_marketplace_postgres.py
 
   security-hygiene:
     runs-on: ubuntu-latest
