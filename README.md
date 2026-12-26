@@ -45,7 +45,6 @@ Activation requires:
 
 ```
 PAYMENTS_ENABLED=false
-PAYMENT_LEDGER_POSTING_ENABLED=false
 NOWPAYMENTS_API_KEY=...
 NOWPAYMENTS_IPN_SECRET=...
 NOWPAYMENTS_IPN_CALLBACK_URL=https://your-domain/payments/ipn
@@ -97,7 +96,7 @@ Optional bot runtime:
 
 Payments (optional):
 
-- `PAYMENTS_ENABLED`, `PAYMENT_LEDGER_POSTING_ENABLED` (must remain false until payment capture, delivery recognition and refund journals are integrated and tested), `NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`, `NOWPAYMENTS_IPN_CALLBACK_URL`.
+- `PAYMENTS_ENABLED`, `NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`, `NOWPAYMENTS_IPN_CALLBACK_URL`.
 
 Set `CORS_ALLOWED_ORIGINS` to exact trusted frontend origins. Do not use wildcard origins in production.
 
