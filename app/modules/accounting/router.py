@@ -6,7 +6,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
-from app.core.ledger import LedgerBalanceError, LedgerLine, balanced_transaction
+from app.core.ledger import (
+    MAX_LEDGER_MINOR,
+    LedgerBalanceError,
+    LedgerLine,
+    balanced_transaction,
+)
 from app.core.ledger_service import LedgerIdempotencyConflict, post_ledger_transaction
 from app.core.models import LedgerEntry
 from app.core.security import require_admin
@@ -19,9 +24,13 @@ router = APIRouter(
 
 
 class LedgerLineInput(BaseModel):
-    account_code: str = Field(min_length=2, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9:_-]{1,63}$")
-    debit_minor: int = Field(default=0, ge=0)
-    credit_minor: int = Field(default=0, ge=0)
+    account_code: str = Field(
+        min_length=2,
+        max_length=64,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9:_-]{1,63}$",
+    )
+    debit_minor: int = Field(default=0, ge=0, le=MAX_LEDGER_MINOR, strict=True)
+    credit_minor: int = Field(default=0, ge=0, le=MAX_LEDGER_MINOR, strict=True)
     currency: str = Field(default="USD", pattern=r"^[A-Z]{3}$")
 
     @model_validator(mode="after")
@@ -99,7 +108,11 @@ async def get_ledger_transaction(
 
     debit_total = sum(entry.debit_minor for entry in entries)
     credit_total = sum(entry.credit_minor for entry in entries)
-    if debit_total != credit_total or debit_total <= 0:
+    if (
+        debit_total != credit_total
+        or debit_total <= 0
+        or len({entry.currency for entry in entries}) != 1
+    ):
         raise HTTPException(status_code=500, detail="Stored ledger transaction failed integrity checks")
 
     return {
