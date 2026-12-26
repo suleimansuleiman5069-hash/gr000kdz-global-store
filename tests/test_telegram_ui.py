@@ -264,11 +264,24 @@ def test_order_history_is_localized_and_displays_only_order_summary() -> None:
     )
     arabic = order_history_text([order], "ar")
     english = order_history_text([order], "en")
-    assert "طلباتي" not in arabic  # heading is the latest-orders label
+    assert "أحدث طلباتك" in arabic
     assert "PAYMENT_PENDING" in arabic and "SKU-1" in arabic
     assert "12.34 USD" in english and "DZ" in english
     assert str(order.supplier_id) not in english
     assert "no orders" in order_history_text([], "en").lower()
+
+    many_orders = [
+        SimpleNamespace(
+            id=uuid4(), status="PAYMENT_PENDING", product_sku=f"SKU-{index}",
+            amount_minor=100, currency="USD", destination_country="DZ",
+            payment_status="unpaid",
+        )
+        for index in range(12)
+    ]
+    recent = order_history_text(many_orders, "en")
+    assert "SKU-9" in recent
+    assert "SKU-10" not in recent
+    assert "SKU-11" not in recent
 
 
 def test_main_menu_exposes_order_history_in_all_supported_languages() -> None:
