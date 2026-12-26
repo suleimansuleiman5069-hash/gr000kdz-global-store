@@ -76,7 +76,7 @@ ALTER TABLE public.ledger_entries ENABLE ROW LEVEL SECURITY;
 REVOKE ALL PRIVILEGES ON TABLE public.ledger_transactions FROM PUBLIC;
 REVOKE ALL PRIVILEGES ON TABLE public.ledger_entries FROM PUBLIC;
 
-DO $
+DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
     EXECUTE 'REVOKE ALL PRIVILEGES ON TABLE public.ledger_transactions FROM anon';
