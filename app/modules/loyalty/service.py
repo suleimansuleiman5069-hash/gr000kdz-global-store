@@ -191,6 +191,12 @@ async def verify_referral_social(
     )
     if referral is None:
         return None
+    if referral.status != "pending":
+        raise ValueError("Only pending referrals can be reviewed")
+    if x_verified and not (x_reference and x_reference.strip()):
+        raise ValueError("X verification requires an evidence reference")
+    if facebook_verified and not (facebook_reference and facebook_reference.strip()):
+        raise ValueError("Facebook verification requires an evidence reference")
     referral.x_follow_verified = x_verified
     referral.x_verification_reference = x_reference.strip()[:255] if x_reference else None
     referral.facebook_follow_verified = facebook_verified
