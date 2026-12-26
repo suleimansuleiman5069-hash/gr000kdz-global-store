@@ -107,6 +107,7 @@ async def requeue_digital_delivery(
     ):
         raise HTTPException(status_code=409, detail="Order is not eligible for digital redelivery")
     previous_status = row.status
+    previous_attempts = row.attempts
     row.status = "pending"
     row.attempts = 0
     row.last_error = None
@@ -117,7 +118,7 @@ async def requeue_digital_delivery(
         resource_id=str(order_id),
         event_metadata={
             "previous_delivery_status": previous_status,
-            "previous_attempts": row.attempts,
+            "previous_attempts": previous_attempts,
             "reconciliation_reference": payload.reconciliation_reference,
             "delivery_confirmed_not_sent": True,
         },
@@ -141,6 +142,7 @@ async def list_unqueued_digital_orders(
         .where(
             Order.payment_status == "confirmed",
             Order.status == OrderStatus.PAYMENT_CONFIRMED.value,
+            Product.product_metadata["fulfillment_mode"].astext == "internal_digital",
             ~existing_outbox,
         )
         .order_by(Order.created_at.asc(), Order.id.asc())
@@ -155,8 +157,7 @@ async def list_unqueued_digital_orders(
             "currency": order.currency,
             "created_at": order.created_at.isoformat() if order.created_at else None,
         }
-        for order, product in rows
-        if (product.product_metadata or {}).get("fulfillment_mode") == "internal_digital"
+        for order, _product in rows
     ]
 
 
@@ -169,6 +170,8 @@ async def enqueue_verified_digital_order(
     payload: EnqueueDigitalDeliveryRequest,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    if not payload.reconciliation_reference.strip():
+        raise HTTPException(status_code=422, detail="A non-empty reconciliation reference is required")
     order = await session.scalar(
         select(Order).where(Order.id == order_id).with_for_update()
     )
