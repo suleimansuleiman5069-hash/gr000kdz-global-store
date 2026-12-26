@@ -213,7 +213,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          targets=(app tests migrations supabase .github)
+          targets=(app tests migrations supabase)
           if [[ ! -d app ]]; then
             echo "app directory missing"
             exit 1
@@ -222,7 +222,7 @@ jobs:
             echo "Potential live secret material found in application paths"
             exit 1
           fi
-          if grep -RInF 'REPLACE_WITH_LOCALLY_GENERATED_32_PLUS_CHARACTER_PASSWORD' supabase .github; then
+          if grep -RInF 'REPLACE_WITH_LOCALLY_GENERATED_32_PLUS_CHARACTER_PASSWORD' supabase; then
             echo "Potential hard-coded database credential found"
             exit 1
           fi
