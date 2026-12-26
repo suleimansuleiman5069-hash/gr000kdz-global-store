@@ -56,6 +56,8 @@ def _is_publishable(product: Product, asset: DigitalAsset | None) -> bool:
         and asset.quality_passed
         and asset.rights_cleared
         and metadata.get("pricing_verified") is True
+        and bool(metadata.get("pricing_source_offer_id"))
+        and bool(metadata.get("pricing_verified_cost_reference"))
         and product.base_price_minor > 0
         and market_ready
     )
