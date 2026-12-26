@@ -23,8 +23,7 @@
 - The immutable chart of accounts must be populated by an authorized administrator before journal posting. No account defaults are seeded.
 - PostgreSQL deferred constraint triggers verify the complete journal at commit; row-level and truncate guards prevent mutation after posting.
 - A separate PostgreSQL integration job applies Alembic migrations to an isolated CI database and tests idempotency, rollback, balance enforcement, account registration, RLS, and immutability. It also applies both production Supabase SQL migrations to a second isolated database.
-- The production Supabase database has not been changed by this feature branch. The production SQL migrations are `supabase/migrations/20261226140000_ledger_posting_guards.sql` and `supabase/migrations/20261226150000_ledger_accounts.sql`; review and authorize them separately before enabling ledger posting.
-- Production migration history is tracked by `supabase_migrations.schema_migrations`; ledger migrations were applied through the Supabase migration workflow on 2026-12-26. No `public.alembic_version` table exists. Do not run `alembic upgrade head` against production; Alembic remains for isolated/self-hosted databases and CI only.
+- Production migration history is tracked by `supabase_migrations.schema_migrations`; ledger migrations and the least-privilege ACL repair were applied through the Supabase migration workflow on 2026-12-26. No `public.alembic_version` table exists. Do not run `alembic upgrade head` against production; Alembic remains for isolated/self-hosted databases and CI only.
 - Production verification confirmed the three ledger tables exist, are empty, have RLS enabled, and `service_role` has only SELECT and INSERT privileges. No ledger postings or balances were created.
 
 ## Local run
@@ -44,8 +43,9 @@ docker compose up --build
 4. `ADMIN_API_KEY` is provisioned outside source control.
 5. CORS is set to the exact production frontend origin.
 6. Database connectivity and readiness are verified from the deployed runtime.
-7. Telegram and Cloudflare administrative connections are enabled by the owner before their deployment steps.
-8. Payment-provider selection and activation remain a separate owner decision.
+7. Cloudflare staging environment secrets and Workers Paid Container availability are configured before the manual staging deployment.
+8. Telegram credentials and remote webhook registration remain a separate explicit activation step.
+9. Payment-provider selection and activation remain a separate owner decision.
 
 Never treat a GitHub commit or a successful container build as proof of production deployment.
 
