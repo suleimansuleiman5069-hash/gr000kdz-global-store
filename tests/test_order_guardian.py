@@ -98,3 +98,15 @@ def test_completed_order_can_only_enter_authorized_refund_reconciliation() -> No
         OrderStatus.REFUND_PENDING,
         refund_authorized=True,
     ) is OrderStatus.REFUND_PENDING
+
+
+def test_payment_pending_order_can_enter_verified_refund_reconciliation() -> None:
+    with pytest.raises(OrderTransitionAuthorizationError):
+        validate_order_transition(
+            OrderStatus.PAYMENT_PENDING, OrderStatus.REFUND_PENDING
+        )
+    assert validate_order_transition(
+        OrderStatus.PAYMENT_PENDING,
+        OrderStatus.REFUND_PENDING,
+        refund_authorized=True,
+    ) is OrderStatus.REFUND_PENDING
