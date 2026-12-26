@@ -41,6 +41,45 @@ def _order_view(order: Order) -> dict:
     }
 
 
+async def get_telegram_order_detail(
+    session: AsyncSession,
+    *,
+    telegram_id: int,
+    order_id: UUID,
+) -> dict | None:
+    """Return one customer's order and a sanitized status timeline.
+
+    Ownership is enforced in the database query, not in the Telegram handler.
+    Internal supplier data and raw audit metadata are never returned.
+    """
+    order = await session.scalar(
+        select(Order).where(Order.id == order_id, Order.telegram_id == telegram_id)
+    )
+    if order is None:
+        return None
+
+    events = (await session.scalars(
+        select(AuditEvent)
+        .where(
+            AuditEvent.resource_type == "order",
+            AuditEvent.resource_id == str(order.id),
+            AuditEvent.action.in_(("order.created", "order.state.transitioned")),
+        )
+        .order_by(AuditEvent.created_at.asc(), AuditEvent.id.asc())
+        .limit(20)
+    )).all()
+    timeline = []
+    for event in events:
+        metadata = event.event_metadata if isinstance(event.event_metadata, dict) else {}
+        status = metadata.get("to_status") or metadata.get("status")
+        if isinstance(status, str):
+            timeline.append({
+                "status": status,
+                "created_at": event.created_at.isoformat() if event.created_at else None,
+            })
+    return {**_order_view(order), "timeline": timeline}
+
+
 async def create_telegram_unpaid_order(
     session: AsyncSession,
     *,
