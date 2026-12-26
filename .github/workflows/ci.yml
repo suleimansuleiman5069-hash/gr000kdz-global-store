@@ -213,7 +213,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          targets=(app tests migrations)
+          targets=(app tests migrations supabase .github)
           if [[ ! -d app ]]; then
             echo "app directory missing"
             exit 1
@@ -222,7 +222,11 @@ jobs:
             echo "Potential live secret material found in application paths"
             exit 1
           fi
-          echo "No high-confidence live secret patterns in app/tests/migrations"
+          if grep -RInE 'REPLACE_WITH_LOCALLY_GENERATED_32_PLUS_CHARACTER_PASSWORD|PASSWORD[[:space:]]+['"'"'"][A-Za-z0-9_-]{24,}['"'"'"]' supabase .github; then
+            echo "Potential hard-coded database credential found"
+            exit 1
+          fi
+          echo "No high-confidence live secrets or hard-coded database credentials in application, migration, Supabase, or workflow paths"
 
   deploy-production:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
