@@ -214,3 +214,17 @@ async def test_invoice_amount_is_derived_from_persisted_order(monkeypatch):
     assert order.payment_status == "pending"
     assert order.order_metadata["invoice_creation_state"] == "ready"
     assert session.commit.await_count == 2
+
+
+
+def test_payment_configuration_rejects_untrusted_api_host(monkeypatch):
+    monkeypatch.setattr(settings, "payments_enabled", True)
+    monkeypatch.setattr(settings, "nowpayments_api_key", "test-api-key")
+    monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-ipn-secret")
+    monkeypatch.setattr(
+        settings, "nowpayments_ipn_callback_url", "https://api.example.com/payments/ipn"
+    )
+    monkeypatch.setattr(settings, "nowpayments_api_url", "https://attacker.example/v1")
+    with pytest.raises(HTTPException) as exc:
+        service._require_payment_configuration()
+    assert exc.value.status_code == 503
