@@ -68,7 +68,7 @@ async def create_draft(
         sku=payload.sku,
         title=payload.title,
         description=payload.description,
-        product_type="digital" if payload.product_type == "guide" else payload.product_type,
+        product_type=payload.product_type,
         status="draft",
         base_price_minor=payload.base_price_minor,
         currency="USD",
