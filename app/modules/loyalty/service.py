@@ -113,18 +113,16 @@ async def _qualify_referral_if_ready(
     ):
         return False
 
-    referred = await session.scalar(
+    referrer = await session.scalar(
         select(TelegramUser)
-        .where(TelegramUser.telegram_id == referral.referred_telegram_id)
+        .where(TelegramUser.telegram_id == referral.referrer_telegram_id)
         .with_for_update()
     )
-    if referred is None:
+    if referrer is None:
         return False
 
-    if referred.agent_status == "pending":
-        return False
-    if referred.agent_status == "approved":
-        if not referral.first_purchase_is_wholesale:
+    if referrer.agent_status in ("pending", "approved"):
+        if referrer.agent_status != "approved" or not referral.first_purchase_is_wholesale:
             return False
         reward_points = POINTS_PER_AGENT_REFERRAL
         reward_type = "qualified_agent_referral"
@@ -158,12 +156,7 @@ async def _qualify_referral_if_ready(
         (level for level, threshold in VIP_THRESHOLDS if qualified_count >= threshold),
         default=0,
     )
-    referrer = await session.scalar(
-        select(TelegramUser)
-        .where(TelegramUser.telegram_id == referral.referrer_telegram_id)
-        .with_for_update()
-    )
-    if referrer is not None and vip_level > 0:
+    if vip_level > 0:
         referrer.vip_level = vip_level
         referrer.vip_expires_at = datetime.now(UTC) + timedelta(days=VIP_DURATION_DAYS)
 
@@ -234,10 +227,16 @@ async def record_successful_purchase(
         .where(Referral.referred_telegram_id == referred_telegram_id)
         .with_for_update()
     )
-    if referral is None or referral.first_purchase_order_id is not None:
+    if referral is None or referral.status != "pending":
         return False
-    referral.first_purchase_order_id = order_id
-    referral.first_purchase_is_wholesale = wholesale
+    if referral.first_purchase_order_id is None:
+        referral.first_purchase_order_id = order_id
+        referral.first_purchase_is_wholesale = wholesale
+    elif wholesale and not referral.first_purchase_is_wholesale:
+        referral.first_purchase_order_id = order_id
+        referral.first_purchase_is_wholesale = True
+    else:
+        return False
     return await _qualify_referral_if_ready(session, referral)
 
 
@@ -261,10 +260,15 @@ async def apply_agent_review(
     application.status = "approved" if approved else "rejected"
     application.reviewed_at = now
     user.agent_status = application.status
-    referral = await session.scalar(
-        select(Referral).where(Referral.referred_telegram_id == telegram_id).with_for_update()
-    )
-    if referral is not None:
+    referrals = (await session.scalars(
+        select(Referral)
+        .where(
+            Referral.referrer_telegram_id == telegram_id,
+            Referral.status == "pending",
+        )
+        .with_for_update()
+    )).all()
+    for referral in referrals:
         await _qualify_referral_if_ready(session, referral)
     session.add(AuditEvent(
         actor_id="admin",
