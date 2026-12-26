@@ -111,10 +111,31 @@ async def database_schema_is_ready() -> bool:
            AND c.table_name = r.table_name
            AND c.column_name = r.column_name
           WHERE c.column_name IS NULL
+        ),
+        missing_indexes AS (
+          SELECT 1
+          WHERE NOT EXISTS (
+            SELECT 1 FROM pg_indexes
+            WHERE schemaname = 'public'
+              AND indexname = 'ix_loyalty_entries_cycle_month_telegram_id'
+          )
         )
         SELECT
-          NOT EXISTS (SELECT 1 FROM missing_tables)
+          current_user = 'gr000kdz_app'
+          AND EXISTS (
+            SELECT 1
+            FROM pg_roles
+            WHERE rolname = current_user
+              AND rolcanlogin = true
+              AND rolsuper = false
+              AND rolcreatedb = false
+              AND rolcreaterole = false
+              AND rolinherit = false
+              AND rolbypassrls = false
+          )
+          AND NOT EXISTS (SELECT 1 FROM missing_tables)
           AND NOT EXISTS (SELECT 1 FROM missing_columns)
+          AND NOT EXISTS (SELECT 1 FROM missing_indexes)
           AND EXISTS (
             SELECT 1
             FROM public.digital_assets a
