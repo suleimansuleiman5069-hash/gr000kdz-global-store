@@ -93,7 +93,7 @@ async def test_database_rejects_unbalanced_direct_ledger_insert(db_session):
     before_entries = await _count(db_session, LedgerEntry)
     before_headers = await _count(db_session, LedgerTransaction)
     transaction_id = uuid.uuid4()
-    with pytest.raises(IntegrityError):
+    with pytest.raises(IntegrityError) as error:
         async with db_session.begin():
             db_session.add(
                 LedgerTransaction(
@@ -104,6 +104,7 @@ async def test_database_rejects_unbalanced_direct_ledger_insert(db_session):
                     total_minor=900,
                 )
             )
+            await db_session.flush()
             db_session.add(
                 LedgerEntry(
                     transaction_id=transaction_id,
@@ -115,6 +116,7 @@ async def test_database_rejects_unbalanced_direct_ledger_insert(db_session):
             )
             await db_session.flush()
 
+    assert "does not match its balanced header" in str(error.value)
     await db_session.rollback()
     assert await _count(db_session, LedgerEntry) == before_entries
     assert await _count(db_session, LedgerTransaction) == before_headers
