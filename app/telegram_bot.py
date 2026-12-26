@@ -1,5 +1,4 @@
 import asyncio
-import logging
 from uuid import UUID
 
 from aiogram import Bot, Dispatcher, F
@@ -18,14 +17,12 @@ from app.telegram_ui import (
     main_menu_keyboard,
     product_detail_keyboard,
     product_detail_text,
+    category_page_title,
     product_list_keyboard,
     tr,
 )
 
 dp = Dispatcher()
-logger = logging.getLogger(__name__)
-
-
 async def _published_categories() -> list[str]:
     factory = get_session_factory()
     async with factory() as session:
@@ -83,7 +80,7 @@ async def category_page(callback: CallbackQuery) -> None:
     try:
         _, category, raw_page = (callback.data or "").split(":", maxsplit=2)
         requested_page = int(raw_page)
-        if requested_page < 0 or requested_page > 1_000_000 or (category != "all" and not category.isalnum()):
+        if requested_page < 0 or requested_page > 100_000 or (category != "all" and not category.isalnum()):
             raise ValueError("invalid category or page")
     except ValueError:
         await callback.answer("Invalid catalog navigation.", show_alert=True)
@@ -109,7 +106,7 @@ async def category_page(callback: CallbackQuery) -> None:
 
     if callback.message is not None:
         await callback.message.edit_text(
-            tr(language, "empty") if not products else tr(language, "categories"),
+            tr(language, "empty") if not products else category_page_title(category, page, language),
             reply_markup=product_list_keyboard(products, language, category, page, total),
         )
     await callback.answer()
@@ -122,7 +119,7 @@ async def product_detail(callback: CallbackQuery) -> None:
         _, raw_product_id, return_category, raw_page = (callback.data or "").split(":", maxsplit=3)
         product_id = UUID(raw_product_id)
         return_page = int(raw_page)
-        if return_page < 0 or return_page > 1_000_000:
+        if return_page < 0 or return_page > 100_000:
             raise ValueError("invalid return page")
         if return_category != "all" and not return_category.isalnum():
             raise ValueError("invalid return category")
