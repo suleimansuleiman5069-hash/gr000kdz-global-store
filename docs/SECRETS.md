@@ -59,3 +59,13 @@ Repository → Settings → Secrets and variables → Actions → New repository
 | `PAYMENTS_ENABLED` | GitHub environment variable | Defaults to `false`; set to `true` only after payment and price verification |
 
 The production workflow deploys the bot/API with checkout disabled by default. When `PAYMENTS_ENABLED=true`, it additionally requires `NOWPAYMENTS_API_KEY` and `NOWPAYMENTS_IPN_SECRET`, configures the HTTPS IPN callback, and verifies the payment-status endpoint before registering the Telegram webhook. A webhook secret is generated at deployment time if none is supplied.
+
+
+## Required database runtime role
+
+Do not use the Supabase `postgres` owner connection as the production API `DATABASE_URL`. The API readiness gate rejects a database role that can update/delete audit or ledger rows, or delete orders/products/assets/delivery records.
+
+1. Run `supabase/manual/create_gr000kdz_app_role.sql` in the Supabase SQL editor after replacing the password placeholder locally with a unique random secret. Never commit or share that password.
+2. If the role already exists, rotate its password in the Supabase SQL editor before using it.
+3. Set the GitHub production environment secret `DATABASE_URL` to the async PostgreSQL connection string for `gr000kdz_app` (not `postgres`).
+4. The app role has explicit SELECT/INSERT/UPDATE grants only where required; audit events and ledgers are append-only. It cannot run migrations; schema changes remain an administrative operation.
