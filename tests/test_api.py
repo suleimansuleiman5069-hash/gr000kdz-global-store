@@ -72,3 +72,25 @@ def test_ledger_posting_requires_admin_authentication() -> None:
         },
     )
     assert response.status_code == 503
+
+
+def test_telegram_webhook_is_disabled_without_credentials(monkeypatch) -> None:
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "telegram_bot_token", None)
+    monkeypatch.setattr(settings, "telegram_webhook_secret", None)
+    response = client.post("/webhooks/telegram", json={"update_id": 1})
+    assert response.status_code == 503
+
+
+def test_telegram_webhook_rejects_invalid_secret(monkeypatch) -> None:
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "telegram_bot_token", "123456:fake-test-token")
+    monkeypatch.setattr(settings, "telegram_webhook_secret", "A" * 40)
+    response = client.post(
+        "/webhooks/telegram",
+        headers={"X-Telegram-Bot-Api-Secret-Token": "wrong-secret"},
+        json={"update_id": 1},
+    )
+    assert response.status_code == 401
