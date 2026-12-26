@@ -465,3 +465,51 @@ async def test_provider_refund_rejects_conflicting_payment_reference(monkeypatch
     assert order.status == "COMPLETED"
     assert order.payment_status == "confirmed"
     session.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_signed_provider_refund_is_queued_when_capture_callback_was_missed(monkeypatch):
+    monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-secret")
+    order = SimpleNamespace(
+        id=uuid4(),
+        telegram_id=123,
+        product_sku="DIGITAL-1",
+        amount_minor=1234,
+        currency="USD",
+        status="PAYMENT_PENDING",
+        payment_status="pending",
+        order_metadata={
+            "invoice_creation_state": "ready",
+            "nowpayments_invoice_id": "invoice-1",
+            "payment_provider": "nowpayments",
+        },
+    )
+    session = AsyncMock()
+    session.scalar.return_value = order
+    payload = {
+        "order_id": str(order.id),
+        "invoice_id": "invoice-1",
+        "payment_id": "payment-refunded",
+        "payment_status": "refunded",
+        "price_amount": "12.34",
+        "price_currency": "USD",
+    }
+
+    result = await service.process_nowpayments_ipn(
+        session,
+        payload=payload,
+        signature=service.nowpayments_signature(payload),
+    )
+
+    assert result == {"status": "refund_reconciliation_required"}
+    assert order.status == "REFUND_PENDING"
+    assert order.payment_status == "refunded"
+    assert order.order_metadata["nowpayments_payment_id"] == "payment-refunded"
+    assert order.order_metadata["nowpayments_refund_prior_capture_known"] is False
+    audit = next(
+        item for item in session.add.call_args_list
+        if getattr(item.args[0], "action", None) == "payment.refund_reconciliation_required"
+    )
+    assert audit.args[0].event_metadata["prior_capture_known"] is False
+    assert audit.args[0].event_metadata["reversing_journal_posted"] is False
+    session.commit.assert_awaited_once()
