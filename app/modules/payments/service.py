@@ -216,6 +216,9 @@ async def process_nowpayments_ipn(
 
     if metadata.get("nowpayments_payment_id"):
         if str(metadata["nowpayments_payment_id"]) == str(payment_id):
+            from app.modules.digital_delivery.service import deliver_pending_digital_order
+
+            await deliver_pending_digital_order(session, order_id=order.id)
             return {"status": "duplicate"}
         raise HTTPException(status_code=409, detail="Conflicting payment reference for order")
     callback_invoice_id = payload.get("invoice_id")
@@ -287,11 +290,11 @@ async def process_nowpayments_ipn(
                 "currency_verified": True,
             },
         ))
+        product = await session.scalar(
+            select(Product).where(Product.sku == order.product_sku)
+        )
+        product_metadata = dict(product.product_metadata or {}) if product else {}
         if order.telegram_id is not None:
-            product = await session.scalar(
-                select(Product).where(Product.sku == order.product_sku)
-            )
-            product_metadata = dict(product.product_metadata or {}) if product else {}
             from app.modules.loyalty.service import record_successful_purchase
 
             await record_successful_purchase(
@@ -300,7 +303,28 @@ async def process_nowpayments_ipn(
                 order_id=order.id,
                 wholesale=bool(product_metadata.get("wholesale_eligible", False)),
             )
+        internal_digital = product_metadata.get("fulfillment_mode") == "internal_digital"
+        if internal_digital:
+            if order.telegram_id is None:
+                raise HTTPException(status_code=409, detail="Digital delivery requires Telegram ownership")
+            from app.modules.digital_delivery.service import enqueue_digital_delivery
+
+            queued = await enqueue_digital_delivery(
+                session, order=order, product=product
+            )
+            if not queued:
+                session.add(AuditEvent(
+                    actor_id="digital_delivery",
+                    action="digital_delivery.manual_review_required",
+                    resource_type="order",
+                    resource_id=str(order.id),
+                    event_metadata={"reason": "verified_asset_or_delivery_gate_failed"},
+                ))
         await session.commit()
+        if internal_digital and queued:
+            from app.modules.digital_delivery.service import deliver_pending_digital_order
+
+            await deliver_pending_digital_order(session, order_id=order.id)
         logger.info("NOWPayments verified payment for order %s", order.id)
         return {"status": "confirmed"}
 
