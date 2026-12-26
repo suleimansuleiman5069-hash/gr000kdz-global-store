@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.models import AuditEvent, Order
+from app.core.models import AuditEvent, DigitalDeliveryOutbox, Order
 from app.core.order_guardian import initial_order_states
 from app.modules.products.service import get_customer_product_by_id, normalize_country_code
 from app.modules.users.service import upsert_telegram_user
