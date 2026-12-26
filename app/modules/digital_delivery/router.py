@@ -1,6 +1,7 @@
 """Admin controls for retrying verified digital deliveries."""
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -23,6 +24,7 @@ router = APIRouter(prefix="/fulfillment", tags=["fulfillment"])
 
 class RequeueDigitalDeliveryRequest(BaseModel):
     reconciliation_reference: str = Field(min_length=8, max_length=255)
+    delivery_confirmed_not_sent: bool = False
 
 
 class EnqueueDigitalDeliveryRequest(BaseModel):
@@ -54,6 +56,7 @@ async def list_digital_deliveries(
             "status": row.status,
             "attempts": row.attempts,
             "last_error": row.last_error,
+            "last_attempt_at": row.last_attempt_at.isoformat() if row.last_attempt_at else None,
             "created_at": row.created_at.isoformat() if row.created_at else None,
             "delivered_at": row.delivered_at.isoformat() if row.delivered_at else None,
         }
@@ -79,6 +82,21 @@ async def requeue_digital_delivery(
         raise HTTPException(status_code=404, detail="Digital delivery not found")
     if row.status not in ("failed", "sending"):
         raise HTTPException(status_code=409, detail="Only failed or ambiguous deliveries can be reviewed")
+    if not payload.delivery_confirmed_not_sent:
+        raise HTTPException(
+            status_code=409,
+            detail="Explicit confirmation that Telegram did not deliver this document is required",
+        )
+    if not payload.reconciliation_reference.strip():
+        raise HTTPException(status_code=422, detail="A non-empty reconciliation reference is required")
+    if row.status == "sending":
+        current = datetime.now(UTC)
+        last_attempt = row.last_attempt_at or row.created_at
+        if last_attempt is not None and last_attempt > current - timedelta(minutes=15):
+            raise HTTPException(
+                status_code=409,
+                detail="A document delivery attempt is still active; wait at least 15 minutes before reconciliation",
+            )
     order = await session.scalar(
         select(Order).where(Order.id == order_id).with_for_update()
     )
@@ -99,7 +117,9 @@ async def requeue_digital_delivery(
         resource_id=str(order_id),
         event_metadata={
             "previous_delivery_status": previous_status,
+            "previous_attempts": row.attempts,
             "reconciliation_reference": payload.reconciliation_reference,
+            "delivery_confirmed_not_sent": True,
         },
     ))
     await session.commit()
