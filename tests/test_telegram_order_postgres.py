@@ -1,7 +1,7 @@
 import asyncio
 import os
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import delete, select
@@ -12,6 +12,7 @@ from app.modules.orders.telegram_service import (
     TelegramOrderConflict,
     TelegramProductUnavailable,
     create_telegram_unpaid_order,
+    get_telegram_order_detail,
 )
 
 
@@ -107,6 +108,20 @@ async def test_telegram_order_is_unpaid_and_idempotent() -> None:
         assert first["id"] == replay["id"]
         assert first["status"] == "PAYMENT_PENDING"
         assert first["payment_status"] == "unpaid"
+
+        async with factory() as session:
+            own_detail = await get_telegram_order_detail(
+                session, telegram_id=telegram_id, order_id=UUID(first["id"])
+            )
+            foreign_detail = await get_telegram_order_detail(
+                session, telegram_id=second_telegram_id, order_id=UUID(first["id"])
+            )
+            assert own_detail is not None
+            assert [event["status"] for event in own_detail["timeline"]] == [
+                "CREATED", "PRICE_VALIDATED", "PAYMENT_PENDING"
+            ]
+            assert "supplier_id" not in own_detail
+            assert foreign_detail is None
 
         async with factory() as session:
             async with session.begin():
