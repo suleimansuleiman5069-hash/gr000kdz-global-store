@@ -73,14 +73,17 @@ async def verify_referral(
     payload: SocialVerificationRequest,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    referral = await verify_referral_social(
-        session,
-        referral_id=referral_id,
-        x_verified=payload.x_verified,
-        x_reference=payload.x_reference,
-        facebook_verified=payload.facebook_verified,
-        facebook_reference=payload.facebook_reference,
-    )
+    try:
+        referral = await verify_referral_social(
+            session,
+            referral_id=referral_id,
+            x_verified=payload.x_verified,
+            x_reference=payload.x_reference,
+            facebook_verified=payload.facebook_verified,
+            facebook_reference=payload.facebook_reference,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
     if referral is None:
         raise HTTPException(status_code=404, detail="Referral not found")
     await session.commit()
