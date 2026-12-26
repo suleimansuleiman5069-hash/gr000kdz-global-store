@@ -245,13 +245,6 @@ async def process_nowpayments_ipn(
     if metadata.get("invoice_creation_state") != "ready":
         raise HTTPException(status_code=409, detail="No confirmed invoice is recorded for this order")
 
-    if metadata.get("nowpayments_payment_id"):
-        if str(metadata["nowpayments_payment_id"]) == str(payment_id):
-            from app.modules.digital_delivery.service import deliver_pending_digital_order
-
-            await deliver_pending_digital_order(session, order_id=order.id)
-            return {"status": "duplicate"}
-        raise HTTPException(status_code=409, detail="Conflicting payment reference for order")
     callback_invoice_id = payload.get("invoice_id")
     if callback_invoice_id and str(callback_invoice_id) != str(metadata.get("nowpayments_invoice_id")):
         raise HTTPException(status_code=409, detail="Invoice reference mismatch")
@@ -278,6 +271,17 @@ async def process_nowpayments_ipn(
         ))
         await session.commit()
         raise HTTPException(status_code=409, detail="Payment amount or currency mismatch")
+
+    # Validate the full signed payment evidence before accepting an IPN retry.
+    # Repeated callbacks must not re-run payment transitions or bypass amount checks.
+    if metadata.get("nowpayments_payment_id"):
+        if str(metadata["nowpayments_payment_id"]) != str(payment_id):
+            raise HTTPException(status_code=409, detail="Conflicting payment reference for order")
+        if payment_status == "finished":
+            from app.modules.digital_delivery.service import deliver_pending_digital_order
+
+            await deliver_pending_digital_order(session, order_id=order.id)
+        return {"status": "duplicate"}
 
     if payment_status == "finished":
         if order.status != OrderStatus.PAYMENT_CONFIRMED.value:
