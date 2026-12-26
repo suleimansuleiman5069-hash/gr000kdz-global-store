@@ -191,6 +191,15 @@ async def test_referral_qualification_agent_rewards_and_redemptions():
                         status="posted",
                         idempotency_key=f"loyalty-test-seed-agent:{uuid4()}",
                     ),
+                    LoyaltyLedgerEntry(
+                        id=uuid4(),
+                        telegram_id=normal_referrer,
+                        points_delta=500,
+                        cycle_month="2026-11",
+                        entry_type="expired_cycle_test",
+                        status="posted",
+                        idempotency_key=f"loyalty-test-expired-cycle:{uuid4()}",
+                    ),
                 ])
         async with factory() as session:
             async with session.begin():
