@@ -9,7 +9,7 @@ def test_database_url() -> str:
     database_url = os.getenv("TEST_DATABASE_URL")
     if not database_url:
         pytest.skip("TEST_DATABASE_URL is only configured in the isolated migration job")
-    return database_url
+    return database_url.replace("postgresql+asyncpg://", "postgresql://", 1)
 
 
 @pytest.mark.asyncio
