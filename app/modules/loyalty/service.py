@@ -548,11 +548,26 @@ async def review_redemption(
     redemption.status = "approved" if approved else "rejected"
     redemption.reviewed_at = datetime.now(UTC)
     if not approved:
+        reservation_cycle = await session.scalar(
+            select(LoyaltyLedgerEntry.cycle_month)
+            .where(
+                LoyaltyLedgerEntry.reference_type == "redemption",
+                LoyaltyLedgerEntry.reference_id == str(redemption.id),
+                LoyaltyLedgerEntry.entry_type == "redemption_reserved",
+                LoyaltyLedgerEntry.points_delta == -redemption.points,
+                LoyaltyLedgerEntry.status == "posted",
+            )
+            .with_for_update()
+        )
+        if reservation_cycle is None:
+            raise ValueError(
+                "Redemption reservation ledger entry is missing; manual reconciliation is required"
+            )
         session.add(LoyaltyLedgerEntry(
             id=uuid4(),
             telegram_id=redemption.telegram_id,
             points_delta=redemption.points,
-            cycle_month=_current_cycle_month(),
+            cycle_month=reservation_cycle,
             entry_type="redemption_released",
             status="posted",
             idempotency_key=f"redemption-release:{redemption.id}",
