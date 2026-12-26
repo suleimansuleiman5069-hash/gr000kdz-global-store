@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     @property
     def cors_origins(self) -> list[str]:
         origins = [origin.strip() for origin in self.cors_allowed_origins.split(",") if origin.strip()]
-        if self.app_env == "production" and (not origins or "*" in origins):
+        if self.app_env == "production" and "*" in origins:
             raise ValueError("Production CORS must contain exact trusted origins; wildcard is forbidden")
         return origins
 
@@ -38,6 +38,8 @@ class Settings(BaseSettings):
             self.payments_enabled
             and self.nowpayments_api_key
             and self.nowpayments_ipn_secret
+            and self.nowpayments_ipn_callback_url
+            and self.nowpayments_ipn_callback_url.startswith("https://")
         )
 
 
