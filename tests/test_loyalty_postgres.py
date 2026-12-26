@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -176,6 +177,7 @@ async def test_referral_qualification_agent_rewards_and_redemptions():
                         id=uuid4(),
                         telegram_id=normal_referrer,
                         points_delta=100,
+                        cycle_month=datetime.now(UTC).strftime("%Y-%m"),
                         entry_type="test_seed",
                         status="posted",
                         idempotency_key=f"loyalty-test-seed-normal:{uuid4()}",
@@ -184,6 +186,7 @@ async def test_referral_qualification_agent_rewards_and_redemptions():
                         id=uuid4(),
                         telegram_id=agent_referrer,
                         points_delta=40,
+                        cycle_month=datetime.now(UTC).strftime("%Y-%m"),
                         entry_type="test_seed",
                         status="posted",
                         idempotency_key=f"loyalty-test-seed-agent:{uuid4()}",
