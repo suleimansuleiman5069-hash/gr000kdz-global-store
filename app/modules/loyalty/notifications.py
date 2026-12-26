@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from calendar import monthrange
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from aiogram import Bot
 from sqlalchemy import func, select
@@ -161,3 +161,83 @@ async def notify_monthly_points_expiry(
         "failed": failed,
         "skipped": skipped,
     }
+
+
+async def retry_monthly_points_notice(
+    session: AsyncSession,
+    *,
+    notice_id: UUID,
+    reconciliation_reference: str,
+) -> dict[str, int | str]:
+    """Retry one notice only after an administrator confirms it was not delivered."""
+    if not settings.telegram_bot_token:
+        raise ValueError("telegram_bot_not_configured")
+
+    notice = await session.scalar(
+        select(LoyaltyMonthlyNotice)
+        .where(LoyaltyMonthlyNotice.id == notice_id)
+        .with_for_update()
+    )
+    if notice is None:
+        raise ValueError("monthly_notice_not_found")
+    if notice.status != "retry_pending":
+        raise ValueError("monthly_notice_not_queued_for_retry")
+
+    telegram_id = notice.telegram_id
+    points = notice.points_snapshot
+    cycle_month = notice.cycle_month
+    notice.status = "sending"
+    notice.last_error = None
+    await session.commit()
+
+    message = (
+        f"Reminder: {points} loyalty point(s) from {cycle_month} are awaiting your attention. "
+        "Please contact support if you need help.\\n\\n"
+        f"تذكير: لديك {points} نقطة ولاء من دورة {cycle_month}. "
+        "يرجى التواصل مع الدعم عند الحاجة.\\n\\n"
+        f"Rappel : vous avez {points} point(s) de fidélité de la période {cycle_month}. "
+        "Contactez le support si nécessaire."
+    )
+    bot = Bot(token=settings.telegram_bot_token)
+    try:
+        await bot.send_message(chat_id=telegram_id, text=message)
+    except Exception as exc:
+        notice.status = "failed"
+        notice.last_error = type(exc).__name__[:255]
+        session.add(AuditEvent(
+            actor_id="loyalty",
+            action="loyalty.monthly_expiry_notice_retry_failed",
+            resource_type="loyalty_monthly_notice",
+            resource_id=str(notice_id),
+            event_metadata={
+                "cycle_month": cycle_month,
+                "error_type": type(exc).__name__,
+                "reconciliation_reference": reconciliation_reference,
+            },
+        ))
+        await session.commit()
+        logger.warning(
+            "Reviewed monthly loyalty notice retry failed for notice %s (%s)",
+            notice_id,
+            type(exc).__name__,
+        )
+        return {"id": str(notice_id), "status": "failed", "points": points}
+    else:
+        notice.status = "sent"
+        notice.sent_at = datetime.now(UTC)
+        notice.last_error = None
+        session.add(AuditEvent(
+            actor_id="loyalty",
+            action="loyalty.monthly_expiry_notice_retry_sent",
+            resource_type="loyalty_monthly_notice",
+            resource_id=str(notice_id),
+            event_metadata={
+                "cycle_month": cycle_month,
+                "points": points,
+                "reconciliation_reference": reconciliation_reference,
+            },
+        ))
+        await session.commit()
+        return {"id": str(notice_id), "status": "sent", "points": points}
+    finally:
+        await bot.session.close()
