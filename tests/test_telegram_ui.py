@@ -3,6 +3,7 @@ from uuid import uuid4
 
 from app.telegram_ui import (
     PAGE_SIZE,
+    account_profile_text,
     category_keyboard,
     category_page_title,
     clamp_page,
@@ -109,3 +110,24 @@ def test_telegram_bot_dispatcher_imports_without_starting_polling() -> None:
     assert dp is not None
     assert len(dp.message.handlers) >= 4
     assert len(dp.callback_query.handlers) >= 4
+
+
+def test_account_profile_is_localized_and_uses_only_telegram_identity() -> None:
+    arabic = account_profile_text(123456789, "customer_name", "ar")
+    english = account_profile_text(123456789, None, "en")
+    assert "123456789" in arabic
+    assert "@customer_name" in arabic
+    assert "123456789" in english
+    assert "Not set" in english
+
+
+def test_main_menu_exposes_customer_account_callback() -> None:
+    for language in ("en", "ar", "fr"):
+        menu = main_menu_keyboard(language)
+        callbacks = [
+            button.callback_data
+            for row in menu.inline_keyboard
+            for button in row
+            if button.callback_data
+        ]
+        assert "menu:account" in callbacks
