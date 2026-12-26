@@ -26,7 +26,9 @@ async def db_session():
 
 
 async def _count(session, model) -> int:
-    return await session.scalar(select(func.count()).select_from(model))
+    value = await session.scalar(select(func.count()).select_from(model))
+    await session.rollback()
+    return value
 
 
 @pytest.mark.asyncio
