@@ -38,14 +38,14 @@ The existing Cloudflare Worker is a separate deployed edge surface. Changes on t
 
 Availability is stored in the product's internal metadata and is never exposed as supplier infrastructure:
 
-- `pricing_verified`: must be explicitly `true` after all mandatory cost components are reviewed.
-- `availability_verified`: must be explicitly `true`.
+- `pricing_verified`: set only from a verified, active supplier offer; the source offer ID and supplier verification reference are mandatory. The backend derives supplier cost, shipping, mandatory fees, and the minimum gross margin from that offer.
+- `availability_verified`: must be explicitly `true` with a non-empty `availability_verification_reference` documenting the market-coverage evidence.
 - `availability_scope`: `worldwide` or `countries`.
 - `available_countries`: required for verified country-scoped products; use an explicit allow-list when country exclusions exist.
 - `excluded_countries`: countries excluded from a worldwide or country-scoped offer.
 - With no destination country, only verified worldwide products with no exclusions are shown.
 - With a destination country, the product must be verified and match the selected scope.
-- The same rules apply to catalog listing, product detail, and unpaid order creation.
+- The same rules apply to catalog listing, product detail, and unpaid order creation. Both verification flags require evidence references; final price additionally requires a verified supplier offer.
 - Telegram destination selection is session-navigation data only; it is not persisted as a customer attribute.
 
 Administrative final-price update: `PUT /products/{sku}/price` (requires `X-Admin-Key`, a verified `supplier_offer_id`, and a pricing-review reference; supplier cost, shipping, mandatory fees, and the configured minimum margin are loaded/calculated server-side). Administrative availability update: `PUT /products/{sku}/availability` (requires `X-Admin-Key`). Supplier lifecycle: `POST /suppliers` creates an inactive supplier with a settlement-terms reference; `PUT /suppliers/{supplier_code}/activate` explicitly activates it; `POST /suppliers/offers` creates a draft offer; `PUT /suppliers/offers/{offer_id}/verify` verifies an offer against a reference; `GET /suppliers/products/{sku}/offers?destination_country=DZ` previews verified, active, in-date offers ranked by the configured 30/25/20/15/10 supplier weights. Supplier ranking is advisory only; it does not select or submit an offer automatically. Customer catalog: `GET /products/catalog?destination_country=DZ`. No pricing or availability verification activates payment or supplier fulfillment.
