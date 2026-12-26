@@ -265,6 +265,8 @@ async def requeue_monthly_notice(
             status_code=409,
             detail="Explicit confirmation that Telegram did not deliver this notice is required",
         )
+    if not payload.reconciliation_reference.strip():
+        raise HTTPException(status_code=422, detail="A non-empty reconciliation reference is required")
 
     notice = await session.scalar(
         select(LoyaltyMonthlyNotice)
