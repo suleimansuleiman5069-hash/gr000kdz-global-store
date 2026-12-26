@@ -6,11 +6,11 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
-    func,
     Integer,
     Numeric,
     String,
     Text,
+    func,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
