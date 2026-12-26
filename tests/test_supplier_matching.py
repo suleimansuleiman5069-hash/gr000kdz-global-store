@@ -24,7 +24,7 @@ def test_composite_score_weights() -> None:
 
 
 
-def test_supplier_offer_requires_explicit_market_allowlist_and_normalizes_currency() -> None:
+def test_supplier_offer_requires_explicit_market_allowlist_and_usd_currency() -> None:
     import pytest
     from pydantic import ValidationError
     from app.modules.suppliers.router import SupplierOfferCreate
@@ -42,6 +42,16 @@ def test_supplier_offer_requires_explicit_market_allowlist_and_normalizes_curren
     )
     assert payload.currency == "USD"
     assert payload.available_countries == ["DZ", "FR"]
+    with pytest.raises(ValidationError):
+        SupplierOfferCreate(
+            supplier_code="SUP-01",
+            product_sku="SKU-001",
+            supplier_offer_code="OFFER-EUR",
+            supplier_cost_minor=5000,
+            currency="EUR",
+            availability_scope="countries",
+            available_countries=["DZ"],
+        )
     with pytest.raises(ValidationError):
         SupplierOfferCreate(
             supplier_code="SUP-01", product_sku="SKU-001",
