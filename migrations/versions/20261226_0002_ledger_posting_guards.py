@@ -41,6 +41,21 @@ def upgrade() -> None:
         "ledger_transactions",
         ["created_at"],
     )
+    op.execute("ALTER TABLE public.ledger_transactions ENABLE ROW LEVEL SECURITY")
+    op.execute("REVOKE ALL PRIVILEGES ON TABLE public.ledger_transactions FROM PUBLIC")
+    op.execute(
+        """
+        DO $
+        BEGIN
+          IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+            EXECUTE 'REVOKE ALL PRIVILEGES ON TABLE public.ledger_transactions FROM anon';
+          END IF;
+          IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+            EXECUTE 'REVOKE ALL PRIVILEGES ON TABLE public.ledger_transactions FROM authenticated';
+          END IF;
+        END $;
+        """
+    )
     op.create_foreign_key(
         "ledger_entries_transaction_id_fkey",
         "ledger_entries",
