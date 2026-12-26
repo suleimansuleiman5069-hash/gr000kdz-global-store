@@ -73,3 +73,62 @@ async def database_is_ready() -> bool:
         return True
     except (SQLAlchemyError, RuntimeError):
         return False
+
+
+
+async def database_schema_is_ready() -> bool:
+    """Fail closed until Telegram, loyalty, and digital-delivery schema is present."""
+    query = text(
+        """
+        WITH required_tables(table_name) AS (
+          VALUES
+            ('products'), ('orders'), ('digital_assets'), ('telegram_users'),
+            ('referrals'), ('loyalty_ledger_entries'), ('reward_redemptions'),
+            ('agent_applications'), ('digital_delivery_outbox'), ('loyalty_monthly_notices')
+        ),
+        missing_tables AS (
+          SELECT 1
+          FROM required_tables r
+          LEFT JOIN information_schema.tables t
+            ON t.table_schema = 'public' AND t.table_name = r.table_name
+          WHERE t.table_name IS NULL
+        ),
+        required_columns(table_name, column_name) AS (
+          VALUES
+            ('orders', 'telegram_id'),
+            ('telegram_users', 'referral_code'),
+            ('telegram_users', 'referred_by_telegram_id'),
+            ('telegram_users', 'vip_level'),
+            ('telegram_users', 'vip_expires_at'),
+            ('telegram_users', 'agent_status'),
+            ('loyalty_ledger_entries', 'cycle_month')
+        ),
+        missing_columns AS (
+          SELECT 1
+          FROM required_columns r
+          LEFT JOIN information_schema.columns c
+            ON c.table_schema = 'public'
+           AND c.table_name = r.table_name
+           AND c.column_name = r.column_name
+          WHERE c.column_name IS NULL
+        )
+        SELECT
+          NOT EXISTS (SELECT 1 FROM missing_tables)
+          AND NOT EXISTS (SELECT 1 FROM missing_columns)
+          AND EXISTS (
+            SELECT 1
+            FROM public.digital_assets a
+            JOIN public.products p ON p.id = a.product_id
+            WHERE p.metadata->>'fulfillment_mode' = 'internal_digital'
+              AND a.quality_passed = true
+              AND a.rights_cleared = true
+              AND a.storage_path LIKE 'app/assets/digital/%'
+          ) AS ready
+        """
+    )
+    try:
+        async with get_engine().connect() as connection:
+            result = await connection.execute(query)
+            return bool(result.scalar())
+    except (SQLAlchemyError, RuntimeError):
+        return False
