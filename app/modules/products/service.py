@@ -56,7 +56,11 @@ def is_product_available(product: Product, destination_country: str | None = Non
         return False
     if metadata.get("availability_verified") is not True:
         return False
+    if not metadata.get("availability_verification_reference"):
+        return False
     if metadata.get("pricing_verified") is not True:
+        return False
+    if not metadata.get("pricing_source_offer_id") or not metadata.get("pricing_verified_cost_reference"):
         return False
 
     scope = metadata.get("availability_scope")
@@ -103,7 +107,11 @@ async def list_customer_countries(session: AsyncSession) -> list[str]:
             continue
         if metadata.get("availability_verified") is not True:
             continue
+        if not metadata.get("availability_verification_reference"):
+            continue
         if metadata.get("pricing_verified") is not True:
+            continue
+        if not metadata.get("pricing_source_offer_id") or not metadata.get("pricing_verified_cost_reference"):
             continue
         if metadata.get("availability_scope") != "countries":
             continue
@@ -141,7 +149,12 @@ async def get_customer_product_by_sku(
 
 def customer_product_view(product: Product) -> dict:
     metadata = product.product_metadata or {}
-    pricing_verified = isinstance(metadata, dict) and metadata.get("pricing_verified") is True
+    pricing_verified = (
+        isinstance(metadata, dict)
+        and metadata.get("pricing_verified") is True
+        and bool(metadata.get("pricing_source_offer_id"))
+        and bool(metadata.get("pricing_verified_cost_reference"))
+    )
     return {
         "id": str(product.id),
         "sku": product.sku,
