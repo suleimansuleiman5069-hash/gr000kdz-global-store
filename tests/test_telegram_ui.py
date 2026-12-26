@@ -74,7 +74,7 @@ def test_country_keyboard_supports_worldwide_and_pagination() -> None:
         for button in row
         if button.callback_data
     ]
-    assert "country:global" in first_callbacks
+    assert "country:WW" in first_callbacks
     assert "countries:1" in first_callbacks
     assert "country:BO" in second_callbacks
 
@@ -170,3 +170,21 @@ def test_main_menu_exposes_customer_account_and_destination_callbacks() -> None:
         ]
         assert "menu:account" in callbacks
         assert "menu:destination" in callbacks
+
+
+
+def test_worldwide_product_callback_stays_within_telegram_limit() -> None:
+    product = SimpleNamespace(
+        id=uuid4(), title="Worldwide offer", base_price_minor=1000, currency="USD"
+    )
+    keyboard = product_list_keyboard(
+        [product], "en", "physical", 100000, 100001, None
+    )
+    callbacks = [
+        button.callback_data
+        for row in keyboard.inline_keyboard
+        for button in row
+        if button.callback_data
+    ]
+    assert f"product:{product.id}:physical:100000:WW" in callbacks
+    assert all(len(value.encode("utf-8")) <= 64 for value in callbacks)
