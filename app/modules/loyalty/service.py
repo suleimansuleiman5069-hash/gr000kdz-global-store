@@ -440,6 +440,22 @@ async def request_redemption(
     )
     if user is None:
         raise ValueError("Telegram user is not initialized")
+    # Re-check after acquiring the user/order locks so concurrent retries return
+    # the original redemption instead of consuming points twice or failing late.
+    existing = await session.scalar(
+        select(RewardRedemption)
+        .where(RewardRedemption.idempotency_key == idempotency_key)
+        .with_for_update()
+    )
+    if existing is not None:
+        if (
+            existing.telegram_id != telegram_id
+            or existing.reward_type != reward_type
+            or existing.points != points
+            or existing.order_id != order_id
+        ):
+            raise ValueError("Redemption idempotency key conflict")
+        return existing
     balance = int(await session.scalar(
         select(func.coalesce(func.sum(LoyaltyLedgerEntry.points_delta), 0)).where(
             LoyaltyLedgerEntry.telegram_id == telegram_id,
