@@ -14,11 +14,11 @@ Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 - Product detail and unpaid order creation apply the same destination-country eligibility rule.
 - Telegram supports an ephemeral destination-country choice; the selected country is carried in callback navigation and is not stored in the customer profile.
 - Pricing enforces minimum gross margin on the final sell price (gross profit divided by sell price), not markup on cost; prices are rounded upward to cents.
-- PostgreSQL-backed supplier records, restricted to administrative access.
+- PostgreSQL-backed supplier records and a verified supplier-offer registry, restricted to administrative access. New suppliers remain inactive until explicitly activated against a documented settlement-terms reference; offers remain drafts until independently verified.
 - PostgreSQL-backed unpaid order creation with idempotency and audit event.
 - PostgreSQL-backed digital product drafts with quality and rights gates.
 - Telegram identity stores only Telegram numeric ID, public username, and system timestamps.
-- Digital products retain quality and commercial-rights publication gates; non-digital supplier-offer matching and a general publish workflow remain incomplete, so taxonomy support does not imply a sellable/live offer.
+- Digital products require quality, commercial-rights, verified final-price, and verified destination-availability gates before publication. Non-digital supplier offers are now matched through the same product identity and destination scope; taxonomy support alone never makes an offer sellable.
 - New unpaid orders pass through CREATED → PRICE_VALIDATED → PAYMENT_PENDING using Order Guardian validation; the resulting PAYMENT_PENDING state and initial transitions are recorded with audit events. Later payment, supplier, processing, completion, and refund transitions are not yet wired to persistent handlers.
 - Persistent double-entry ledger with immutable transaction headers, chart-of-accounts registry, and journal lines.
 - Ledger posting, idempotency, and audit logging execute in one database transaction.
@@ -30,7 +30,7 @@ Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 - Payments and shipping intentionally disabled.
 - Cloudflare and Telegram administrative deployment remain deferred.
 
-The ledger API records internal accounting journal entries only. It does not capture, transfer, settle, refund, or verify money. The production Supabase SQL migrations are `supabase/migrations/20261226140000_ledger_posting_guards.sql` and `supabase/migrations/20261226150000_ledger_accounts.sql`; they are included in this branch but have not been applied. The Alembic migration under `migrations/versions` is for isolated/self-hosted databases and CI, not the current Supabase production project.
+The ledger API records internal accounting journal entries only. It does not capture, transfer, settle, refund, or verify money. The production Supabase SQL migrations are `supabase/migrations/20261226140000_ledger_posting_guards.sql` and `supabase/migrations/20261226150000_ledger_accounts.sql`; they are included in this branch but have not been applied. The Alembic migrations `20261226_0005_core_catalog_entities.py` and `20261226_0006_supplier_offers.py` create the core catalog/order/supplier/asset tables and supplier offer registry for isolated/self-hosted databases and CI. Matching Supabase SQL migrations are included under `supabase/migrations`; none of these migrations have been applied to the production project.
 
 The existing Cloudflare Worker is a separate deployed edge surface. Changes on this branch do not change that Worker until a separately authorized deployment is performed.
 
@@ -48,7 +48,7 @@ Availability is stored in the product's internal metadata and is never exposed a
 - The same rules apply to catalog listing, product detail, and unpaid order creation.
 - Telegram destination selection is session-navigation data only; it is not persisted as a customer attribute.
 
-Administrative final-price update: `PUT /products/{sku}/price` (requires `X-Admin-Key`; supplier cost, delivery cost, mandatory fees, configured margin floor, explicit cost-review attestation, and cost-review reference are required). Administrative availability update: `PUT /products/{sku}/availability` (requires `X-Admin-Key`). Customer catalog: `GET /products/catalog?destination_country=DZ`. No pricing or availability verification activates payment or supplier fulfillment.
+Administrative final-price update: `PUT /products/{sku}/price` (requires `X-Admin-Key`, a verified `supplier_offer_id`, and a pricing-review reference; supplier cost, shipping, mandatory fees, and the configured minimum margin are loaded/calculated server-side). Administrative availability update: `PUT /products/{sku}/availability` (requires `X-Admin-Key`). Supplier lifecycle: `POST /suppliers` creates an inactive supplier with a settlement-terms reference; `PUT /suppliers/{supplier_code}/activate` explicitly activates it; `POST /suppliers/offers` creates a draft offer; `PUT /suppliers/offers/{offer_id}/verify` verifies an offer against a reference; `GET /suppliers/products/{sku}/offers?destination_country=DZ` previews verified, active, in-date offers ranked by the configured 30/25/20/15/10 supplier weights. Supplier ranking is advisory only; it does not select or submit an offer automatically. Customer catalog: `GET /products/catalog?destination_country=DZ`. No pricing or availability verification activates payment or supplier fulfillment.
 
 ## Runtime configuration
 
