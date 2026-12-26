@@ -74,3 +74,14 @@ def test_failed_order_can_only_enter_authorized_refund_flow() -> None:
     assert validate_order_transition(
         OrderStatus.FAILED, OrderStatus.REFUND_PENDING, refund_authorized=True
     ) is OrderStatus.REFUND_PENDING
+
+
+
+def test_new_order_initialization_uses_canonical_guardian_states() -> None:
+    from app.core.order_guardian import initial_order_states
+
+    assert initial_order_states() == (
+        OrderStatus.CREATED,
+        OrderStatus.PRICE_VALIDATED,
+        OrderStatus.PAYMENT_PENDING,
+    )
