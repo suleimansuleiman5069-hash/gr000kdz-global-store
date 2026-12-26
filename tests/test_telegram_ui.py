@@ -112,6 +112,28 @@ def test_product_detail_back_navigation_preserves_destination() -> None:
     assert "catalog:home:FR" in callbacks
 
 
+def test_product_detail_order_action_requires_selected_country_and_stays_under_limit() -> None:
+    product_id = str(uuid4())
+    token = "aB_cD-123456789012"
+    local = product_detail_keyboard(
+        "ar", "digital", 0, "DZ", product_id=product_id, request_token=token
+    )
+    local_callbacks = [
+        button.callback_data for row in local.inline_keyboard for button in row
+        if button.callback_data
+    ]
+    assert f"order:{product_id}:DZ:{token}" in local_callbacks
+    assert all(len(value.encode("utf-8")) <= 64 for value in local_callbacks)
+
+    worldwide = product_detail_keyboard("en", "digital", 0, None)
+    worldwide_callbacks = [
+        button.callback_data for row in worldwide.inline_keyboard for button in row
+        if button.callback_data
+    ]
+    assert "menu:destination" in worldwide_callbacks
+    assert not any(value.startswith("order:") for value in worldwide_callbacks)
+
+
 def test_product_detail_text_never_claims_checkout_is_available() -> None:
     product = SimpleNamespace(
         title="Example digital guide",
