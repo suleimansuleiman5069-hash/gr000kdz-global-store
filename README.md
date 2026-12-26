@@ -11,12 +11,17 @@ Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 - PostgreSQL-backed supplier records, restricted to administrative access.
 - PostgreSQL-backed unpaid order creation with idempotency and audit event.
 - PostgreSQL-backed digital product drafts with quality and rights gates.
-- Double-entry ledger validation helper.
+- Persistent double-entry ledger with immutable transaction headers and journal lines.
+- Ledger posting, idempotency, and audit logging execute in one database transaction.
+- PostgreSQL deferred constraint triggers verify every journal against its header at commit.
+- Ledger headers and entries are append-only; corrections must use reversing journal entries.
 - Fail-closed administrative API authentication.
 - CORS restricted to configured origins.
 - Database-backed readiness check.
 - Payments and shipping intentionally disabled.
 - Cloudflare and Telegram administrative deployment remain deferred.
+
+The ledger API records internal accounting journal entries only. It does not capture, transfer, settle, refund, or verify money. The production Supabase SQL migration is `supabase/migrations/20261226140000_ledger_posting_guards.sql`; it is included in this branch but has not been applied. The Alembic migration under `migrations/versions` is for isolated/self-hosted databases and CI, not the current Supabase production project.
 
 The existing Cloudflare Worker is a separate deployed edge surface. Changes on this branch do not change that Worker until a separately authorized deployment is performed.
 
@@ -45,11 +50,20 @@ ruff check app tests migrations
 pytest -q
 ```
 
+## Ledger API
+
+- `POST /accounting/ledger/validate`: validates a journal without writing it.
+- `POST /accounting/ledger/transactions`: posts a balanced journal atomically; requires `X-Admin-Key` and `Idempotency-Key`.
+- `GET /accounting/ledger/transactions/{transaction_id}`: reads a posted journal; requires `X-Admin-Key`.
+
+Amounts are integer minor units. Every line must have exactly one positive debit or credit; all lines in a transaction must use one currency. A transaction header stores the hashed idempotency key, request fingerprint, currency, and expected total. A reused idempotency key with different input returns a conflict. Database-level deferred validation and append-only guards are introduced by `migrations/versions/20261226_0002_ledger_posting_guards.py`.
+
 ## Safety boundaries
 
 - Checkout, invoice creation, payment verification, refunds, and fulfillment are disabled.
 - Creating an order records an unpaid `pending_payment` order only.
 - Supplier records are not exposed through the public catalog.
+- Ledger postings are internal accounting records and do not represent verified settlement or revenue.
 - No real revenue is recognized without verified settlement.
 - Do not put credentials in source files, commits, logs, or client-side code.
 

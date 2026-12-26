@@ -1,0 +1,204 @@
+import os
+import uuid
+
+import pytest
+import pytest_asyncio
+from sqlalchemy import func, select, text, update
+from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.core.ledger import LedgerLine
+from app.core.ledger_service import LedgerIdempotencyConflict, post_ledger_transaction
+from app.core.models import AuditEvent, LedgerEntry, LedgerTransaction
+
+
+@pytest_asyncio.fixture
+async def db_session():
+    database_url = os.getenv("TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("TEST_DATABASE_URL is not configured")
+
+    engine = create_async_engine(database_url, pool_pre_ping=True)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with factory() as session:
+        yield session
+    await engine.dispose()
+
+
+async def _count(session, model) -> int:
+    value = await session.scalar(select(func.count()).select_from(model))
+    await session.rollback()
+    return value
+
+
+@pytest.mark.asyncio
+async def test_ledger_posting_is_atomic_and_idempotent(db_session):
+    before_entries = await _count(db_session, LedgerEntry)
+    before_headers = await _count(db_session, LedgerTransaction)
+    before_audits = await _count(db_session, AuditEvent)
+    lines = [
+        LedgerLine("cash", debit_minor=1250, currency="USD"),
+        LedgerLine("sales", credit_minor=1250, currency="USD"),
+    ]
+    first = await post_ledger_transaction(
+        db_session,
+        idempotency_key="ledger-test-key-0001",
+        lines=lines,
+        description="Integration test posting",
+    )
+    replay = await post_ledger_transaction(
+        db_session,
+        idempotency_key="ledger-test-key-0001",
+        lines=lines,
+        description="Integration test posting",
+    )
+
+    assert first == replay
+    assert first["status"] == "posted"
+    assert first["total_minor"] == 1250
+    assert await _count(db_session, LedgerEntry) == before_entries + 2
+    assert await _count(db_session, LedgerTransaction) == before_headers + 1
+    assert await _count(db_session, AuditEvent) == before_audits + 1
+
+
+@pytest.mark.asyncio
+async def test_idempotency_key_cannot_be_reused_for_different_ledger_input(db_session):
+    before_entries = await _count(db_session, LedgerEntry)
+    before_headers = await _count(db_session, LedgerTransaction)
+    await post_ledger_transaction(
+        db_session,
+        idempotency_key="ledger-test-key-0002",
+        lines=[
+            LedgerLine("cash", debit_minor=500),
+            LedgerLine("sales", credit_minor=500),
+        ],
+    )
+
+    with pytest.raises(LedgerIdempotencyConflict):
+        await post_ledger_transaction(
+            db_session,
+            idempotency_key="ledger-test-key-0002",
+            lines=[
+                LedgerLine("cash", debit_minor=700),
+                LedgerLine("sales", credit_minor=700),
+            ],
+        )
+
+    assert await _count(db_session, LedgerEntry) == before_entries + 2
+    assert await _count(db_session, LedgerTransaction) == before_headers + 1
+
+
+@pytest.mark.asyncio
+async def test_database_rejects_unbalanced_direct_ledger_insert(db_session):
+    before_entries = await _count(db_session, LedgerEntry)
+    before_headers = await _count(db_session, LedgerTransaction)
+    transaction_id = uuid.uuid4()
+    with pytest.raises(IntegrityError) as error:
+        async with db_session.begin():
+            db_session.add(
+                LedgerTransaction(
+                    id=transaction_id,
+                    idempotency_key="ledger:" + "1" * 64,
+                    request_hash="0" * 64,
+                    currency="USD",
+                    total_minor=900,
+                )
+            )
+            await db_session.flush()
+            db_session.add(
+                LedgerEntry(
+                    transaction_id=transaction_id,
+                    account_code="cash",
+                    debit_minor=900,
+                    credit_minor=0,
+                    currency="USD",
+                )
+            )
+            await db_session.flush()
+
+    assert "does not match its balanced header" in str(error.value)
+    await db_session.rollback()
+    assert await _count(db_session, LedgerEntry) == before_entries
+    assert await _count(db_session, LedgerTransaction) == before_headers
+
+
+@pytest.mark.asyncio
+async def test_database_rejects_mutation_of_posted_ledger_entries(db_session):
+    posted = await post_ledger_transaction(
+        db_session,
+        idempotency_key="ledger-test-key-0003",
+        lines=[
+            LedgerLine("cash", debit_minor=1000),
+            LedgerLine("sales", credit_minor=1000),
+        ],
+    )
+    transaction_id = posted["transaction_id"]
+
+    with pytest.raises(DBAPIError):
+        async with db_session.begin():
+            await db_session.execute(
+                update(LedgerEntry)
+                .where(LedgerEntry.transaction_id == transaction_id)
+                .values(debit_minor=0)
+            )
+
+    await db_session.rollback()
+    entries = await db_session.scalars(
+        select(LedgerEntry).where(LedgerEntry.transaction_id == transaction_id)
+    )
+    assert sum(entry.debit_minor for entry in entries.all()) == 1000
+
+
+@pytest.mark.asyncio
+async def test_database_rejects_mutation_of_posted_transaction_header(db_session):
+    posted = await post_ledger_transaction(
+        db_session,
+        idempotency_key="ledger-test-key-0004",
+        lines=[
+            LedgerLine("cash", debit_minor=1500),
+            LedgerLine("sales", credit_minor=1500),
+        ],
+    )
+    transaction_id = uuid.UUID(posted["transaction_id"])
+
+    with pytest.raises(DBAPIError):
+        async with db_session.begin():
+            await db_session.execute(
+                update(LedgerTransaction)
+                .where(LedgerTransaction.id == transaction_id)
+                .values(total_minor=1)
+            )
+
+    await db_session.rollback()
+    header = await db_session.get(LedgerTransaction, transaction_id)
+    assert header is not None
+    assert header.total_minor == 1500
+
+
+@pytest.mark.asyncio
+async def test_ledger_transaction_headers_are_private_by_default(db_session):
+    result = await db_session.execute(
+        text(
+            """
+            SELECT c.relname AS table_name,
+                   c.relrowsecurity AS rls_enabled,
+                   CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon')
+                        THEN has_table_privilege('anon', c.oid, 'SELECT')
+                        ELSE false END AS anon_select,
+                   CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated')
+                        THEN has_table_privilege('authenticated', c.oid, 'SELECT')
+                        ELSE false END AS authenticated_select
+              FROM pg_class c
+              JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE n.nspname = 'public'
+               AND c.relname IN ('ledger_transactions', 'ledger_entries')
+            """
+        )
+    )
+    rows = result.mappings().all()
+    assert {row["table_name"] for row in rows} == {"ledger_transactions", "ledger_entries"}
+    for row in rows:
+        assert row["rls_enabled"] is True
+        assert row["anon_select"] is False
+        assert row["authenticated_select"] is False
+    await db_session.rollback()
