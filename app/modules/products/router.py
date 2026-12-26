@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_session
 from app.core.models import AuditEvent, Product
 from app.core.profit_engine import calculate_sell_price, validate_profit
@@ -33,7 +34,7 @@ class ProductPriceUpdate(BaseModel):
     supplier_cost_minor: int = Field(ge=0)
     shipping_cost_minor: int = Field(ge=0)
     fees_minor: int = Field(ge=0, description="Combined payment, FX, tax, and other mandatory fees")
-    minimum_profit_rate: Decimal = Field(default=Decimal("0.15"), ge=0, lt=1)
+    minimum_profit_rate: Decimal = Field(default=Decimal(str(settings.minimum_profit_rate)), ge=0, lt=1)
     currency: str = Field(default="USD", pattern="^[A-Za-z]{3}$")
     costs_reviewed: Literal[True]
     cost_review_reference: str = Field(min_length=3, max_length=120)
