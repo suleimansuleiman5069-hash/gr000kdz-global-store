@@ -187,8 +187,12 @@ jobs:
           PGPASSWORD=postgres psql \
             "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
             -v ON_ERROR_STOP=1 \
-            -v app_password="$APP_ROLE_PASSWORD" \
-            -c "CREATE ROLE gr000kdz_app LOGIN PASSWORD :'app_password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;"
+            -v app_password="$APP_ROLE_PASSWORD" <<'SQL'
+          CREATE ROLE gr000kdz_app
+            LOGIN PASSWORD :'app_password'
+            NOSUPERUSER NOCREATEDB NOCREATEROLE
+            NOINHERIT NOREPLICATION NOBYPASSRLS;
+          SQL
           unset APP_ROLE_PASSWORD
       - name: Verify dedicated application role grants on isolated PostgreSQL
         run: |
