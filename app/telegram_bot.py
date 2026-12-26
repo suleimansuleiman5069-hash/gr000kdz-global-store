@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from uuid import UUID
 
 from aiogram import Bot, Dispatcher, F
@@ -15,14 +16,16 @@ from app.telegram_ui import (
     clamp_page,
     language_for,
     main_menu_keyboard,
+    category_page_title,
     product_detail_keyboard,
     product_detail_text,
-    category_page_title,
     product_list_keyboard,
     tr,
 )
 
 dp = Dispatcher()
+
+
 async def _published_categories() -> list[str]:
     factory = get_session_factory()
     async with factory() as session:
