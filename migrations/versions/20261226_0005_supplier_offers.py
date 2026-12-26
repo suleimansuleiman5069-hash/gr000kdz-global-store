@@ -1,7 +1,7 @@
 """add verified supplier offer registry
 
-Revision ID: 20261226_0005
-Revises: 20261226_0004
+Revision ID: 20261226_0006
+Revises: 20261226_0005
 Create Date: 2026-12-26
 """
 
