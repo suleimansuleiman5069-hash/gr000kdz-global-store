@@ -290,11 +290,13 @@ async def process_nowpayments_ipn(
                 "currency_verified": True,
             },
         ))
-        product = await session.scalar(
-            select(Product).where(Product.sku == order.product_sku)
-        )
-        product_metadata = dict(product.product_metadata or {}) if product else {}
+        product = None
+        product_metadata: dict[str, Any] = {}
         if order.telegram_id is not None:
+            product = await session.scalar(
+                select(Product).where(Product.sku == order.product_sku)
+            )
+            product_metadata = dict(product.product_metadata or {}) if product else {}
             from app.modules.loyalty.service import record_successful_purchase
 
             await record_successful_purchase(
