@@ -11,7 +11,7 @@ Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 - PostgreSQL-backed supplier records, restricted to administrative access.
 - PostgreSQL-backed unpaid order creation with idempotency and audit event.
 - PostgreSQL-backed digital product drafts with quality and rights gates.
-- Persistent double-entry ledger with immutable transaction headers and journal lines.
+- Persistent double-entry ledger with immutable transaction headers, chart-of-accounts registry, and journal lines.
 - Ledger posting, idempotency, and audit logging execute in one database transaction.
 - PostgreSQL deferred constraint triggers verify every journal against its header at commit.
 - Ledger headers and entries are append-only; corrections must use reversing journal entries.
@@ -21,7 +21,7 @@ Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 - Payments and shipping intentionally disabled.
 - Cloudflare and Telegram administrative deployment remain deferred.
 
-The ledger API records internal accounting journal entries only. It does not capture, transfer, settle, refund, or verify money. The production Supabase SQL migration is `supabase/migrations/20261226140000_ledger_posting_guards.sql`; it is included in this branch but has not been applied. The Alembic migration under `migrations/versions` is for isolated/self-hosted databases and CI, not the current Supabase production project.
+The ledger API records internal accounting journal entries only. It does not capture, transfer, settle, refund, or verify money. The production Supabase SQL migrations are `supabase/migrations/20261226140000_ledger_posting_guards.sql` and `supabase/migrations/20261226150000_ledger_accounts.sql`; they are included in this branch but have not been applied. The Alembic migration under `migrations/versions` is for isolated/self-hosted databases and CI, not the current Supabase production project.
 
 The existing Cloudflare Worker is a separate deployed edge surface. Changes on this branch do not change that Worker until a separately authorized deployment is performed.
 
@@ -52,11 +52,13 @@ pytest -q
 
 ## Ledger API
 
+- `POST /accounting/ledger/accounts`: registers an immutable ledger account; requires `X-Admin-Key`.
+- `GET /accounting/ledger/accounts`: lists registered accounts; requires `X-Admin-Key`.
 - `POST /accounting/ledger/validate`: validates a journal without writing it.
 - `POST /accounting/ledger/transactions`: posts a balanced journal atomically; requires `X-Admin-Key` and `Idempotency-Key`.
 - `GET /accounting/ledger/transactions/{transaction_id}`: reads a posted journal; requires `X-Admin-Key`.
 
-Amounts are integer minor units. Every line must have exactly one positive debit or credit; all lines in a transaction must use one currency. A transaction header stores the hashed idempotency key, request fingerprint, currency, and expected total. A reused idempotency key with different input returns a conflict. Database-level deferred validation and append-only guards are introduced by `migrations/versions/20261226_0002_ledger_posting_guards.py`.
+Accounts must be explicitly registered before posting; no chart-of-accounts defaults are seeded. Account codes, account type, and normal balance are immutable. Amounts are integer minor units. Every line must reference a registered account and contain exactly one positive debit or credit; all lines in a transaction must use one currency. A transaction header stores the hashed idempotency key, request fingerprint, currency, and expected total. A reused idempotency key with different input returns a conflict. Database-level deferred validation and append-only guards are introduced by `migrations/versions/20261226_0002_ledger_posting_guards.py`.
 
 ## Safety boundaries
 

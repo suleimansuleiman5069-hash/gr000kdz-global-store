@@ -8,10 +8,14 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ledger import LedgerLine, balanced_transaction
-from app.core.models import AuditEvent, LedgerEntry, LedgerTransaction
+from app.core.models import AuditEvent, LedgerAccount, LedgerEntry, LedgerTransaction
 
 
 class LedgerIdempotencyConflict(ValueError):
+    pass
+
+
+class LedgerAccountNotFound(ValueError):
     pass
 
 
@@ -101,6 +105,20 @@ async def post_ledger_transaction(
                 raise RuntimeError("persisted ledger transaction is incomplete")
             return _transaction_view(
                 existing.id, existing.currency, existing.total_minor, line_count
+            )
+
+        requested_accounts = {line.account_code for line in lines}
+        existing_accounts = set(
+            await session.scalars(
+                select(LedgerAccount.account_code).where(
+                    LedgerAccount.account_code.in_(requested_accounts)
+                )
+            )
+        )
+        missing_accounts = requested_accounts - existing_accounts
+        if missing_accounts:
+            raise LedgerAccountNotFound(
+                "Unknown ledger account codes: " + ", ".join(sorted(missing_accounts))
             )
 
         session.add_all(

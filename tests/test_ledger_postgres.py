@@ -3,13 +3,26 @@ import uuid
 
 import pytest
 import pytest_asyncio
+from fastapi import HTTPException
 from sqlalchemy import func, select, text, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.ledger import LedgerLine
-from app.core.ledger_service import LedgerIdempotencyConflict, post_ledger_transaction
-from app.core.models import AuditEvent, LedgerEntry, LedgerTransaction
+from app.core.ledger_service import (
+    LedgerAccountNotFound,
+    LedgerIdempotencyConflict,
+    post_ledger_transaction,
+)
+from app.core.models import AuditEvent, LedgerAccount, LedgerEntry, LedgerTransaction
+from app.modules.accounting.router import (
+    LedgerAccountInput,
+    LedgerLineInput,
+    LedgerRequest,
+    create_ledger_account,
+    validate_ledger,
+)
 
 
 @pytest_asyncio.fixture
@@ -20,6 +33,29 @@ async def db_session():
 
     engine = create_async_engine(database_url, pool_pre_ping=True)
     factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with factory() as setup_session:
+        await setup_session.execute(
+            pg_insert(LedgerAccount)
+            .values(
+                [
+                    {
+                        "account_code": "cash",
+                        "account_name": "Cash",
+                        "account_type": "asset",
+                        "normal_balance": "debit",
+                    },
+                    {
+                        "account_code": "sales",
+                        "account_name": "Sales Revenue",
+                        "account_type": "revenue",
+                        "normal_balance": "credit",
+                    },
+                ]
+            )
+            .on_conflict_do_nothing(index_elements=[LedgerAccount.account_code])
+        )
+        await setup_session.commit()
+
     async with factory() as session:
         yield session
     await engine.dispose()
@@ -191,14 +227,105 @@ async def test_ledger_transaction_headers_are_private_by_default(db_session):
               FROM pg_class c
               JOIN pg_namespace n ON n.oid = c.relnamespace
              WHERE n.nspname = 'public'
-               AND c.relname IN ('ledger_transactions', 'ledger_entries')
+               AND c.relname IN ('ledger_transactions', 'ledger_entries', 'ledger_accounts')
             """
         )
     )
     rows = result.mappings().all()
-    assert {row["table_name"] for row in rows} == {"ledger_transactions", "ledger_entries"}
+    assert {row["table_name"] for row in rows} == {
+        "ledger_transactions",
+        "ledger_entries",
+        "ledger_accounts",
+    }
     for row in rows:
         assert row["rls_enabled"] is True
         assert row["anon_select"] is False
         assert row["authenticated_select"] is False
     await db_session.rollback()
+
+
+@pytest.mark.asyncio
+async def test_ledger_posting_rejects_unregistered_account_codes(db_session):
+    before_entries = await _count(db_session, LedgerEntry)
+    before_headers = await _count(db_session, LedgerTransaction)
+    with pytest.raises(LedgerAccountNotFound):
+        await post_ledger_transaction(
+            db_session,
+            idempotency_key="ledger-test-key-0005",
+            lines=[
+                LedgerLine("cash", debit_minor=250),
+                LedgerLine("unknown", credit_minor=250),
+            ],
+        )
+
+    assert await _count(db_session, LedgerEntry) == before_entries
+    assert await _count(db_session, LedgerTransaction) == before_headers
+
+
+@pytest.mark.asyncio
+async def test_database_rejects_mutation_of_chart_of_accounts(db_session):
+    with pytest.raises(DBAPIError):
+        async with db_session.begin():
+            await db_session.execute(
+                update(LedgerAccount)
+                .where(LedgerAccount.account_code == "cash")
+                .values(account_name="Altered Cash")
+            )
+
+    await db_session.rollback()
+    account = await db_session.get(LedgerAccount, "cash")
+    assert account is not None
+    assert account.account_name == "Cash"
+
+
+@pytest.mark.asyncio
+async def test_chart_account_registration_is_idempotent_and_immutable(db_session):
+    before_audits = await _count(db_session, AuditEvent)
+    account = LedgerAccountInput(
+        account_code="clearing",
+        account_name="  Clearing Account  ",
+        account_type="asset",
+        normal_balance="debit",
+    )
+    first = await create_ledger_account(account, db_session)
+    replay = await create_ledger_account(account, db_session)
+
+    assert first == replay
+    assert first["account_name"] == "Clearing Account"
+    assert await _count(db_session, AuditEvent) == before_audits + 1
+
+    changed = LedgerAccountInput(
+        account_code="clearing",
+        account_name="Different Account",
+        account_type="asset",
+        normal_balance="debit",
+    )
+    with pytest.raises(HTTPException) as error:
+        await create_ledger_account(changed, db_session)
+    assert error.value.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_ledger_dry_run_checks_registered_accounts_without_posting(db_session):
+    before_entries = await _count(db_session, LedgerEntry)
+    before_headers = await _count(db_session, LedgerTransaction)
+    valid = LedgerRequest(
+        lines=[
+            LedgerLineInput(account_code="cash", debit_minor=300, currency="USD"),
+            LedgerLineInput(account_code="sales", credit_minor=300, currency="USD"),
+        ]
+    )
+    result = await validate_ledger(valid, db_session)
+    assert result["status"] == "validated_not_posted"
+    assert await _count(db_session, LedgerEntry) == before_entries
+    assert await _count(db_session, LedgerTransaction) == before_headers
+
+    invalid = LedgerRequest(
+        lines=[
+            LedgerLineInput(account_code="cash", debit_minor=300, currency="USD"),
+            LedgerLineInput(account_code="missing", credit_minor=300, currency="USD"),
+        ]
+    )
+    with pytest.raises(HTTPException) as error:
+        await validate_ledger(invalid, db_session)
+    assert error.value.status_code == 422

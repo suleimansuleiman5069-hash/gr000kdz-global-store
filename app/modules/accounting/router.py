@@ -1,8 +1,10 @@
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
@@ -12,8 +14,12 @@ from app.core.ledger import (
     LedgerLine,
     balanced_transaction,
 )
-from app.core.ledger_service import LedgerIdempotencyConflict, post_ledger_transaction
-from app.core.models import LedgerEntry, LedgerTransaction
+from app.core.ledger_service import (
+    LedgerAccountNotFound,
+    LedgerIdempotencyConflict,
+    post_ledger_transaction,
+)
+from app.core.models import AuditEvent, LedgerAccount, LedgerEntry, LedgerTransaction
 from app.core.security import require_admin
 
 router = APIRouter(
@@ -40,6 +46,25 @@ class LedgerLineInput(BaseModel):
         return self
 
 
+class LedgerAccountInput(BaseModel):
+    account_code: str = Field(
+        min_length=2,
+        max_length=64,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9:_-]{1,63}$",
+    )
+    account_name: str = Field(min_length=2, max_length=128)
+    account_type: Literal["asset", "liability", "equity", "revenue", "expense"]
+    normal_balance: Literal["debit", "credit"]
+
+    @field_validator("account_name")
+    @classmethod
+    def normalize_account_name(cls, value: str) -> str:
+        normalized = value.strip()
+        if len(normalized) < 2:
+            raise ValueError("Account name must contain at least two non-space characters.")
+        return normalized
+
+
 class LedgerRequest(BaseModel):
     lines: list[LedgerLineInput] = Field(min_length=2, max_length=100)
     description: str | None = Field(default=None, max_length=255)
@@ -57,13 +82,107 @@ def _domain_lines(payload: LedgerRequest) -> list[LedgerLine]:
     ]
 
 
+@router.post("/ledger/accounts", status_code=201)
+async def create_ledger_account(
+    payload: LedgerAccountInput,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    async with session.begin():
+        inserted = await session.execute(
+            pg_insert(LedgerAccount)
+            .values(
+                account_code=payload.account_code,
+                account_name=payload.account_name,
+                account_type=payload.account_type,
+                normal_balance=payload.normal_balance,
+            )
+            .on_conflict_do_nothing(index_elements=[LedgerAccount.account_code])
+            .returning(LedgerAccount.account_code)
+        )
+        created_code = inserted.scalar_one_or_none()
+        if created_code is None:
+            existing = await session.get(LedgerAccount, payload.account_code)
+            if existing is None:
+                raise HTTPException(status_code=503, detail="Ledger account registration could not be verified")
+            if (
+                existing.account_name != payload.account_name
+                or existing.account_type != payload.account_type
+                or existing.normal_balance != payload.normal_balance
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Account code already exists with different account details",
+                )
+        else:
+            session.add(
+                AuditEvent(
+                    actor_id="admin_api",
+                    action="ledger.account.created",
+                    resource_type="ledger_account",
+                    resource_id=payload.account_code,
+                    event_metadata={
+                        "account_name": payload.account_name,
+                        "account_type": payload.account_type,
+                        "normal_balance": payload.normal_balance,
+                    },
+                )
+            )
+
+    return {
+        "account_code": payload.account_code,
+        "account_name": payload.account_name,
+        "account_type": payload.account_type,
+        "normal_balance": payload.normal_balance,
+        "status": "registered",
+    }
+
+
+@router.get("/ledger/accounts")
+async def list_ledger_accounts(
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    result = await session.scalars(
+        select(LedgerAccount).order_by(LedgerAccount.account_code.asc())
+    )
+    return {
+        "accounts": [
+            {
+                "account_code": account.account_code,
+                "account_name": account.account_name,
+                "account_type": account.account_type,
+                "normal_balance": account.normal_balance,
+            }
+            for account in result.all()
+        ]
+    }
+
+
 @router.post("/ledger/validate")
-async def validate_ledger(payload: LedgerRequest) -> dict[str, str | int]:
+async def validate_ledger(
+    payload: LedgerRequest,
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, str | int]:
     try:
         lines = _domain_lines(payload)
         balanced_transaction(lines)
     except LedgerBalanceError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    requested_accounts = {line.account_code for line in lines}
+    existing_accounts = set(
+        await session.scalars(
+            select(LedgerAccount.account_code).where(
+                LedgerAccount.account_code.in_(requested_accounts)
+            )
+        )
+    )
+    missing_accounts = requested_accounts - existing_accounts
+    if missing_accounts:
+        raise HTTPException(
+            status_code=422,
+            detail="Unknown ledger account codes: " + ", ".join(sorted(missing_accounts)),
+        )
+
     return {
         "status": "validated_not_posted",
         "currency": lines[0].currency,
@@ -90,6 +209,8 @@ async def create_ledger_transaction(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except LedgerIdempotencyConflict as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except LedgerAccountNotFound as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.get("/ledger/transactions/{transaction_id}")

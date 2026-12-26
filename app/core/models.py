@@ -41,6 +41,16 @@ class IdempotencyRecord(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class LedgerAccount(Base):
+    __tablename__ = "ledger_accounts"
+
+    account_code: Mapped[str] = mapped_column(String(64), primary_key=True)
+    account_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    account_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    normal_balance: Mapped[str] = mapped_column(String(6), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class LedgerTransaction(Base):
     __tablename__ = "ledger_transactions"
 
@@ -60,7 +70,9 @@ class LedgerEntry(Base):
     transaction_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("ledger_transactions.id"), nullable=False, index=True
     )
-    account_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    account_code: Mapped[str] = mapped_column(
+        String(64), ForeignKey("ledger_accounts.account_code"), nullable=False
+    )
     debit_minor: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=0, server_default="0"
     )
