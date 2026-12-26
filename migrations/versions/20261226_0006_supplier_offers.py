@@ -78,7 +78,7 @@ def upgrade() -> None:
             "supplier_cost_minor > 0 AND shipping_cost_minor >= 0 AND mandatory_fees_minor >= 0",
             name="supplier_offers_positive_costs_ck",
         ),
-        sa.CheckConstraint("currency ~ '^[A-Z]{3}$'", name="supplier_offers_currency_ck"),
+        sa.CheckConstraint("currency = 'USD'", name="supplier_offers_currency_ck"),
         sa.CheckConstraint(
             "availability_scope IN ('worldwide', 'countries')",
             name="supplier_offers_availability_scope_ck",
