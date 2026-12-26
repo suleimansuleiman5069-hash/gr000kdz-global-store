@@ -275,6 +275,9 @@ async def get_customer_product_by_sku(
     )
     if product is None or not is_product_available(product, destination_country):
         return None
+    source = await get_current_supplier_offer(session, product)
+    if source is None or not supplier_offer_is_current(product, source[0], source[1], destination_country):
+        return None
     return product
 
 
