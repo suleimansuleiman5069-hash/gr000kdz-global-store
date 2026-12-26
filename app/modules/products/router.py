@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -7,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
 from app.core.models import AuditEvent, Product
+from app.core.profit_engine import calculate_sell_price, validate_profit
 from app.core.security import require_admin
 from app.modules.products.service import (
     customer_product_view,
@@ -25,6 +27,16 @@ class ProductCreate(BaseModel):
     product_type: str = Field(pattern="^(digital|physical|service|course|script)$")
     base_price_minor: int = Field(ge=0)
     currency: str = Field(default="USD", min_length=3, max_length=3)
+
+
+class ProductPriceUpdate(BaseModel):
+    supplier_cost_minor: int = Field(ge=0)
+    shipping_cost_minor: int = Field(ge=0)
+    fees_minor: int = Field(ge=0, description="Combined payment, FX, tax, and other mandatory fees")
+    minimum_profit_rate: Decimal = Field(default=Decimal("0.15"), ge=0, lt=1)
+    currency: str = Field(default="USD", pattern="^[A-Za-z]{3}$")
+    costs_reviewed: Literal[True]
+    cost_review_reference: str = Field(min_length=3, max_length=120)
 
 
 class ProductAvailabilityUpdate(BaseModel):
@@ -70,6 +82,71 @@ async def create_product(payload: ProductCreate, session: AsyncSession = Depends
     await session.commit()
     await session.refresh(product)
     return _product_view(product)
+
+
+@router.put("/{sku}/price", dependencies=[Depends(require_admin)])
+async def update_product_price(
+    sku: str,
+    payload: ProductPriceUpdate,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    product = await session.scalar(select(Product).where(Product.sku == sku))
+    if product is None:
+        raise HTTPException(status_code=404, detail="Product not found")
+
+    minor_unit = Decimal("100")
+    supplier_cost = Decimal(payload.supplier_cost_minor) / minor_unit
+    shipping_cost = Decimal(payload.shipping_cost_minor) / minor_unit
+    fees = Decimal(payload.fees_minor) / minor_unit
+    sell_price = calculate_sell_price(
+        supplier_cost, shipping_cost, fees, payload.minimum_profit_rate
+    )
+    if not validate_profit(
+        sell_price, supplier_cost, shipping_cost, fees, payload.minimum_profit_rate
+    ):
+        raise HTTPException(status_code=422, detail="Calculated final price does not meet the margin floor")
+
+    final_price_minor = int(sell_price * minor_unit)
+    metadata = dict(product.product_metadata or {})
+    metadata.update({
+        "pricing_verified": True,
+        "pricing_model": "minimum_gross_margin_on_sell_price",
+        "pricing_verified_cost_reference": payload.cost_review_reference,
+        "pricing_components_minor": {
+            "supplier_cost": payload.supplier_cost_minor,
+            "shipping_cost": payload.shipping_cost_minor,
+            "mandatory_fees": payload.fees_minor,
+        },
+        "minimum_profit_rate": str(payload.minimum_profit_rate),
+        "final_price_minor": final_price_minor,
+    })
+    product.product_metadata = metadata
+    product.base_price_minor = final_price_minor
+    product.currency = payload.currency.upper()
+    session.add(AuditEvent(
+        actor_id="admin_api",
+        action="product.final_price.verified",
+        resource_type="product",
+        resource_id=product.sku,
+        event_metadata={
+            "currency": product.currency,
+            "final_price_minor": final_price_minor,
+            "supplier_cost_minor": payload.supplier_cost_minor,
+            "shipping_cost_minor": payload.shipping_cost_minor,
+            "mandatory_fees_minor": payload.fees_minor,
+            "minimum_profit_rate": str(payload.minimum_profit_rate),
+            "cost_review_reference": payload.cost_review_reference,
+        },
+    ))
+    await session.commit()
+    return {
+        "sku": product.sku,
+        "final_price_minor": final_price_minor,
+        "currency": product.currency,
+        "minimum_profit_rate": str(payload.minimum_profit_rate),
+        "profit_measure": "gross_margin_on_sell_price",
+        "pricing_verified": True,
+    }
 
 
 @router.put("/{sku}/availability", dependencies=[Depends(require_admin)])
@@ -122,6 +199,7 @@ async def get_catalog(
         "count": len(products),
         "destination_country": country,
         "availability_policy": "verified_only",
+        "pricing_policy": "verified_final_all_in_price",
         "inventory_model": "zero_inventory_or_digital",
         "payments_status": "disabled",
         "checkout_enabled": False,
