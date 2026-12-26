@@ -75,8 +75,8 @@ def upgrade() -> None:
         ),
         sa.UniqueConstraint("supplier_id", "supplier_offer_code", name="uq_supplier_offer_code"),
         sa.CheckConstraint(
-            "supplier_cost_minor >= 0 AND shipping_cost_minor >= 0 AND mandatory_fees_minor >= 0",
-            name="supplier_offers_nonnegative_costs_ck",
+            "supplier_cost_minor > 0 AND shipping_cost_minor >= 0 AND mandatory_fees_minor >= 0",
+            name="supplier_offers_positive_costs_ck",
         ),
         sa.CheckConstraint("currency ~ '^[A-Z]{3}$'", name="supplier_offers_currency_ck"),
         sa.CheckConstraint(
@@ -84,7 +84,7 @@ def upgrade() -> None:
             name="supplier_offers_availability_scope_ck",
         ),
         sa.CheckConstraint(
-            "availability_scope <> 'countries' OR jsonb_array_length(available_countries) > 0",
+            "jsonb_typeof(available_countries) = 'array' AND jsonb_typeof(excluded_countries) = 'array' AND CASE WHEN availability_scope = 'countries' THEN jsonb_array_length(available_countries) > 0 ELSE TRUE END",
             name="supplier_offers_country_allowlist_ck",
         ),
         sa.CheckConstraint(
