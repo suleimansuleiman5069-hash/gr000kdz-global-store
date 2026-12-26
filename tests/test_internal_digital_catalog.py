@@ -9,8 +9,10 @@ from app.modules.products.service import (
 
 def _internal_product():
     return SimpleNamespace(
+        id="ed7d3f75-6627-47c4-92cd-a386a9df5f8a",
         sku="DIGITAL-LAUNCH-CHECKLIST-101",
         title="Global Digital Product Launch Checklist",
+        description="A practical digital launch guide.",
         product_type="digital",
         status="published",
         base_price_minor=900,
@@ -41,7 +43,7 @@ def test_internal_digital_products_are_available_worldwide_without_supplier_offe
 def test_internal_digital_customer_view_uses_existing_published_price():
     view = customer_product_view(_internal_product())
     assert view["pricing_verified"] is True
-    assert view["amount_minor"] == 900
+    assert view["final_price_minor"] == 900
     assert view["currency"] == "USD"
 
 
