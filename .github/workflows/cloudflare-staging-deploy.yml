@@ -34,6 +34,10 @@ jobs:
             postgresql+asyncpg://*) ;;
             *) echo "DATABASE_URL must use postgresql+asyncpg://"; exit 1 ;;
           esac
+          if [[ -n "${{ secrets.TELEGRAM_BOT_TOKEN }}" || -n "${{ secrets.TELEGRAM_WEBHOOK_SECRET }}" ]]; then
+            [[ "${{ secrets.TELEGRAM_WEBHOOK_SECRET }}" =~ ^[A-Za-z0-9_-]{32,256}$ ]]
+            test -n "${{ secrets.TELEGRAM_BOT_TOKEN }}"
+          fi
       - name: Configure Cloudflare Worker secrets
         env:
           STAGING_ACCESS_KEY: ${{ secrets.STAGING_ACCESS_KEY }}
