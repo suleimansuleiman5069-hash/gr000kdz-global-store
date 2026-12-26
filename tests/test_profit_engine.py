@@ -37,8 +37,8 @@ def test_price_rejects_negative_cost() -> None:
         )
 
 
-@pytest.mark.parametrize("rate", [Decimal("-0.01"), Decimal("1"), Decimal("1.5")])
-def test_margin_rate_must_be_between_zero_inclusive_and_one_exclusive(rate: Decimal) -> None:
+@pytest.mark.parametrize("rate", [Decimal("-0.01"), Decimal("0"), Decimal("1"), Decimal("1.5")])
+def test_margin_rate_must_be_strictly_between_zero_and_one(rate: Decimal) -> None:
     with pytest.raises(ProfitPolicyError):
         calculate_sell_price(Decimal(10), Decimal(0), Decimal(0), rate)
 
