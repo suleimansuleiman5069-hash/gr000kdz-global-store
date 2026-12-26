@@ -33,7 +33,7 @@ Never commit secret values. Never print secret values in logs, CI output, or rep
 
 ## Payments
 
-Payment provider secrets must **not** be added until explicit authorization and end-to-end verification. Checkout remains disabled unless both `PAYMENTS_ENABLED` and the double-entry posting gate are true. The production Worker hard-sets `PAYMENT_LEDGER_POSTING_ENABLED=false` until capture, delivery revenue recognition, provider refunds and reversing journals are integrated and tested. Provider secrets alone cannot activate checkout.
+Payment provider secrets must **not** be added until explicit authorization and end-to-end verification. Checkout remains disabled unless `PAYMENTS_ENABLED` and a code-controlled double-entry posting gate are both satisfied. The code gate is hard-coded false until capture, delivery revenue recognition, provider refunds and reversing journals are integrated and tested. Provider secrets alone cannot activate checkout.
 
 ## GitHub Actions
 
@@ -57,9 +57,8 @@ Repository → Settings → Secrets and variables → Actions → New repository
 | `PRODUCTION_API_BASE_URL` | GitHub environment variable (optional) | Override the workers.dev URL discovered from the deployment output |
 | `CORS_ALLOWED_ORIGINS` | GitHub environment variable (optional) | Exact trusted browser origins; leave empty for Telegram-only API |
 | `PAYMENTS_ENABLED` | GitHub environment variable | Defaults to `false`; remains false until provider approval and all payment controls are ready |
-| `PAYMENT_LEDGER_POSTING_ENABLED` | Runtime safety gate | Hard-set to `false` by the production Worker; not operator-configurable until ledger posting is implemented and tested |
 
-The production workflow deploys the bot/API with checkout disabled by default. It requires `NOWPAYMENTS_API_KEY` and `NOWPAYMENTS_IPN_SECRET` only if `PAYMENTS_ENABLED=true`, configures the HTTPS IPN callback, and verifies the payment-status endpoint. Because the Worker hard-sets `PAYMENT_LEDGER_POSTING_ENABLED=false`, checkout remains unavailable and the release gate fails if someone tries to enable payments prematurely. A webhook secret is generated at deployment time if none is supplied.
+The production workflow deploys the bot/API with checkout disabled by default. It requires `NOWPAYMENTS_API_KEY` and `NOWPAYMENTS_IPN_SECRET` only if `PAYMENTS_ENABLED=true`, configures the HTTPS IPN callback, and verifies the payment-status endpoint. Because the code-controlled ledger gate remains false, checkout remains unavailable and the release gate fails if someone tries to enable payments prematurely. A webhook secret is generated at deployment time if none is supplied.
 
 
 ## Required database runtime role
