@@ -3,14 +3,12 @@ import json
 import uuid
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ledger import LedgerLine, balanced_transaction
-from app.core.models import AuditEvent, IdempotencyRecord, LedgerEntry
-
-LEDGER_IDEMPOTENCY_SCOPE = "ledger.post"
+from app.core.models import AuditEvent, LedgerEntry, LedgerTransaction
 
 
 class LedgerIdempotencyConflict(ValueError):
@@ -38,6 +36,21 @@ def _request_hash(lines: list[LedgerLine], description: str | None) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def _transaction_view(
+    transaction_id: uuid.UUID,
+    currency: str,
+    total_minor: int,
+    line_count: int,
+) -> dict[str, Any]:
+    return {
+        "transaction_id": str(transaction_id),
+        "status": "posted",
+        "currency": currency,
+        "total_minor": total_minor,
+        "line_count": line_count,
+    }
+
+
 async def post_ledger_transaction(
     session: AsyncSession,
     *,
@@ -50,40 +63,45 @@ async def post_ledger_transaction(
     request_hash = _request_hash(lines, description)
     currency = lines[0].currency
     total_minor = sum(line.debit_minor for line in lines)
-    response = {
-        "transaction_id": str(transaction_id),
-        "status": "posted",
-        "currency": currency,
-        "total_minor": total_minor,
-        "line_count": len(lines),
-    }
 
     async with session.begin():
         inserted = await session.execute(
-            pg_insert(IdempotencyRecord)
+            pg_insert(LedgerTransaction)
             .values(
-                key=storage_key,
-                scope=LEDGER_IDEMPOTENCY_SCOPE,
+                id=transaction_id,
+                idempotency_key=storage_key,
                 request_hash=request_hash,
+                description=description,
+                currency=currency,
+                total_minor=total_minor,
             )
-            .on_conflict_do_nothing(index_elements=[IdempotencyRecord.key])
-            .returning(IdempotencyRecord.key)
+            .on_conflict_do_nothing(index_elements=[LedgerTransaction.idempotency_key])
+            .returning(LedgerTransaction.id)
         )
-        claimed_key = inserted.scalar_one_or_none()
+        claimed_id = inserted.scalar_one_or_none()
 
-        if claimed_key is None:
+        if claimed_id is None:
             existing = await session.scalar(
-                select(IdempotencyRecord).where(IdempotencyRecord.key == storage_key)
+                select(LedgerTransaction).where(
+                    LedgerTransaction.idempotency_key == storage_key
+                )
             )
             if existing is None:
-                raise RuntimeError("idempotency record disappeared during conflict resolution")
-            if existing.scope != LEDGER_IDEMPOTENCY_SCOPE or existing.request_hash != request_hash:
+                raise RuntimeError("ledger idempotency record disappeared during conflict resolution")
+            if existing.request_hash != request_hash:
                 raise LedgerIdempotencyConflict(
                     "Idempotency-Key was already used with a different ledger request"
                 )
-            if existing.response_status != 201 or not existing.response_body:
-                raise RuntimeError("idempotent ledger result is incomplete")
-            return existing.response_body
+            line_count = await session.scalar(
+                select(func.count())
+                .select_from(LedgerEntry)
+                .where(LedgerEntry.transaction_id == existing.id)
+            )
+            if not line_count or line_count < 2:
+                raise RuntimeError("persisted ledger transaction is incomplete")
+            return _transaction_view(
+                existing.id, existing.currency, existing.total_minor, line_count
+            )
 
         session.add_all(
             [
@@ -115,10 +133,5 @@ async def post_ledger_transaction(
             )
         )
         await session.flush()
-        await session.execute(
-            update(IdempotencyRecord)
-            .where(IdempotencyRecord.key == storage_key)
-            .values(response_status=201, response_body=response)
-        )
 
-    return response
+    return _transaction_view(transaction_id, currency, total_minor, len(lines))
