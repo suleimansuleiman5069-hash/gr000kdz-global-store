@@ -15,6 +15,7 @@ from app.modules.pricing.router import router as pricing_router
 from app.modules.products.router import router as products_router
 from app.modules.shipping.router import router as shipping_router
 from app.modules.suppliers.router import router as suppliers_router
+from app.modules.telegram.router import router as telegram_router
 from app.modules.users.router import router as users_router
 
 APP_VERSION = "0.5.0"
@@ -51,6 +52,6 @@ async def catalog_root(session: AsyncSession = Depends(get_session)):
 for router in (
     users_router, products_router, suppliers_router, countries_router, coverage_router,
     pricing_router, orders_router, payments_router, shipping_router, accounting_router,
-    analytics_router, digital_factory_router,
+    analytics_router, digital_factory_router, telegram_router,
 ):
     app.include_router(router)
