@@ -36,7 +36,7 @@ def test_supplier_offer_requires_explicit_market_allowlist_and_normalizes_curren
         supplier_cost_minor=5000,
         shipping_cost_minor=500,
         mandatory_fees_minor=100,
-        currency="usd",
+        currency="USD",
         availability_scope="countries",
         available_countries=["dz", "fr"],
     )
