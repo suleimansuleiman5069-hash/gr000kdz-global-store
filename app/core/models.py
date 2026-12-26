@@ -150,7 +150,7 @@ class Order(Base):
         CheckConstraint("currency ~ '^[A-Z]{3}$'", name="orders_currency_ck"),
         CheckConstraint("destination_country ~ '^[A-Z]{2}$'", name="orders_country_ck"),
         CheckConstraint(
-            "status IN ('CREATED','PRICE_VALIDATED','PAYMENT_PENDING','PAYMENT_CONFIRMED','SUPPLIER_SUBMITTED','PROCESSING','COMPLETED','FAILED','REFUND_PENDING','REFUNDED')",
+            "status IN ('CREATED','PRICE_VALIDATED','PAYMENT_PENDING','PAYMENT_CONFIRMED','DIGITAL_DELIVERY_PENDING','SUPPLIER_SUBMITTED','PROCESSING','COMPLETED','FAILED','REFUND_PENDING','REFUNDED')",
             name="orders_guardian_status_ck",
         ),
         CheckConstraint(
@@ -401,3 +401,30 @@ class AgentApplication(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+
+class DigitalDeliveryOutbox(Base):
+    __tablename__ = "digital_delivery_outbox"
+    __table_args__ = (
+        UniqueConstraint("order_id", name="uq_digital_delivery_order"),
+        CheckConstraint(
+            "status IN ('pending','sent','failed')",
+            name="digital_delivery_status_ck",
+        ),
+        CheckConstraint("attempts >= 0", name="digital_delivery_attempts_ck"),
+        Index("ix_digital_delivery_status_created", "status", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    order_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("orders.id", ondelete="RESTRICT"), nullable=False
+    )
+    telegram_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("telegram_users.telegram_id", ondelete="RESTRICT"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    last_error: Mapped[str | None] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
