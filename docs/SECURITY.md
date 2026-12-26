@@ -11,11 +11,13 @@
 ## Financial controls
 
 - Ledger journal lines use integer minor units and a single currency per transaction.
-- Every line must be one-sided and positive; the complete transaction must balance.
-- Ledger posting is restricted by the administrative API guard and requires an idempotency key.
-- The posting operation stores ledger rows, idempotency response, and audit event in one database transaction.
-- PostgreSQL deferred constraint triggers independently verify balanced transaction groups at commit.
-- Posted ledger rows are immutable; corrections must be represented by a new reversing transaction.
+- Every line must contain exactly one positive debit or credit; zero-value and two-sided lines are rejected.
+- Each transaction has a unique immutable header containing a hashed idempotency key, request fingerprint, currency, and expected total.
+- The header, journal lines, and audit event are committed atomically.
+- Repeated idempotency keys return the original transaction only when the request fingerprint matches; changed input returns a conflict.
+- PostgreSQL deferred constraint triggers independently verify line count, currency, and equal debit/credit totals against the header at commit.
+- Posted ledger headers and entries are immutable, including protection against UPDATE, DELETE, and TRUNCATE. Corrections must use a new reversing transaction.
+- Ledger posting is restricted by the administrative API guard. Raw idempotency keys are not stored; only SHA-256 fingerprints are persisted.
 - Ledger posting is internal bookkeeping only. It does not authorize or execute money movement, payment capture, refunds, or supplier settlement.
 - Refunds and money movement require explicit human authorization.
 
