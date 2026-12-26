@@ -337,3 +337,131 @@ async def test_duplicate_finished_ipn_rejects_amount_mismatch_before_delivery(mo
     assert exc.value.status_code == 409
     delivery.assert_not_awaited()
     session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_verified_provider_refund_after_completion_requires_ledger_reconciliation(monkeypatch):
+    monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-secret")
+    order = SimpleNamespace(
+        id=uuid4(),
+        telegram_id=123,
+        product_sku="DIGITAL-1",
+        amount_minor=1234,
+        currency="USD",
+        status="COMPLETED",
+        payment_status="confirmed",
+        order_metadata={
+            "invoice_creation_state": "ready",
+            "nowpayments_invoice_id": "invoice-1",
+            "nowpayments_payment_id": "payment-1",
+            "payment_verified": True,
+        },
+    )
+    session = AsyncMock()
+    session.scalar.return_value = order
+    payload = {
+        "order_id": str(order.id),
+        "invoice_id": "invoice-1",
+        "payment_id": "payment-1",
+        "payment_status": "refunded",
+        "price_amount": "12.34",
+        "price_currency": "USD",
+    }
+
+    result = await service.process_nowpayments_ipn(
+        session,
+        payload=payload,
+        signature=service.nowpayments_signature(payload),
+    )
+
+    assert result == {"status": "refund_reconciliation_required"}
+    assert order.payment_status == "refunded"
+    assert order.status == "REFUND_PENDING"
+    assert order.order_metadata["nowpayments_refund_reconciliation_required"] is True
+    assert session.commit.await_count == 1
+    audit = next(
+        item for item in session.add.call_args_list
+        if getattr(item.args[0], "action", None) == "payment.refund_reconciliation_required"
+    )
+    assert audit.args[0].event_metadata["reversing_journal_posted"] is False
+
+
+@pytest.mark.asyncio
+async def test_duplicate_provider_refund_is_idempotent(monkeypatch):
+    monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-secret")
+    order = SimpleNamespace(
+        id=uuid4(),
+        telegram_id=123,
+        product_sku="DIGITAL-1",
+        amount_minor=1234,
+        currency="USD",
+        status="REFUND_PENDING",
+        payment_status="refunded",
+        order_metadata={
+            "invoice_creation_state": "ready",
+            "nowpayments_invoice_id": "invoice-1",
+            "nowpayments_payment_id": "payment-1",
+            "nowpayments_refund_reconciliation_required": True,
+        },
+    )
+    session = AsyncMock()
+    session.scalar.return_value = order
+    payload = {
+        "order_id": str(order.id),
+        "invoice_id": "invoice-1",
+        "payment_id": "payment-1",
+        "payment_status": "refunded",
+        "price_amount": "12.34",
+        "price_currency": "USD",
+    }
+
+    result = await service.process_nowpayments_ipn(
+        session,
+        payload=payload,
+        signature=service.nowpayments_signature(payload),
+    )
+
+    assert result == {"status": "duplicate"}
+    session.commit.assert_not_awaited()
+    session.add.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_provider_refund_rejects_conflicting_payment_reference(monkeypatch):
+    monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-secret")
+    order = SimpleNamespace(
+        id=uuid4(),
+        telegram_id=123,
+        product_sku="DIGITAL-1",
+        amount_minor=1234,
+        currency="USD",
+        status="COMPLETED",
+        payment_status="confirmed",
+        order_metadata={
+            "invoice_creation_state": "ready",
+            "nowpayments_invoice_id": "invoice-1",
+            "nowpayments_payment_id": "payment-original",
+        },
+    )
+    session = AsyncMock()
+    session.scalar.return_value = order
+    payload = {
+        "order_id": str(order.id),
+        "invoice_id": "invoice-1",
+        "payment_id": "payment-attacker",
+        "payment_status": "refunded",
+        "price_amount": "12.34",
+        "price_currency": "USD",
+    }
+
+    with pytest.raises(HTTPException) as exc:
+        await service.process_nowpayments_ipn(
+            session,
+            payload=payload,
+            signature=service.nowpayments_signature(payload),
+        )
+
+    assert exc.value.status_code == 409
+    assert order.status == "COMPLETED"
+    assert order.payment_status == "confirmed"
+    session.commit.assert_not_awaited()
