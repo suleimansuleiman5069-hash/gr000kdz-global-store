@@ -1,3 +1,4 @@
+from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,7 +15,7 @@ async def upsert_telegram_user(
         .values(telegram_id=telegram_id, username=normalized_username)
         .on_conflict_do_update(
             index_elements=[TelegramUser.telegram_id],
-            set_={"username": normalized_username},
+            set_={"username": normalized_username, "updated_at": func.now()},
         )
         .returning(TelegramUser.telegram_id)
     )
