@@ -151,7 +151,7 @@ async def update_product_price(
     final_price_minor = int(sell_price * minor_unit)
     if final_price_minor > MAX_MINOR_UNITS:
         raise HTTPException(status_code=422, detail="Final price exceeds the supported currency amount range")
-    metadata = dict(product.product_metadata or {})
+    metadata = product.product_metadata if isinstance(product.product_metadata, dict) else {}
     metadata.update({
         "pricing_verified": True,
         "pricing_model": "minimum_gross_margin_on_sell_price",
