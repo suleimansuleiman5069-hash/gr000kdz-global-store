@@ -350,5 +350,9 @@ async def test_ledger_posting_uses_savepoint_inside_existing_domain_transaction(
     assert db_session.in_transaction()
     await db_session.rollback()
 
-    persisted = await db_session.get(LedgerTransaction, transaction_id)
-    assert persisted is None
+    persisted_count = await db_session.scalar(
+        select(func.count()).select_from(LedgerTransaction).where(
+            LedgerTransaction.id == transaction_id
+        )
+    )
+    assert persisted_count == 0
