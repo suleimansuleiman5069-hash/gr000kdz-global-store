@@ -19,7 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.models import AuditEvent, Order
+from app.core.models import AuditEvent, Order, Product
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +82,8 @@ async def create_invoice_for_order(
         raise HTTPException(status_code=404, detail="Order not found")
 
     metadata = dict(order.order_metadata or {})
+    if order.payment_status in ("confirmed", "refunded", "failed"):
+        raise HTTPException(status_code=409, detail="Order is not payable")
     existing_url = metadata.get("nowpayments_invoice_url")
     if existing_url:
         return {
@@ -91,8 +93,6 @@ async def create_invoice_for_order(
             "payment_status": order.payment_status,
             "reused": True,
         }
-    if order.payment_status in ("confirmed", "refunded", "failed"):
-        raise HTTPException(status_code=409, detail="Order is not payable")
     if order.currency != "USD" or order.amount_minor <= 0:
         raise HTTPException(status_code=409, detail="Order price is not eligible for checkout")
     if metadata.get("invoice_creation_state") in ("creating", "unknown"):
@@ -261,6 +261,19 @@ async def process_nowpayments_ipn(
                 "currency_verified": True,
             },
         ))
+        if order.telegram_id is not None:
+            product = await session.scalar(
+                select(Product).where(Product.sku == order.product_sku)
+            )
+            product_metadata = dict(product.product_metadata or {}) if product else {}
+            from app.modules.loyalty.service import record_successful_purchase
+
+            await record_successful_purchase(
+                session,
+                referred_telegram_id=order.telegram_id,
+                order_id=order.id,
+                wholesale=bool(product_metadata.get("wholesale_eligible", False)),
+            )
         await session.commit()
         logger.info("NOWPayments verified payment for order %s", order.id)
         return {"status": "confirmed"}
