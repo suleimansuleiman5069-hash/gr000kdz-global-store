@@ -4,9 +4,17 @@ import asyncpg
 import pytest
 
 
+@pytest.fixture
+def test_database_url() -> str:
+    database_url = os.getenv("TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("TEST_DATABASE_URL is only configured in the isolated migration job")
+    return database_url
+
+
 @pytest.mark.asyncio
-async def test_ledger_account_code_foreign_key_has_valid_index() -> None:
-    connection = await asyncpg.connect(os.environ["TEST_DATABASE_URL"])
+async def test_ledger_account_code_foreign_key_has_valid_index(test_database_url: str) -> None:
+    connection = await asyncpg.connect(test_database_url)
     try:
         indexed = await connection.fetchval(
             """
@@ -25,8 +33,8 @@ async def test_ledger_account_code_foreign_key_has_valid_index() -> None:
 
 
 @pytest.mark.asyncio
-async def test_ledger_tables_keep_least_privilege_acl_and_rls() -> None:
-    connection = await asyncpg.connect(os.environ["TEST_DATABASE_URL"])
+async def test_ledger_tables_keep_least_privilege_acl_and_rls(test_database_url: str) -> None:
+    connection = await asyncpg.connect(test_database_url)
     try:
         for table in ("ledger_transactions", "ledger_entries", "ledger_accounts"):
             row = await connection.fetchrow(
