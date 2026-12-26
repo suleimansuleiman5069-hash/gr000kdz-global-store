@@ -240,6 +240,8 @@ async def test_ledger_transaction_headers_are_private_by_default(db_session):
 
 @pytest.mark.asyncio
 async def test_ledger_posting_rejects_unregistered_account_codes(db_session):
+    before_entries = await _count(db_session, LedgerEntry)
+    before_headers = await _count(db_session, LedgerTransaction)
     with pytest.raises(LedgerAccountNotFound):
         await post_ledger_transaction(
             db_session,
@@ -250,8 +252,8 @@ async def test_ledger_posting_rejects_unregistered_account_codes(db_session):
             ],
         )
 
-    assert await _count(db_session, LedgerEntry) == 0
-    assert await _count(db_session, LedgerTransaction) == 0
+    assert await _count(db_session, LedgerEntry) == before_entries
+    assert await _count(db_session, LedgerTransaction) == before_headers
 
 
 @pytest.mark.asyncio
