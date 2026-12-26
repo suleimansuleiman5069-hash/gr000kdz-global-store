@@ -126,7 +126,7 @@ class Supplier(Base):
     speed_score: Mapped[float] = mapped_column(Numeric(5, 2), default=50.0)
     quality_score: Mapped[float] = mapped_column(Numeric(5, 2), default=50.0)
     coverage_score: Mapped[float] = mapped_column(Numeric(5, 2), default=50.0)
-    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=False)
     settlement_terms_documented: Mapped[bool] = mapped_column(Boolean, default=False)
     supplier_metadata: Mapped[dict] = mapped_column("metadata", JSONB, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
