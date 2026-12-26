@@ -1,8 +1,19 @@
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
-from datetime import datetime
+from datetime import UTC, datetime
 
-router = APIRouter(prefix="/digital-factory", tags=["digital-factory"])
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import get_session
+from app.core.models import DigitalAsset, Product
+from app.core.security import require_admin
+
+router = APIRouter(
+    prefix="/digital-factory",
+    tags=["digital-factory"],
+    dependencies=[Depends(require_admin)],
+)
 
 
 class ProductDraft(BaseModel):
@@ -18,149 +29,126 @@ class ProductDraft(BaseModel):
     reviewed_at: str | None = None
 
 
-# In-memory store for early phase; migrate to DB models (Product + DigitalAsset) when session wiring is complete.
-_DRAFTS: dict[str, dict] = {
-    "EDU-BINANCE-101": {
-        "sku": "EDU-BINANCE-101",
-        "title": "Binance Fundamentals: From Zero to Competent",
-        "description": "Original educational guide covering Binance from account setup to basic trading and security. Sources documented, reviewed 2026-12-25. Quality and rights gates passed.",
-        "product_type": "course",
-        "license_type": "original",
-        "quality_passed": True,
-        "rights_cleared": True,
-        "base_price_minor": 1900,
-        "content_preview": "Full modules: account creation, security, funding, spot trading, risk management. See products/EDU-BINANCE-101-guide.md",
-        "reviewed_at": "2026-12-25T19:30:00Z",
-        "status": "published",
-        "publishable": True,
-        "published_at": "2026-12-25T19:30:00Z",
-    },
-    "DIGITAL-CRYPTO-SECURITY-CHECKLIST": {
-        "sku": "DIGITAL-CRYPTO-SECURITY-CHECKLIST",
-        "title": "Crypto Security Checklist: Protect Your Assets",
-        "description": "Original one-page actionable checklist for exchange and wallet security. No internal systems included.",
-        "product_type": "guide",
-        "license_type": "original",
-        "quality_passed": True,
-        "rights_cleared": True,
-        "base_price_minor": 900,
-        "content_preview": "Hardware wallet priority, 2FA, withdrawal whitelist, phishing defense, backup procedures.",
-        "reviewed_at": "2026-12-25T19:30:00Z",
-        "status": "published",
-        "publishable": True,
-        "published_at": "2026-12-25T19:30:00Z",
-    },
-    "DIGITAL-LAUNCH-CHECKLIST-101": {
-        "sku": "DIGITAL-LAUNCH-CHECKLIST-101",
-        "title": "Global Digital Product Launch Checklist",
-        "description": "Original actionable checklist for launching a simple digital product with minimal capital. Quality and rights gates passed. No internal systems.",
-        "product_type": "guide",
-        "license_type": "original",
-        "quality_passed": True,
-        "rights_cleared": True,
-        "base_price_minor": 900,
-        "content_preview": "Validation, content creation, quality gates, delivery setup, payment rules, launch channels. See products/DIGITAL-LAUNCH-CHECKLIST-101.md",
-        "reviewed_at": "2026-12-25T19:17:00Z",
-        "status": "published",
-        "publishable": True,
-        "published_at": "2026-12-25T19:17:00Z",
-    },
-    "DIGITAL-AI-AGENT-REVENUE-CHECKLIST": {
-        "sku": "DIGITAL-AI-AGENT-REVENUE-CHECKLIST",
-        "title": "AI Agent Revenue Checklist: From Zero to Paid Work",
-        "description": "Original practical checklist for building and monetizing AI agents. Covers discovery, packaging, pricing, delivery, and payment rules. Reviewed 2026-12-25. Quality and rights gates passed. No internal systems.",
-        "product_type": "guide",
-        "license_type": "original",
-        "quality_passed": True,
-        "rights_cleared": True,
-        "base_price_minor": 1200,
-        "content_preview": "Opportunity scan, packaging, pricing with net margin, delivery gates, payment verification, scaling rules.",
-        "reviewed_at": "2026-12-25T21:20:00Z",
-        "status": "published",
-        "publishable": True,
-        "published_at": "2026-12-25T21:20:00Z",
-    },
-    "DIGITAL-GLOBAL-MARKET-ENTRY-CHECKLIST": {
-        "sku": "DIGITAL-GLOBAL-MARKET-ENTRY-CHECKLIST",
-        "title": "Global Market Entry Checklist: From Zero Capital to First Sale",
-        "description": "Original checklist for entering a new digital market with zero capital: validation, supplier matching, pricing with net margin, compliance basics, launch channels. Quality and rights gates passed. No internal systems.",
-        "product_type": "guide",
-        "license_type": "original",
-        "quality_passed": True,
-        "rights_cleared": True,
-        "base_price_minor": 1100,
-        "content_preview": "Market selection, competitor scan, supplier scoring (reliability 30%, cost 25%, speed 20%, quality 15%, coverage 10%), net profit pricing, payment rules, first-sale gates.",
-        "reviewed_at": "2026-12-25T23:20:00Z",
-        "status": "published",
-        "publishable": True,
-        "published_at": "2026-12-25T23:20:00Z",
+_FORBIDDEN_KEYWORDS = (
+    "internal", "admin-tool", "supplier-secret", "ledger-key", "webhook-secret",
+    "database_url", "service_role", "jwt_signing_key", "api_key",
+)
+
+
+def _asset_view(product: Product, asset: DigitalAsset | None) -> dict:
+    metadata = product.product_metadata or {}
+    return {
+        "sku": product.sku,
+        "title": product.title,
+        "description": product.description or "",
+        "product_type": "guide" if metadata.get("display_type") == "guide" else product.product_type,
+        "license_type": asset.license_type if asset else metadata.get("license_type", "original"),
+        "quality_passed": asset.quality_passed if asset else False,
+        "rights_cleared": asset.rights_cleared if asset else False,
+        "base_price_minor": product.base_price_minor,
+        "content_preview": metadata.get("content_preview", ""),
+        "reviewed_at": metadata.get("reviewed_at"),
+        "status": product.status,
+        "publishable": bool(asset and asset.quality_passed and asset.rights_cleared),
     }
-}
 
 
 @router.post("/drafts", status_code=201)
-async def create_draft(payload: ProductDraft) -> dict:
-    if payload.sku in _DRAFTS:
-        raise HTTPException(status_code=409, detail="sku already exists")
-    record = payload.model_dump()
-    record["status"] = "draft"
-    record["publishable"] = False
-    record["created_at"] = datetime.utcnow().isoformat() + "Z"
-    _DRAFTS[payload.sku] = record
-    return record
+async def create_draft(
+    payload: ProductDraft, session: AsyncSession = Depends(get_session)
+) -> dict:
+    existing = await session.scalar(select(Product).where(Product.sku == payload.sku))
+    if existing:
+        raise HTTPException(status_code=409, detail="SKU already exists")
+    metadata = {
+        "license_type": payload.license_type,
+        "content_preview": payload.content_preview,
+        "reviewed_at": payload.reviewed_at,
+        "display_type": payload.product_type,
+    }
+    product = Product(
+        sku=payload.sku,
+        title=payload.title,
+        description=payload.description,
+        product_type="digital" if payload.product_type == "guide" else payload.product_type,
+        status="draft",
+        base_price_minor=payload.base_price_minor,
+        currency="USD",
+        product_metadata=metadata,
+    )
+    session.add(product)
+    await session.flush()
+    session.add(
+        DigitalAsset(
+            product_id=product.id,
+            title=payload.title,
+            asset_type=payload.product_type,
+            license_type=payload.license_type,
+            quality_passed=payload.quality_passed,
+            rights_cleared=payload.rights_cleared,
+        )
+    )
+    await session.commit()
+    return {"draft": _asset_view(product, await session.scalar(
+        select(DigitalAsset).where(DigitalAsset.product_id == product.id)
+    ))}
 
 
 @router.post("/drafts/{sku}/publish")
-async def publish_draft(sku: str) -> dict:
-    draft = _DRAFTS.get(sku)
-    if not draft:
-        raise HTTPException(status_code=404, detail="draft not found")
-    if not draft.get("quality_passed") or not draft.get("rights_cleared"):
+async def publish_draft(sku: str, session: AsyncSession = Depends(get_session)) -> dict:
+    product = await session.scalar(select(Product).where(Product.sku == sku))
+    if product is None:
+        raise HTTPException(status_code=404, detail="Draft not found")
+    asset = await session.scalar(select(DigitalAsset).where(DigitalAsset.product_id == product.id))
+    if asset is None or not asset.quality_passed or not asset.rights_cleared:
         raise HTTPException(
             status_code=422,
-            detail="quality_passed and rights_cleared required before publish",
+            detail="Quality and commercial-rights gates must pass before publishing",
         )
-    # Hard gate: never publish internal company infrastructure as products.
-    forbidden_keywords = (
-        "internal",
-        "admin-tool",
-        "supplier-secret",
-        "ledger-key",
-        "webhook-secret",
-        "database_url",
-        "service_role",
-        "jwt_signing_key",
-        "api_key",
-    )
-    blob = f"{draft.get('title', '')} {draft.get('description', '')} {draft.get('content_preview', '')}".lower()
-    if any(k in blob for k in forbidden_keywords):
-        raise HTTPException(status_code=422, detail="internal infrastructure content cannot be sold")
-    draft["status"] = "published"
-    draft["publishable"] = True
-    draft["published_at"] = datetime.utcnow().isoformat() + "Z"
-    return draft
+    metadata = product.product_metadata or {}
+    searchable = " ".join(
+        [product.title, product.description or "", str(metadata.get("content_preview", ""))]
+    ).lower()
+    if any(keyword in searchable for keyword in _FORBIDDEN_KEYWORDS):
+        raise HTTPException(status_code=422, detail="Internal infrastructure content cannot be sold")
+    product.status = "published"
+    await session.commit()
+    await session.refresh(product)
+    return {"published": _asset_view(product, asset)}
 
 
 @router.get("/drafts")
-async def list_drafts() -> dict:
-    return {"drafts": list(_DRAFTS.values())}
+async def list_drafts(session: AsyncSession = Depends(get_session)) -> dict:
+    result = await session.execute(
+        select(Product, DigitalAsset)
+        .outerjoin(DigitalAsset, DigitalAsset.product_id == Product.id)
+        .where(Product.status.in_(["draft", "review"]))
+        .order_by(Product.created_at.desc())
+    )
+    drafts = [_asset_view(product, asset) for product, asset in result.all()]
+    return {"drafts": drafts, "count": len(drafts)}
 
 
 @router.get("/published")
-async def list_published() -> dict:
-    published = [d for d in _DRAFTS.values() if d.get("status") == "published"]
+async def list_published(session: AsyncSession = Depends(get_session)) -> dict:
+    result = await session.execute(
+        select(Product, DigitalAsset)
+        .outerjoin(DigitalAsset, DigitalAsset.product_id == Product.id)
+        .where(Product.status == "published")
+        .order_by(Product.title.asc())
+    )
+    published = [_asset_view(product, asset) for product, asset in result.all()]
     return {"published": published, "count": len(published)}
 
 
 @router.post("/generate-content-stub/{sku}")
-async def generate_content_stub(sku: str) -> dict:
-    """Safe stub for content generation. Full AI generation requires separate authorization and quality review."""
-    draft = _DRAFTS.get(sku)
-    if not draft:
-        raise HTTPException(status_code=404, detail="draft not found")
+async def generate_content_stub(sku: str, session: AsyncSession = Depends(get_session)) -> dict:
+    product = await session.scalar(select(Product).where(Product.sku == sku))
+    if product is None:
+        raise HTTPException(status_code=404, detail="Product not found")
     return {
         "sku": sku,
         "status": "stub_generated",
-        "note": "Content generation stub only. Real generation must pass quality + rights gates before publish.",
-        "preview": draft.get("content_preview", "No preview"),
+        "note": "Content generation stub only; quality and rights review remain mandatory.",
+        "preview": (product.product_metadata or {}).get("content_preview", ""),
     }
