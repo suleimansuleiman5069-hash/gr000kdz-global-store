@@ -283,7 +283,7 @@ async def ranked_product_offers(
     ]
     scored = [
         ScoredOffer(
-            supplier_id=str(supplier.id),
+            supplier_id=str(offer.id),
             country_code=country,
             base_cost_minor=offer.supplier_cost_minor + offer.mandatory_fees_minor,
             shipping_cost_minor=offer.shipping_cost_minor,
@@ -297,7 +297,7 @@ async def ranked_product_offers(
         for offer, supplier in rows
     ]
     ranked = match_suppliers(scored, country, Decimal(str(settings.minimum_profit_rate)))
-    by_supplier = {str(supplier.id): (offer, supplier) for offer, supplier in rows}
+    by_supplier = {str(offer.id): (offer, supplier) for offer, supplier in rows}
     ranked.sort(
         key=lambda item: (
             composite_supplier_score(item),
