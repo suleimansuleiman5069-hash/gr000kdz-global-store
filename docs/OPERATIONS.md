@@ -6,7 +6,7 @@
 - Supabase project: `ejavyfmrtowqeasvlqca` — core tables created (products, suppliers, orders, ledger, audit, digital_assets)
 - Cloudflare deployment remains deferred by the owner.
 - Shoprocket store exists and is not live.
-- NOWPayments invoice/IPN integration is implemented behind `PAYMENTS_ENABLED` and required runtime secrets; shipping and supplier dispatch remain paused.
+- NOWPayments invoice/IPN code is present, but checkout is fail-closed behind both `PAYMENTS_ENABLED` and `PAYMENT_LEDGER_POSTING_ENABLED`. The latter remains false in the production Worker because payment capture, delivery revenue recognition, provider refunds and reversing journals are not yet integrated with the immutable double-entry ledger. No default chart of accounts is seeded.
 - Telegram supports authenticated webhook delivery through `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET`.
 
 ## Customer loyalty
@@ -68,7 +68,7 @@ docker compose up --build
 5. CORS is set to the exact production frontend origin.
 6. Database connectivity and readiness are verified from the deployed runtime.
 7. Telegram and Cloudflare administrative connections are enabled by the owner before their deployment steps.
-8. NOWPayments checkout remains disabled until `PAYMENTS_ENABLED=true` is explicitly set after callback, signed IPN, and price checks.
+8. NOWPayments checkout remains disabled until the payment provider is approved and capture, digital-delivery revenue recognition, refund handling and reversing journals are integrated with the double-entry ledger and tested. Provider secrets alone must never enable checkout.
 9. Supplier API submission and fulfillment remain paused by owner decision.
 
 Never treat a GitHub commit or a successful container build as proof of production deployment.
