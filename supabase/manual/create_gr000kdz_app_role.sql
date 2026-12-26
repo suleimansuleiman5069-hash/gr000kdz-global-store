@@ -97,6 +97,20 @@ BEGIN
     RAISE EXCEPTION 'gr000kdz_app must not bypass row-level security';
   END IF;
 
+  IF EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE rolname = 'gr000kdz_app'
+      AND (
+        rolcanlogin = false
+        OR rolsuper
+        OR rolcreatedb
+        OR rolcreaterole
+        OR rolinherit
+      )
+  ) THEN
+    RAISE EXCEPTION 'gr000kdz_app must be a login role without elevated or inherited privileges';
+  END IF;
+
   IF (SELECT rolreplication FROM pg_roles WHERE rolname = 'gr000kdz_app') THEN
     RAISE EXCEPTION 'gr000kdz_app must not have replication privileges';
   END IF;
