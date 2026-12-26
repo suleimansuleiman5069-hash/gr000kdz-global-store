@@ -43,8 +43,11 @@ async def test_monthly_notice_batches_do_not_starve_users_after_first_batch(monk
 
     engine = create_async_engine(database_url, pool_pre_ping=True)
     factory = async_sessionmaker(engine, expire_on_commit=False)
-    base_telegram_id = 8_500_000_000_000_000_000 + (uuid4().int % 10_000_000)
-    telegram_ids = [base_telegram_id + index for index in range(501)]
+    zero_base_telegram_id = 8_400_000_000_000_000_000 + (uuid4().int % 10_000_000)
+    zero_balance_ids = [zero_base_telegram_id + index for index in range(500)]
+    positive_base_telegram_id = 8_500_000_000_000_000_000 + (uuid4().int % 10_000_000)
+    positive_ids = [positive_base_telegram_id + index for index in range(501)]
+    telegram_ids = zero_balance_ids + positive_ids
     cycle_month = "2026-12"
     now = datetime(2026, 12, 31, 20, 0, tzinfo=UTC)
 
@@ -65,7 +68,20 @@ async def test_monthly_notice_batches_do_not_starve_users_after_first_batch(monk
                         status="posted",
                         idempotency_key=f"monthly-notice-batch:{uuid4().hex}",
                     )
-                    for telegram_id in telegram_ids
+                    for telegram_id in positive_ids
+                )
+                session.add_all(
+                    LoyaltyLedgerEntry(
+                        id=uuid4(),
+                        telegram_id=telegram_id,
+                        points_delta=delta,
+                        cycle_month=cycle_month,
+                        entry_type="zero_balance_batch_test",
+                        status="posted",
+                        idempotency_key=f"monthly-notice-zero:{uuid4().hex}",
+                    )
+                    for telegram_id in zero_balance_ids
+                    for delta in (1, -1)
                 )
 
         async with factory() as session:
@@ -81,7 +97,8 @@ async def test_monthly_notice_batches_do_not_starve_users_after_first_batch(monk
         assert second_batch["notified"] == 1
         assert len(delivered) == 501
         assert len(set(delivered)) == 501
-        assert set(delivered) == set(telegram_ids)
+        assert set(delivered) == set(positive_ids)
+        assert not set(delivered).intersection(zero_balance_ids)
 
     finally:
         async with factory() as session:
