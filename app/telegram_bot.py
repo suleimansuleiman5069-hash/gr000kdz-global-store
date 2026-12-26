@@ -224,7 +224,7 @@ async def product_detail(callback: CallbackQuery) -> None:
         country = _country_from_token(token)
         if return_page < 0 or return_page > 100_000:
             raise ValueError("invalid return page")
-        if return_category != "all" and return_category not in _VALID_PRODUCT_TYPES:
+        if return_category != "all" and return_category not in PRODUCT_TYPES:
             raise ValueError("invalid return category")
     except (ValueError, IndexError):
         await callback.answer("Invalid product reference.", show_alert=True)
