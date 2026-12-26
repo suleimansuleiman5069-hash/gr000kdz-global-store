@@ -322,7 +322,7 @@ async def create_telegram_order(callback: CallbackQuery) -> None:
                 amount=format_minor_units(order["amount_minor"]),
                 currency=order["currency"],
             ),
-            reply_markup=order_created_keyboard(order["id"], language),
+            reply_markup=order_created_keyboard(order["id"], order["status"], language),
         )
 
 
