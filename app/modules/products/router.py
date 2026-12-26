@@ -1,14 +1,16 @@
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Literal
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_session
-from app.core.models import AuditEvent, Product
+from app.core.models import AuditEvent, Product, Supplier, SupplierOffer
 from app.core.profit_engine import calculate_sell_price, validate_profit
 from app.core.security import require_admin
 from app.modules.products.service import (
@@ -40,17 +42,10 @@ class ProductCreate(BaseModel):
 
 
 class ProductPriceUpdate(BaseModel):
-    supplier_cost_minor: int = Field(ge=0, le=MAX_MINOR_UNITS)
-    shipping_cost_minor: int = Field(ge=0, le=MAX_MINOR_UNITS)
-    fees_minor: int = Field(ge=0, le=MAX_MINOR_UNITS, description="Combined payment, FX, tax, and other mandatory fees")
-    minimum_profit_rate: Decimal = Field(
-        default=Decimal(str(settings.minimum_profit_rate)),
-        ge=Decimal(str(settings.minimum_profit_rate)),
-        lt=1,
-    )
-    currency: str = Field(default="USD", pattern="^[A-Za-z]{3}$")
-    costs_reviewed: Literal[True]
-    cost_review_reference: str = Field(min_length=3, max_length=120)
+    model_config = ConfigDict(extra="forbid")
+
+    supplier_offer_id: UUID
+    pricing_review_reference: str = Field(min_length=3, max_length=120)
 
 
 class ProductAvailabilityUpdate(BaseModel):
@@ -110,17 +105,48 @@ async def update_product_price(
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
 
+    result = await session.execute(
+        select(SupplierOffer, Supplier)
+        .join(Supplier, Supplier.id == SupplierOffer.supplier_id)
+        .where(
+            SupplierOffer.id == payload.supplier_offer_id,
+            SupplierOffer.product_id == product.id,
+            SupplierOffer.status == "verified",
+            Supplier.active.is_(True),
+            Supplier.settlement_terms_documented.is_(True),
+        )
+    )
+    matched = result.one_or_none()
+    if matched is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Pricing requires a verified offer from an active supplier",
+        )
+    offer, supplier = matched
+    if (
+        offer.verified_at is None
+        or not offer.verification_reference
+        or (offer.expires_at is not None and offer.expires_at <= datetime.now(UTC))
+    ):
+        raise HTTPException(status_code=409, detail="Supplier offer verification is missing or expired")
+    if offer.currency != "USD" or offer.currency != product.currency:
+        raise HTTPException(
+            status_code=409,
+            detail="Supplier offer currency must match the product's verified USD pricing currency",
+        )
+
     minor_unit = Decimal("100")
-    supplier_cost = Decimal(payload.supplier_cost_minor) / minor_unit
-    shipping_cost = Decimal(payload.shipping_cost_minor) / minor_unit
-    fees = Decimal(payload.fees_minor) / minor_unit
+    supplier_cost = Decimal(offer.supplier_cost_minor) / minor_unit
+    shipping_cost = Decimal(offer.shipping_cost_minor) / minor_unit
+    fees = Decimal(offer.mandatory_fees_minor) / minor_unit
+    minimum_profit_rate = Decimal(str(settings.minimum_profit_rate))
     sell_price = calculate_sell_price(
-        supplier_cost, shipping_cost, fees, payload.minimum_profit_rate
+        supplier_cost, shipping_cost, fees, minimum_profit_rate
     )
     if not validate_profit(
-        sell_price, supplier_cost, shipping_cost, fees, payload.minimum_profit_rate
+        sell_price, supplier_cost, shipping_cost, fees, minimum_profit_rate
     ):
-        raise HTTPException(status_code=422, detail="Calculated final price does not meet the margin floor")
+        raise HTTPException(status_code=422, detail="Calculated final price does not meet the server margin floor")
 
     final_price_minor = int(sell_price * minor_unit)
     if final_price_minor > MAX_MINOR_UNITS:
@@ -129,18 +155,20 @@ async def update_product_price(
     metadata.update({
         "pricing_verified": True,
         "pricing_model": "minimum_gross_margin_on_sell_price",
-        "pricing_verified_cost_reference": payload.cost_review_reference,
+        "pricing_source_offer_id": str(offer.id),
+        "pricing_verified_cost_reference": offer.verification_reference,
+        "pricing_review_reference": payload.pricing_review_reference,
         "pricing_components_minor": {
-            "supplier_cost": payload.supplier_cost_minor,
-            "shipping_cost": payload.shipping_cost_minor,
-            "mandatory_fees": payload.fees_minor,
+            "supplier_cost": offer.supplier_cost_minor,
+            "shipping_cost": offer.shipping_cost_minor,
+            "mandatory_fees": offer.mandatory_fees_minor,
         },
-        "minimum_profit_rate": str(payload.minimum_profit_rate),
+        "minimum_profit_rate": str(minimum_profit_rate),
         "final_price_minor": final_price_minor,
     })
     product.product_metadata = metadata
     product.base_price_minor = final_price_minor
-    product.currency = payload.currency.upper()
+    product.currency = offer.currency
     session.add(AuditEvent(
         actor_id="admin_api",
         action="product.final_price.verified",
@@ -149,11 +177,15 @@ async def update_product_price(
         event_metadata={
             "currency": product.currency,
             "final_price_minor": final_price_minor,
-            "supplier_cost_minor": payload.supplier_cost_minor,
-            "shipping_cost_minor": payload.shipping_cost_minor,
-            "mandatory_fees_minor": payload.fees_minor,
-            "minimum_profit_rate": str(payload.minimum_profit_rate),
-            "cost_review_reference": payload.cost_review_reference,
+            "supplier_offer_id": str(offer.id),
+            "supplier_code": supplier.supplier_code,
+            "supplier_offer_code": offer.supplier_offer_code,
+            "supplier_cost_minor": offer.supplier_cost_minor,
+            "shipping_cost_minor": offer.shipping_cost_minor,
+            "mandatory_fees_minor": offer.mandatory_fees_minor,
+            "minimum_profit_rate": str(minimum_profit_rate),
+            "verification_reference": offer.verification_reference,
+            "pricing_review_reference": payload.pricing_review_reference,
         },
     ))
     await session.commit()
@@ -161,80 +193,11 @@ async def update_product_price(
         "sku": product.sku,
         "final_price_minor": final_price_minor,
         "currency": product.currency,
-        "minimum_profit_rate": str(payload.minimum_profit_rate),
+        "minimum_profit_rate": str(minimum_profit_rate),
         "profit_measure": "gross_margin_on_sell_price",
+        "supplier_offer_id": str(offer.id),
         "pricing_verified": True,
     }
 
 
-@router.put("/{sku}/availability", dependencies=[Depends(require_admin)])
-async def update_product_availability(
-    sku: str,
-    payload: ProductAvailabilityUpdate,
-    session: AsyncSession = Depends(get_session),
-) -> dict:
-    product = await session.scalar(select(Product).where(Product.sku == sku))
-    if product is None:
-        raise HTTPException(status_code=404, detail="Product not found")
 
-    metadata = dict(product.product_metadata or {})
-    metadata.update(payload.model_dump())
-    product.product_metadata = metadata
-    session.add(AuditEvent(
-        actor_id="admin_api",
-        action="product.availability.updated",
-        resource_type="product",
-        resource_id=product.sku,
-        event_metadata={
-            "availability_verified": payload.availability_verified,
-            "availability_scope": payload.availability_scope,
-            "available_country_count": len(payload.available_countries),
-            "excluded_country_count": len(payload.excluded_countries),
-        },
-    ))
-    await session.commit()
-    return {
-        "sku": product.sku,
-        "availability_verified": payload.availability_verified,
-        "availability_scope": payload.availability_scope,
-        "available_country_count": len(payload.available_countries),
-        "excluded_country_count": len(payload.excluded_countries),
-    }
-
-
-@router.get("/catalog")
-async def get_catalog(
-    destination_country: str | None = Query(default=None, min_length=2, max_length=2, pattern="^[A-Za-z]{2}$"),
-    session: AsyncSession = Depends(get_session),
-) -> dict:
-    try:
-        country = normalize_country_code(destination_country)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    products = await list_customer_products(session, destination_country=country)
-    return {
-        "products": [_product_view(product) for product in products],
-        "count": len(products),
-        "destination_country": country,
-        "availability_policy": "verified_only",
-        "pricing_policy": "verified_final_all_in_price",
-        "inventory_model": "zero_inventory_or_digital",
-        "payments_status": "disabled",
-        "checkout_enabled": False,
-    }
-
-
-@router.get("/{sku}")
-async def get_product(
-    sku: str,
-    destination_country: str | None = Query(default=None, min_length=2, max_length=2, pattern="^[A-Za-z]{2}$"),
-    session: AsyncSession = Depends(get_session),
-) -> dict:
-    try:
-        country = normalize_country_code(destination_country)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    product = await get_customer_product_by_sku(session, sku, country)
-    if product is None:
-        raise HTTPException(status_code=404, detail="Product not found or not available for this destination")
-    return _product_view(product)
