@@ -4,12 +4,15 @@ from datetime import datetime
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Integer,
+    Index,
     Numeric,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -117,6 +120,102 @@ class Supplier(Base):
     settlement_terms_documented: Mapped[bool] = mapped_column(Boolean, default=False)
     supplier_metadata: Mapped[dict] = mapped_column("metadata", JSONB, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SupplierOffer(Base):
+    __tablename__ = "supplier_offers"
+    __table_args__ = (
+        UniqueConstraint("supplier_id", "supplier_offer_code", name="uq_supplier_offer_code"),
+        CheckConstraint(
+            "supplier_cost_minor >= 0 AND shipping_cost_minor >= 0 AND mandatory_fees_minor >= 0",
+            name="supplier_offers_nonnegative_costs_ck",
+        ),
+        CheckConstraint("currency ~ '^[A-Z]{3}
+    __tablename__ = "orders"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    idempotency_key: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    product_sku: Mapped[str] = mapped_column(String(64), nullable=False)
+    supplier_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    destination_country: Mapped[str] = mapped_column(String(2), nullable=False)
+    status: Mapped[str] = mapped_column(String(48), nullable=False, default="pending_payment")
+    amount_minor: Mapped[int] = mapped_column(BigInteger, default=0)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD")
+    payment_status: Mapped[str] = mapped_column(String(32), nullable=False, default="unpaid")
+    order_metadata: Mapped[dict] = mapped_column("metadata", JSONB, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class DigitalAsset(Base):
+    __tablename__ = "digital_assets"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    product_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    asset_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    storage_path: Mapped[str | None] = mapped_column(Text)
+    content_hash: Mapped[str | None] = mapped_column(String(128))
+    license_type: Mapped[str] = mapped_column(String(64), nullable=False, default="original")
+    quality_passed: Mapped[bool] = mapped_column(Boolean, default=False)
+    rights_cleared: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TelegramUser(Base):
+    __tablename__ = "telegram_users"
+
+    telegram_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    username: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+", name="supplier_offers_currency_ck"),
+        CheckConstraint(
+            "availability_scope IN ('worldwide', 'countries')",
+            name="supplier_offers_availability_scope_ck",
+        ),
+        CheckConstraint(
+            "availability_scope <> 'countries' OR jsonb_array_length(available_countries) > 0",
+            name="supplier_offers_country_allowlist_ck",
+        ),
+        CheckConstraint(
+            "status IN ('draft', 'verified', 'disabled')",
+            name="supplier_offers_status_ck",
+        ),
+        Index("ix_supplier_offers_product_status", "product_id", "status"),
+        Index("ix_supplier_offers_supplier_status", "supplier_id", "status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    supplier_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("suppliers.id", ondelete="RESTRICT"), nullable=False
+    )
+    product_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("products.id", ondelete="RESTRICT"), nullable=False
+    )
+    supplier_offer_code: Mapped[str] = mapped_column(String(128), nullable=False)
+    supplier_reference: Mapped[str | None] = mapped_column(String(128))
+    supplier_cost_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    shipping_cost_minor: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    mandatory_fees_minor: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    availability_scope: Mapped[str] = mapped_column(String(16), nullable=False)
+    available_countries: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    excluded_countries: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    lead_time_seconds: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")
+    verification_reference: Mapped[str | None] = mapped_column(String(128))
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    offer_metadata: Mapped[dict] = mapped_column("metadata", JSONB, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 class Order(Base):
