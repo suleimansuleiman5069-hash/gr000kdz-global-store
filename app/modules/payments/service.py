@@ -11,6 +11,7 @@ import json
 import logging
 from decimal import Decimal
 from typing import Any
+from urllib.parse import urlparse
 from uuid import UUID
 
 import httpx
@@ -58,8 +59,24 @@ def verify_nowpayments_signature(payload: dict[str, Any], signature: str | None)
 def _require_payment_configuration() -> None:
     if not settings.payments_ready:
         raise HTTPException(status_code=503, detail="Payment service is not enabled")
-    if not settings.nowpayments_ipn_callback_url or not settings.nowpayments_ipn_callback_url.startswith("https://"):
+    api_url = urlparse(settings.nowpayments_api_url)
+    if (
+        api_url.scheme != "https"
+        or api_url.hostname not in {"api.nowpayments.io", "api-sandbox.nowpayments.io"}
+        or api_url.username
+        or api_url.password
+        or api_url.query
+        or api_url.fragment
+    ):
+        raise HTTPException(status_code=503, detail="NOWPayments API endpoint is not trusted")
+    callback = urlparse(settings.nowpayments_ipn_callback_url or "")
+    if callback.scheme != "https" or not callback.hostname or callback.username or callback.password:
         raise HTTPException(status_code=503, detail="A public HTTPS IPN callback URL is required")
+    for redirect_url in (settings.payment_success_url, settings.payment_cancel_url):
+        if redirect_url:
+            parsed = urlparse(redirect_url)
+            if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+                raise HTTPException(status_code=503, detail="Payment redirect URLs must use HTTPS")
 
 
 async def create_invoice_for_order(
@@ -134,8 +151,22 @@ async def create_invoice_for_order(
             data = response.json()
         invoice_url = data.get("invoice_url") or data.get("invoice_url_raw")
         invoice_id = data.get("id") or data.get("invoice_id")
-        if not isinstance(invoice_url, str) or not invoice_url.startswith("https://"):
-            raise ValueError("Provider returned no valid HTTPS invoice URL")
+        if not isinstance(invoice_url, str):
+            raise ValueError("Provider returned no invoice URL")
+        parsed_invoice_url = urlparse(invoice_url)
+        trusted_invoice_host = (
+            parsed_invoice_url.hostname == "nowpayments.io"
+            or parsed_invoice_url.hostname == "nowpayments.com"
+            or (parsed_invoice_url.hostname or "").endswith(".nowpayments.io")
+            or (parsed_invoice_url.hostname or "").endswith(".nowpayments.com")
+        )
+        if (
+            parsed_invoice_url.scheme != "https"
+            or not trusted_invoice_host
+            or parsed_invoice_url.username
+            or parsed_invoice_url.password
+        ):
+            raise ValueError("Provider returned an untrusted invoice URL")
         if not invoice_id:
             raise ValueError("Provider returned no invoice identifier")
     except (httpx.HTTPError, ValueError, TypeError):
