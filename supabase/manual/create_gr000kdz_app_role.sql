@@ -70,6 +70,41 @@ BEGIN
   END LOOP;
 END $$;
 
+DO $
+BEGIN
+  IF (SELECT rolbypassrls FROM pg_roles WHERE rolname = 'gr000kdz_app') THEN
+    RAISE EXCEPTION 'gr000kdz_app must not bypass row-level security';
+  END IF;
+
+  IF (
+    SELECT count(*) FROM pg_policies
+    WHERE schemaname = 'public' AND 'gr000kdz_app' = ANY(roles)
+  ) <> 16 THEN
+    RAISE EXCEPTION 'Expected exactly 16 explicit application-role RLS policies';
+  END IF;
+
+  IF has_table_privilege('gr000kdz_app','public.audit_events','UPDATE')
+     OR has_table_privilege('gr000kdz_app','public.audit_events','DELETE')
+     OR has_table_privilege('gr000kdz_app','public.ledger_entries','UPDATE')
+     OR has_table_privilege('gr000kdz_app','public.ledger_entries','DELETE')
+     OR has_table_privilege('gr000kdz_app','public.ledger_transactions','UPDATE')
+     OR has_table_privilege('gr000kdz_app','public.ledger_transactions','DELETE')
+     OR has_table_privilege('gr000kdz_app','public.loyalty_ledger_entries','UPDATE')
+     OR has_table_privilege('gr000kdz_app','public.loyalty_ledger_entries','DELETE')
+     OR has_table_privilege('gr000kdz_app','public.orders','DELETE')
+     OR has_table_privilege('gr000kdz_app','public.products','DELETE')
+     OR has_table_privilege('gr000kdz_app','public.digital_assets','DELETE')
+     OR has_table_privilege('gr000kdz_app','public.digital_delivery_outbox','DELETE')
+     OR has_table_privilege('gr000kdz_app','public.telegram_users','DELETE')
+     OR has_table_privilege('gr000kdz_app','public.referrals','DELETE')
+     OR has_table_privilege('gr000kdz_app','public.loyalty_monthly_notices','DELETE')
+     OR has_table_privilege('gr000kdz_app','public.reward_redemptions','DELETE')
+     OR has_table_privilege('gr000kdz_app','public.agent_applications','DELETE')
+     OR has_table_privilege('gr000kdz_app','public.idempotency_records','DELETE') THEN
+    RAISE EXCEPTION 'gr000kdz_app has a forbidden UPDATE or DELETE privilege';
+  END IF;
+END $;
+
 -- Verification: bypass_rls must be false, policy_count must be 16,
 -- and every privilege flag below must be false.
 SELECT
