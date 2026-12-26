@@ -123,6 +123,8 @@ BEGIN
 
   IF has_table_privilege('gr000kdz_app','public.audit_events','UPDATE')
      OR has_table_privilege('gr000kdz_app','public.audit_events','DELETE')
+     OR has_table_privilege('gr000kdz_app','public.ledger_accounts','UPDATE')
+     OR has_table_privilege('gr000kdz_app','public.ledger_accounts','DELETE')
      OR has_table_privilege('gr000kdz_app','public.ledger_entries','UPDATE')
      OR has_table_privilege('gr000kdz_app','public.ledger_entries','DELETE')
      OR has_table_privilege('gr000kdz_app','public.ledger_transactions','UPDATE')
@@ -151,6 +153,8 @@ SELECT
     WHERE schemaname = 'public' AND 'gr000kdz_app' = ANY(roles)) AS policy_count,
   has_table_privilege('gr000kdz_app','public.audit_events','UPDATE') AS audit_update,
   has_table_privilege('gr000kdz_app','public.audit_events','DELETE') AS audit_delete,
+  has_table_privilege('gr000kdz_app','public.ledger_accounts','UPDATE') AS ledger_accounts_update,
+  has_table_privilege('gr000kdz_app','public.ledger_accounts','DELETE') AS ledger_accounts_delete,
   has_table_privilege('gr000kdz_app','public.ledger_entries','UPDATE') AS ledger_update,
   has_table_privilege('gr000kdz_app','public.ledger_entries','DELETE') AS ledger_delete,
   has_table_privilege('gr000kdz_app','public.ledger_transactions','UPDATE') AS ledger_transactions_update,
