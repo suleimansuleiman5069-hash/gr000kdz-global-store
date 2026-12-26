@@ -219,7 +219,7 @@ async def fulfill_reward_redemption(
 async def notify_points_expiring_this_month(
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    return await notify_monthly_points_expiry(session, limit=500)
+    return await notify_monthly_points_expiry(session, limit=1000)
 
 @router.get("/admin/monthly-notices", dependencies=[Depends(require_admin)])
 async def list_monthly_notices(
