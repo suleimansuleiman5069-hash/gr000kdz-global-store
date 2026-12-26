@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from uuid import UUID
 import re
+from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
