@@ -14,11 +14,13 @@ The API is intentionally deployed as a Linux Container rather than a Python Work
 
 Cloudflare Containers are available on the Workers Paid plan. The first deploy also requires Docker-compatible image building in the deployment environment.
 
+For least privilege, create an empty Worker named gr000kdz-global-store-api-staging in the Cloudflare dashboard before adding the deployment token. Then create an account API token with the Workers Editor role scoped only to that Worker. This allows Wrangler to update the existing Worker and its Durable Object binding without granting account-wide Worker administration. Creating a brand-new Worker through the API requires Workers Admin at product scope; avoid that broader grant by pre-creating the named Worker. No zone or DNS permissions are required for the workers.dev staging endpoint.
+
 ## GitHub environment
 
 Create a protected GitHub environment named cloudflare-staging and add these environment secrets:
 
-- CLOUDFLARE_API_TOKEN — token scoped to the required Workers/Containers deployment permissions.
+- CLOUDFLARE_API_TOKEN — account API token with Workers Editor scoped only to the pre-created staging Worker.
 - CLOUDFLARE_ACCOUNT_ID — Cloudflare account identifier.
 - STAGING_ACCESS_KEY — random value of at least 32 characters.
 - DATABASE_URL — Supabase PostgreSQL connection string in postgresql+asyncpg:// format. Use a database connection/pooler endpoint that is reachable from Cloudflare Containers.
@@ -29,7 +31,7 @@ Do not commit any of these values. Never place a Supabase service-role key in fr
 
 ## Runtime secrets and deployment
 
-The manual workflow .github/workflows/cloudflare-staging-deploy.yml transfers the staging key, database URL, and admin API key to Cloudflare Worker secrets, then deploys the Worker and Container.
+The manual workflow .github/workflows/cloudflare-staging-deploy.yml transfers the staging key, database URL, and admin API key to Cloudflare Worker secrets, then deploys the Worker and Container. It also transfers the optional Telegram token and webhook secret only when both are configured.
 
 Run it only after:
 1. The Cloudflare Workers Paid plan and Container availability are confirmed.
