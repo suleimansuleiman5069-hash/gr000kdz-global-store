@@ -8,11 +8,12 @@ Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 ## Current implementation status
 
 - PostgreSQL-backed product catalog with one shared eligibility service for REST and Telegram.
-- Customer-facing products require explicit availability verification; unverified market coverage is hidden.
+- Customer-facing products require explicit final-price and destination verification; unverified products remain hidden.
 - Verified worldwide and country-scoped product availability, including exclusions.
-- Product availability changes require administrative authentication and create audit events.
+- Final-price and product-availability changes require administrative authentication, reviewed cost inputs, a cost-review reference, and audit events.
 - Product detail and unpaid order creation apply the same destination-country eligibility rule.
 - Telegram supports an ephemeral destination-country choice; the selected country is carried in callback navigation and is not stored in the customer profile.
+- Pricing enforces minimum gross margin on the final sell price (gross profit divided by sell price), not markup on cost; prices are rounded upward to cents.
 - PostgreSQL-backed supplier records, restricted to administrative access.
 - PostgreSQL-backed unpaid order creation with idempotency and audit event.
 - PostgreSQL-backed digital product drafts with quality and rights gates.
@@ -36,16 +37,17 @@ The existing Cloudflare Worker is a separate deployed edge surface. Changes on t
 
 Availability is stored in the product's internal metadata and is never exposed as supplier infrastructure:
 
+- `pricing_verified`: must be explicitly `true` after all mandatory cost components are reviewed.
 - `availability_verified`: must be explicitly `true`.
 - `availability_scope`: `worldwide` or `countries`.
 - `available_countries`: required for verified country-scoped products.
 - `excluded_countries`: countries excluded from a worldwide or country-scoped offer.
 - With no destination country, only verified worldwide products with no exclusions are shown.
 - With a destination country, the product must be verified and match the selected scope.
-- The same rule applies to catalog listing, product detail, and unpaid order creation.
+- The same rules apply to catalog listing, product detail, and unpaid order creation.
 - Telegram destination selection is session-navigation data only; it is not persisted as a customer attribute.
 
-Administrative availability update: `PUT /products/{sku}/availability` (requires `X-Admin-Key`). Customer catalog: `GET /products/catalog?destination_country=DZ`. No availability verification activates payment or supplier fulfillment.
+Administrative final-price update: `PUT /products/{sku}/price` (requires `X-Admin-Key`; supplier cost, delivery cost, mandatory fees, margin floor, and cost-review reference are required). Administrative availability update: `PUT /products/{sku}/availability` (requires `X-Admin-Key`). Customer catalog: `GET /products/catalog?destination_country=DZ`. No pricing or availability verification activates payment or supplier fulfillment.
 
 ## Runtime configuration
 
