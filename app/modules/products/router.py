@@ -31,7 +31,7 @@ class ProductCreate(BaseModel):
     description: str | None = None
     product_type: str = Field(min_length=3, max_length=32)
     base_price_minor: int = Field(ge=0, le=MAX_MINOR_UNITS)
-    currency: str = Field(default="USD", pattern="^[A-Za-z]{3}$")
+    currency: Literal["USD"] = "USD"
 
     @field_validator("product_type")
     @classmethod
