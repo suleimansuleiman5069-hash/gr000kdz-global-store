@@ -29,7 +29,8 @@ def test_pricing_endpoint() -> None:
         },
     )
     assert response.status_code == 200
-    assert response.json()["sell_price"] == "109.25"
+    assert response.json()["sell_price"] == "111.77"
+    assert response.json()["profit_measure"] == "gross_margin_on_sell_price"
 
 
 def test_payment_is_not_activated() -> None:
