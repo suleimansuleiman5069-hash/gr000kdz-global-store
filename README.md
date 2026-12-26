@@ -18,6 +18,7 @@ Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 - PostgreSQL-backed unpaid order creation with idempotency and audit event.
 - PostgreSQL-backed digital product drafts with quality and rights gates.
 - Telegram identity stores only Telegram numeric ID, public username, and system timestamps.
+- Digital products retain quality and commercial-rights publication gates; non-digital supplier-offer matching and a general publish workflow remain incomplete, so taxonomy support does not imply a sellable/live offer.
 - Order Guardian currently provides domain transition validation; persisted order-state transitions are not implemented yet.
 - Persistent double-entry ledger with immutable transaction headers, chart-of-accounts registry, and journal lines.
 - Ledger posting, idempotency, and audit logging execute in one database transaction.
@@ -40,7 +41,7 @@ Availability is stored in the product's internal metadata and is never exposed a
 - `pricing_verified`: must be explicitly `true` after all mandatory cost components are reviewed.
 - `availability_verified`: must be explicitly `true`.
 - `availability_scope`: `worldwide` or `countries`.
-- `available_countries`: required for verified country-scoped products.
+- `available_countries`: required for verified country-scoped products; use an explicit allow-list when country exclusions exist.
 - `excluded_countries`: countries excluded from a worldwide or country-scoped offer.
 - With no destination country, only verified worldwide products with no exclusions are shown.
 - With a destination country, the product must be verified and match the selected scope.
