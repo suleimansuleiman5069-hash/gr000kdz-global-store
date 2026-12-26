@@ -310,7 +310,11 @@ class Referral(Base):
             "referrer_telegram_id <> referred_telegram_id",
             name="referrals_not_self_ck",
         ),
-        Index("ix_referrals_first_purchase_order_id", "first_purchase_order_id"),
+        Index(
+            "ix_referrals_first_purchase_order_id",
+            "first_purchase_order_id",
+            postgresql_where=text("first_purchase_order_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -382,7 +386,11 @@ class RewardRedemption(Base):
         ),
         UniqueConstraint("idempotency_key", name="uq_reward_redemption_idempotency"),
         Index("ix_reward_redemptions_user_created", "telegram_id", "created_at"),
-        Index("ix_reward_redemptions_order_id", "order_id"),
+        Index(
+            "ix_reward_redemptions_order_id",
+            "order_id",
+            postgresql_where=text("order_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
