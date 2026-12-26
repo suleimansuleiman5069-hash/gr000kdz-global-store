@@ -219,7 +219,7 @@ class SupplierOffer(Base):
         UniqueConstraint("supplier_id", "supplier_offer_code", name="uq_supplier_offer_code"),
         CheckConstraint(
             "supplier_cost_minor > 0 AND shipping_cost_minor >= 0 AND mandatory_fees_minor >= 0",
-            name="supplier_offers_nonnegative_costs_ck",
+            name="supplier_offers_positive_costs_ck",
         ),
         CheckConstraint("currency ~ '^[A-Z]{3}$'", name="supplier_offers_currency_ck"),
         CheckConstraint(
