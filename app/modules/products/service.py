@@ -372,6 +372,20 @@ async def get_customer_product_by_id(
     )
     if product is None or not is_product_available(product, destination_country):
         return None
+    if (product.product_metadata or {}).get("fulfillment_mode") == "internal_digital":
+        asset = await session.scalar(
+            select(DigitalAsset).where(DigitalAsset.product_id == product.id)
+        )
+        if (
+            asset is None
+            or not asset.quality_passed
+            or not asset.rights_cleared
+            or not asset.content_hash
+            or not asset.storage_path
+            or not asset.storage_path.startswith("app/assets/digital/")
+        ):
+            return None
+        return product
     source = await get_current_supplier_offer(session, product)
     if source is None or not supplier_offer_is_current(product, source[0], source[1], destination_country):
         return None
@@ -388,6 +402,20 @@ async def get_customer_product_by_sku(
     )
     if product is None or not is_product_available(product, destination_country):
         return None
+    if (product.product_metadata or {}).get("fulfillment_mode") == "internal_digital":
+        asset = await session.scalar(
+            select(DigitalAsset).where(DigitalAsset.product_id == product.id)
+        )
+        if (
+            asset is None
+            or not asset.quality_passed
+            or not asset.rights_cleared
+            or not asset.content_hash
+            or not asset.storage_path
+            or not asset.storage_path.startswith("app/assets/digital/")
+        ):
+            return None
+        return product
     source = await get_current_supplier_offer(session, product)
     if source is None or not supplier_offer_is_current(product, source[0], source[1], destination_country):
         return None
