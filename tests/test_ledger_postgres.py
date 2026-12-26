@@ -16,7 +16,13 @@ from app.core.ledger_service import (
     post_ledger_transaction,
 )
 from app.core.models import AuditEvent, LedgerAccount, LedgerEntry, LedgerTransaction
-from app.modules.accounting.router import LedgerAccountInput, create_ledger_account
+from app.modules.accounting.router import (
+    LedgerAccountInput,
+    LedgerLineInput,
+    LedgerRequest,
+    create_ledger_account,
+    validate_ledger,
+)
 
 
 @pytest_asyncio.fixture
@@ -297,3 +303,27 @@ async def test_chart_account_registration_is_idempotent_and_immutable(db_session
     with pytest.raises(HTTPException) as error:
         await create_ledger_account(changed, db_session)
     assert error.value.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_ledger_dry_run_checks_registered_accounts_without_posting(db_session):
+    valid = LedgerRequest(
+        lines=[
+            LedgerLineInput(account_code="cash", debit_minor=300, currency="USD"),
+            LedgerLineInput(account_code="sales", credit_minor=300, currency="USD"),
+        ]
+    )
+    result = await validate_ledger(valid, db_session)
+    assert result["status"] == "validated_not_posted"
+    assert await _count(db_session, LedgerEntry) == 0
+    assert await _count(db_session, LedgerTransaction) == 0
+
+    invalid = LedgerRequest(
+        lines=[
+            LedgerLineInput(account_code="cash", debit_minor=300, currency="USD"),
+            LedgerLineInput(account_code="missing", credit_minor=300, currency="USD"),
+        ]
+    )
+    with pytest.raises(HTTPException) as error:
+        await validate_ledger(invalid, db_session)
+    assert error.value.status_code == 422
