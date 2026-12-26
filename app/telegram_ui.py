@@ -479,13 +479,13 @@ def order_history_keyboard(orders: Sequence[Any], language: str) -> InlineKeyboa
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def order_created_keyboard(order_id: str, language: str) -> InlineKeyboardMarkup:
+def order_created_keyboard(order_id: str, status: str, language: str) -> InlineKeyboardMarkup:
     callback_data = f"orderview:{order_id}"
     if len(callback_data.encode("utf-8")) > 64:
         raise ValueError("Telegram order detail callback exceeds 64 bytes")
     return InlineKeyboardMarkup(inline_keyboard=[[
         InlineKeyboardButton(
-            text=tr(language, "view_order").format(order_id=order_id[:8], status="PAYMENT_PENDING"),
+            text=tr(language, "view_order").format(order_id=order_id[:8], status=status),
             callback_data=callback_data,
         )
     ]])
