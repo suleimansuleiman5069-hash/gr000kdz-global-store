@@ -84,6 +84,7 @@ BEGIN
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
     EXECUTE 'GRANT SELECT, INSERT ON TABLE public.ledger_transactions TO service_role';
+    EXECUTE 'GRANT SELECT, INSERT ON TABLE public.ledger_entries TO service_role';
   END IF;
 END $$;
 
