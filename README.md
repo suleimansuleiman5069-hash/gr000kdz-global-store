@@ -7,10 +7,17 @@ Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 
 ## Current implementation status
 
-- PostgreSQL-backed published product catalog.
+- PostgreSQL-backed product catalog with one shared eligibility service for REST and Telegram.
+- Customer-facing products require explicit availability verification; unverified market coverage is hidden.
+- Verified worldwide and country-scoped product availability, including exclusions.
+- Product availability changes require administrative authentication and create audit events.
+- Product detail and unpaid order creation apply the same destination-country eligibility rule.
+- Telegram displays verified worldwide products only; destination-country selection in the Telegram journey is not implemented yet.
 - PostgreSQL-backed supplier records, restricted to administrative access.
 - PostgreSQL-backed unpaid order creation with idempotency and audit event.
 - PostgreSQL-backed digital product drafts with quality and rights gates.
+- Telegram identity stores only Telegram numeric ID, public username, and system timestamps.
+- Order Guardian currently provides domain transition validation; persisted order-state transitions are not implemented yet.
 - Persistent double-entry ledger with immutable transaction headers, chart-of-accounts registry, and journal lines.
 - Ledger posting, idempotency, and audit logging execute in one database transaction.
 - PostgreSQL deferred constraint triggers verify every journal against its header at commit.
@@ -24,6 +31,20 @@ Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 The ledger API records internal accounting journal entries only. It does not capture, transfer, settle, refund, or verify money. The production Supabase SQL migrations are `supabase/migrations/20261226140000_ledger_posting_guards.sql` and `supabase/migrations/20261226150000_ledger_accounts.sql`; they are included in this branch but have not been applied. The Alembic migration under `migrations/versions` is for isolated/self-hosted databases and CI, not the current Supabase production project.
 
 The existing Cloudflare Worker is a separate deployed edge surface. Changes on this branch do not change that Worker until a separately authorized deployment is performed.
+
+## Product availability contract
+
+Availability is stored in the product's internal metadata and is never exposed as supplier infrastructure:
+
+- `availability_verified`: must be explicitly `true`.
+- `availability_scope`: `worldwide` or `countries`.
+- `available_countries`: required for verified country-scoped products.
+- `excluded_countries`: countries excluded from a worldwide or country-scoped offer.
+- With no destination country, only verified worldwide products with no exclusions are shown.
+- With a destination country, the product must be verified and match the selected scope.
+- The same rule applies to catalog listing, product detail, and unpaid order creation.
+
+Administrative availability update: `PUT /products/{sku}/availability` (requires `X-Admin-Key`). Customer catalog: `GET /products/catalog?destination_country=DZ`. No availability verification activates payment or supplier fulfillment.
 
 ## Runtime configuration
 
@@ -63,7 +84,7 @@ Accounts must be explicitly registered before posting; no chart-of-accounts defa
 ## Safety boundaries
 
 - Checkout, invoice creation, payment verification, refunds, and fulfillment are disabled.
-- Creating an order records an unpaid `pending_payment` order only.
+- Creating an order records an unpaid order only.
 - Supplier records are not exposed through the public catalog.
 - Ledger postings are internal accounting records and do not represent verified settlement or revenue.
 - No real revenue is recognized without verified settlement.
