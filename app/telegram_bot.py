@@ -83,8 +83,8 @@ async def category_page(callback: CallbackQuery) -> None:
     try:
         _, category, raw_page = (callback.data or "").split(":", maxsplit=2)
         requested_page = int(raw_page)
-        if requested_page < 0:
-            raise ValueError("negative page")
+        if requested_page < 0 or (category != "all" and not category.isalnum()):
+            raise ValueError("invalid category or page")
     except ValueError:
         await callback.answer("Invalid catalog navigation.", show_alert=True)
         return
@@ -119,7 +119,9 @@ async def category_page(callback: CallbackQuery) -> None:
 async def product_detail(callback: CallbackQuery) -> None:
     language = language_for(callback.from_user.language_code)
     try:
-        product_id = UUID((callback.data or "").split(":", maxsplit=1)[1])
+        _, raw_product_id, raw_page = (callback.data or "").split(":", maxsplit=2)
+        product_id = UUID(raw_product_id)
+        return_page = max(0, int(raw_page))
     except (ValueError, IndexError):
         await callback.answer("Invalid product reference.", show_alert=True)
         return
@@ -139,7 +141,7 @@ async def product_detail(callback: CallbackQuery) -> None:
     if callback.message is not None:
         await callback.message.edit_text(
             product_detail_text(product, language),
-            reply_markup=product_detail_keyboard(language, category, 0),
+            reply_markup=product_detail_keyboard(language, category, return_page),
         )
     await callback.answer()
 
