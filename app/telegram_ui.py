@@ -149,6 +149,13 @@ def main_menu_keyboard(language: str) -> InlineKeyboardMarkup:
     ])
 
 
+def category_page_title(category: str, page: int, language: str) -> str:
+    label = tr(language, "all_products") if category == "all" else tr(language, category)
+    if label == category:
+        label = category.replace("_", " ").title()
+    return f"{label} — {page + 1}"
+
+
 def format_minor_units(amount_minor: int) -> str:
     return f"{amount_minor // 100}.{amount_minor % 100:02d}"
 
