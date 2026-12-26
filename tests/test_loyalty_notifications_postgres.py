@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import String, cast, delete, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.models import (
@@ -43,10 +43,8 @@ async def test_monthly_notice_batches_do_not_starve_users_after_first_batch(monk
 
     engine = create_async_engine(database_url, pool_pre_ping=True)
     factory = async_sessionmaker(engine, expire_on_commit=False)
-    telegram_ids = [
-        8_500_000_000_000_000_000 + (uuid4().int % 100_000_000_000_000_000)
-        for _ in range(501)
-    ]
+    base_telegram_id = 8_500_000_000_000_000_000 + (uuid4().int % 10_000_000)
+    telegram_ids = [base_telegram_id + index for index in range(501)]
     cycle_month = "2026-12"
     now = datetime(2026, 12, 31, 20, 0, tzinfo=UTC)
 
@@ -88,7 +86,7 @@ async def test_monthly_notice_batches_do_not_starve_users_after_first_batch(monk
     finally:
         async with factory() as session:
             async with session.begin():
-                notice_ids = select(LoyaltyMonthlyNotice.id).where(
+                notice_ids = select(cast(LoyaltyMonthlyNotice.id, String)).where(
                     LoyaltyMonthlyNotice.telegram_id.in_(telegram_ids),
                     LoyaltyMonthlyNotice.cycle_month == cycle_month,
                 )
