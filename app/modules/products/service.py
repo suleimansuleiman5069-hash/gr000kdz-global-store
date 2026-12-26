@@ -1,0 +1,103 @@
+"""Canonical customer-facing product catalog rules shared by API and Telegram.
+
+A product is visible only after an explicit availability verification.
+Without a destination country, only verified worldwide products are eligible.
+"""
+from __future__ import annotations
+
+import re
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.models import Product
+
+_COUNTRY_CODE = re.compile(r"^[A-Z]{2}$")
+
+
+def normalize_country_code(country_code: str | None) -> str | None:
+    if country_code is None:
+        return None
+    normalized = country_code.strip().upper()
+    if not _COUNTRY_CODE.fullmatch(normalized):
+        raise ValueError("destination_country must be a two-letter ISO country code")
+    return normalized
+
+
+def is_product_available(product: Product, destination_country: str | None = None) -> bool:
+    metadata = product.product_metadata or {}
+    if metadata.get("availability_verified") is not True:
+        return False
+
+    scope = metadata.get("availability_scope")
+    available_countries = {
+        str(code).strip().upper()
+        for code in metadata.get("available_countries", [])
+        if isinstance(code, str)
+    }
+    excluded_countries = {
+        str(code).strip().upper()
+        for code in metadata.get("excluded_countries", [])
+        if isinstance(code, str)
+    }
+    country = normalize_country_code(destination_country)
+
+    if scope == "worldwide":
+        if country is None:
+            return not excluded_countries
+        return country not in excluded_countries
+    if scope == "countries":
+        return country is not None and country in available_countries
+    return False
+
+
+async def list_customer_products(
+    session: AsyncSession, destination_country: str | None = None,
+    product_type: str | None = None,
+) -> list[Product]:
+    country = normalize_country_code(destination_country)
+    statement = select(Product).where(Product.status == "published")
+    if product_type:
+        statement = statement.where(Product.product_type == product_type)
+    statement = statement.order_by(Product.title.asc(), Product.sku.asc())
+    products = (await session.scalars(statement)).all()
+    return [
+        product for product in products
+        if is_product_available(product, country)
+    ]
+
+
+async def get_customer_product_by_id(
+    session: AsyncSession, product_id: UUID, destination_country: str | None = None,
+) -> Product | None:
+    product = await session.scalar(
+        select(Product).where(Product.id == product_id, Product.status == "published")
+    )
+    if product is None or not is_product_available(product, destination_country):
+        return None
+    return product
+
+
+async def get_customer_product_by_sku(
+    session: AsyncSession, sku: str, destination_country: str | None = None,
+) -> Product | None:
+    product = await session.scalar(
+        select(Product).where(Product.sku == sku, Product.status == "published")
+    )
+    if product is None or not is_product_available(product, destination_country):
+        return None
+    return product
+
+
+def customer_product_view(product: Product) -> dict:
+    return {
+        "id": str(product.id),
+        "sku": product.sku,
+        "title": product.title,
+        "description": product.description,
+        "product_type": product.product_type,
+        "status": product.status,
+        "base_price_minor": product.base_price_minor,
+        "currency": product.currency,
+    }
