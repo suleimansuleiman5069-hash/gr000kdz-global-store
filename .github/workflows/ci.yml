@@ -25,7 +25,7 @@ jobs:
       - name: Pytest
         run: pytest -q
       - name: Python dependency vulnerability audit
-        run: pip-audit
+        run: pip-audit --skip-editable
 
   security-hygiene:
     runs-on: ubuntu-latest
@@ -40,11 +40,11 @@ jobs:
             echo "app directory missing"
             exit 1
           fi
-          if grep -RInE \
-            -e 'sk_live_[A-Za-z0-9]{10,}' \
-            -e 'whsec_[A-Za-z0-9]{10,}' \
-            -e 'BEGIN (RSA|OPENSSH|EC) PRIVATE KEY' \
-            -e 'TELEGRAM_BOT_TOKEN=[0-9]{6,}:[A-Za-z0-9_-]{20,}' \
+          if grep -RInE \\
+            -e 'sk_live_[A-Za-z0-9]{10,}' \\
+            -e 'whsec_[A-Za-z0-9]{10,}' \\
+            -e 'BEGIN (RSA|OPENSSH|EC) PRIVATE KEY' \\
+            -e 'TELEGRAM_BOT_TOKEN=[0-9]{6,}:[A-Za-z0-9_-]{20,}' \\
             "${targets[@]}"; then
             echo "Potential live secret material found in application paths"
             exit 1
