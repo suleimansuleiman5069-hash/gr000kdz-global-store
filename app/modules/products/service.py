@@ -29,6 +29,8 @@ def is_product_available(product: Product, destination_country: str | None = Non
     metadata = product.product_metadata or {}
     if metadata.get("availability_verified") is not True:
         return False
+    if metadata.get("pricing_verified") is not True:
+        return False
 
     scope = metadata.get("availability_scope")
     available_countries = {
