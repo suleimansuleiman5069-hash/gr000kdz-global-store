@@ -11,6 +11,7 @@ from app.core.config import settings
 from app.core.database import get_session_factory
 from app.core.models import TelegramUser
 from app.modules.products.service import (
+    customer_product_type,
     get_customer_product_by_id,
     list_customer_countries,
     list_customer_products,
@@ -44,7 +45,7 @@ async def _published_categories(destination_country: str | None = None) -> list[
         products = await list_customer_products(
             session, destination_country=destination_country
         )
-        return sorted({product.product_type for product in products})
+        return sorted({customer_product_type(product) for product in products})
 
 
 async def _show_destinations(message: Message, language: str, page: int = 0) -> None:
