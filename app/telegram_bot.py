@@ -60,10 +60,21 @@ from app.telegram_ui import (
 )
 
 dp = Dispatcher()
+logger = logging.getLogger(__name__)
 
 
 def _country_from_token(token: str) -> str | None:
-    return None if token == "WW" else normalize_country_code(token)
+    return normalize_country_code(token)
+
+
+def _payments_label(language: str) -> str:
+    labels = {
+        "en": ("configured", "disabled"),
+        "ar": ("مهيأ", "معطل"),
+        "fr": ("configuré", "désactivé"),
+    }
+    configured, disabled = labels.get(language, labels["en"])
+    return configured if settings.payments_ready else disabled
 
 
 async def _published_categories(destination_country: str | None = None) -> list[str]:
@@ -589,7 +600,7 @@ async def menu_status(callback: CallbackQuery) -> None:
     if callback.message is not None:
         await callback.message.edit_text(
             tr(language, "status_text").format(
-                payments="configured" if settings.payments_ready else "disabled"
+                payments=_payments_label(language)
             ),
             reply_markup=main_menu_keyboard(language),
         )
