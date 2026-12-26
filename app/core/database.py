@@ -1,4 +1,5 @@
 from collections.abc import AsyncGenerator
+from pathlib import Path
 
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -101,7 +102,9 @@ async def database_schema_is_ready() -> bool:
             ('telegram_users', 'vip_level'),
             ('telegram_users', 'vip_expires_at'),
             ('telegram_users', 'agent_status'),
-            ('loyalty_ledger_entries', 'cycle_month')
+            ('loyalty_ledger_entries', 'cycle_month'),
+            ('loyalty_monthly_notices', 'last_attempt_at'),
+            ('digital_delivery_outbox', 'last_attempt_at')
         ),
         missing_columns AS (
           SELECT 1
@@ -199,6 +202,35 @@ async def database_schema_is_ready() -> bool:
     try:
         async with get_engine().connect() as connection:
             result = await connection.execute(query)
-            return bool(result.scalar())
-    except (SQLAlchemyError, RuntimeError):
+            if not bool(result.scalar()):
+                return False
+
+            assets = (await connection.execute(text(
+                """
+                SELECT p.sku, a.storage_path, a.quality_passed, a.rights_cleared
+                FROM public.products p
+                LEFT JOIN public.digital_assets a ON a.product_id = p.id
+                WHERE p.status = 'published'
+                  AND p.metadata->>'fulfillment_mode' = 'internal_digital'
+                ORDER BY p.sku
+                """
+            ))).all()
+            if not assets:
+                return False
+
+            repository_root = Path(__file__).resolve().parents[2]
+            for _sku, storage_path, quality_passed, rights_cleared in assets:
+                if (
+                    not quality_passed
+                    or not rights_cleared
+                    or not isinstance(storage_path, str)
+                    or not storage_path.startswith("app/assets/digital/")
+                    or ".." in Path(storage_path).parts
+                ):
+                    return False
+                asset_path = (repository_root / storage_path).resolve()
+                if repository_root not in asset_path.parents or not asset_path.is_file():
+                    return False
+            return True
+    except (SQLAlchemyError, RuntimeError, OSError, ValueError):
         return False
