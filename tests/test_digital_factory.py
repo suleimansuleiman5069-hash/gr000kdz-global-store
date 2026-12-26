@@ -42,7 +42,10 @@ def test_digital_product_publishability_requires_all_commercial_gates() -> None:
         base_price_minor=1999,
         product_metadata={
             "pricing_verified": True,
+            "pricing_source_offer_id": "offer-verified-001",
+            "pricing_verified_cost_reference": "supplier-check-001",
             "availability_verified": True,
+            "availability_verification_reference": "market-check-2026-001",
             "availability_scope": "countries",
             "available_countries": ["DZ"],
             "excluded_countries": [],
