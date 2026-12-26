@@ -6,6 +6,7 @@
 - Supabase project: `ejavyfmrtowqeasvlqca` — core tables created (products, suppliers, orders, ledger, audit, digital_assets)
 - Cloudflare deployment remains deferred by the owner.
 - Shoprocket store exists and is not live.
+- NOWPayments is non-custodial: its published refund policy says it cannot initiate a refund from merchant-held funds; a merchant must send the refund from its own wallet, and network fees may apply. The application therefore exposes reconciliation only and must not present the current queue as an automatic refund executor. See https://nowpayments.io/help/payments/common/refund-policy.
 - NOWPayments invoice/IPN code is present, but checkout is fail-closed behind `PAYMENTS_ENABLED` and a code-controlled ledger-posting gate. Signed provider refund callbacks require exact invoice amount/currency and any previously recorded payment reference. They enter `REFUND_PENDING` even when the capture callback was missed, record whether capture evidence was locally known, and remain queued until a reversing journal is posted. The gate remains false because capture, delivery revenue recognition and refund reversals are not yet fully integrated with the immutable double-entry ledger. No default chart of accounts is seeded.
 - Telegram supports authenticated webhook delivery through `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET`.
 
