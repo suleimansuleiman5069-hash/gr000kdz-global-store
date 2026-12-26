@@ -6,6 +6,7 @@ Without a destination country, only verified worldwide products are eligible.
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
@@ -24,6 +25,16 @@ PRODUCT_TYPES = frozenset({
     "internet_topup", "chat_service", "binance_service", "subscription",
     "software", "other",
 })
+
+
+def _internal_digital_asset_exists(storage_path: str | None) -> bool:
+    if not storage_path or not storage_path.startswith("app/assets/digital/"):
+        return False
+    if ".." in Path(storage_path).parts:
+        return False
+    repository_root = Path(__file__).resolve().parents[3]
+    candidate = (repository_root / storage_path).resolve()
+    return repository_root.resolve() in candidate.parents and candidate.is_file()
 
 
 def normalize_country_code(country_code: str | None) -> str | None:
@@ -263,9 +274,7 @@ async def product_publication_error(
             asset is None
             or not asset.quality_passed
             or not asset.rights_cleared
-            or not asset.content_hash
-            or not asset.storage_path
-            or not asset.storage_path.startswith("app/assets/digital/")
+            or not _internal_digital_asset_exists(asset.storage_path)
         ):
             return "Internal digital asset content, quality, rights and delivery path must be verified"
     else:
@@ -312,9 +321,7 @@ async def list_customer_products(
                 asset is not None
                 and asset.quality_passed
                 and asset.rights_cleared
-                and asset.content_hash
-                and asset.storage_path
-                and asset.storage_path.startswith("app/assets/digital/")
+                and _internal_digital_asset_exists(asset.storage_path)
             ):
                 eligible.append(product)
             continue
@@ -380,9 +387,7 @@ async def get_customer_product_by_id(
             asset is None
             or not asset.quality_passed
             or not asset.rights_cleared
-            or not asset.content_hash
-            or not asset.storage_path
-            or not asset.storage_path.startswith("app/assets/digital/")
+            or not _internal_digital_asset_exists(asset.storage_path)
         ):
             return None
         return product
@@ -410,9 +415,7 @@ async def get_customer_product_by_sku(
             asset is None
             or not asset.quality_passed
             or not asset.rights_cleared
-            or not asset.content_hash
-            or not asset.storage_path
-            or not asset.storage_path.startswith("app/assets/digital/")
+            or not _internal_digital_asset_exists(asset.storage_path)
         ):
             return None
         return product
