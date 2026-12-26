@@ -36,6 +36,8 @@ from app.telegram_ui import (
 )
 
 dp = Dispatcher()
+
+
 def _country_from_token(token: str) -> str | None:
     return None if token == "WW" else normalize_country_code(token)
 
