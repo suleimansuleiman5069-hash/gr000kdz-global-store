@@ -4,7 +4,7 @@
 
 - GitHub: `suleimansuleiman5069-hash/gr000kdz-global-store`
 - Supabase project: `ejavyfmrtowqeasvlqca` — core tables created (products, suppliers, orders, ledger, audit, digital_assets)
-- Cloudflare account connected — deployment remains deferred by the owner.
+- Cloudflare deployment remains deferred by the owner.
 - Shoprocket store exists and is not live.
 - Payments and shipping endpoints intentionally return `501`.
 - Telegram bot runtime remains optional and requires `TELEGRAM_BOT_TOKEN`.
@@ -19,8 +19,10 @@
 - `POST /accounting/ledger/validate` validates only; it never writes.
 - `POST /accounting/ledger/transactions` writes an internal balanced journal atomically and requires administrative authentication plus an `Idempotency-Key`.
 - `GET /accounting/ledger/transactions/{transaction_id}` reads the persisted journal and requires administrative authentication.
-- The PostgreSQL hardening migration enforces one-sided positive lines, balanced transaction totals at commit, and append-only ledger rows.
-- The migration is not applied to the production Supabase database by this feature branch. Review and authorize it separately before enabling the new posting route against production.
+- Each journal has an immutable header and immutable lines. The header stores the expected total, currency, and a hashed idempotency key.
+- PostgreSQL deferred constraint triggers verify the complete journal at commit; row-level and truncate guards prevent mutation after posting.
+- A separate PostgreSQL integration job applies Alembic migrations to an isolated CI database and tests idempotency, rollback, balance enforcement, and immutability.
+- The production Supabase database has not been changed by this feature branch. Review and authorize the migration separately before enabling ledger posting against production.
 
 ## Local run
 
