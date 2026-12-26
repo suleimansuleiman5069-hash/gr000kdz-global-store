@@ -37,7 +37,7 @@ _VALID_PRODUCT_TYPES = {"digital", "physical", "service", "course", "script"}
 
 
 def _country_from_token(token: str) -> str | None:
-    return None if token == "global" else normalize_country_code(token)
+    return None if token == "WW" else normalize_country_code(token)
 
 
 async def _published_categories(destination_country: str | None = None) -> list[str]:
