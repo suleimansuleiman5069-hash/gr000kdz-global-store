@@ -2,6 +2,9 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+PAYMENT_LEDGER_POSTING_IMPLEMENTED = False
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
 
@@ -17,7 +20,6 @@ class Settings(BaseSettings):
 
     # Payments (NOWPayments)
     payments_enabled: bool = False
-    payment_ledger_posting_enabled: bool = False
     supplier_dispatch_enabled: bool = False
     nowpayments_api_key: str | None = None
     nowpayments_ipn_secret: str | None = None
@@ -38,7 +40,7 @@ class Settings(BaseSettings):
         """Fail closed until payment capture is wired to the double-entry ledger."""
         return bool(
             self.payments_enabled
-            and self.payment_ledger_posting_enabled
+            and PAYMENT_LEDGER_POSTING_IMPLEMENTED
             and self.nowpayments_api_key
             and self.nowpayments_ipn_secret
             and self.nowpayments_ipn_callback_url
