@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
-from app.core.models import AuditEvent, DigitalAsset, DigitalDeliveryOutbox, Order, Product
+from app.core.models import AuditEvent, DigitalDeliveryOutbox, Order, Product
 from app.core.order_guardian import OrderStatus
 from app.core.security import require_admin
 from app.modules.digital_delivery.service import (
