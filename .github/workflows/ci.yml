@@ -124,6 +124,12 @@ jobs:
             "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
             -v ON_ERROR_STOP=1 \
             -f supabase/migrations/20261226190000_referrals_loyalty_vip.sql
+      - name: Apply loyalty and delivery performance indexes on isolated PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261226193000_loyalty_delivery_indexes.sql
       - name: Verify production SQL migration behavior
         env:
           TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/gr000kdz_supabase_test
