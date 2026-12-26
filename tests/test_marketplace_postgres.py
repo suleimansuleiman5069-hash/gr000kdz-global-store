@@ -1,7 +1,6 @@
 import os
 
 import pytest
-import pytest_asyncio
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -18,11 +17,11 @@ async def test_marketplace_migrations_create_core_tables_and_supplier_constraint
             rows = await connection.execute(
                 text(
                     """
-                    SELECT name, to_regclass('public.' || name) IS NOT NULL AS exists
+                    SELECT name, to_regclass('public.' || name) IS NOT NULL AS present
                     FROM unnest(ARRAY[
                       'products', 'suppliers', 'orders', 'digital_assets',
                       'supplier_offers', 'telegram_users'
-                    ]) AS name
+                    ]) AS tables(name)
                     """
                 )
             )
