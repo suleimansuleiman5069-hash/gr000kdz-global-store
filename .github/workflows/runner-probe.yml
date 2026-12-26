@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - "feat/telegram-identity-clean-20261226"
+      - "feat/production-launch-loyalty-20261226"
     paths:
       - ".github/workflows/runner-probe.yml"
 
