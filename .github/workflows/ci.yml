@@ -184,3 +184,12 @@ jobs:
             exit 1
           fi
           echo "No high-confidence live secret patterns in app/tests/migrations"
+
+  deploy-production:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs:
+      - test
+      - ledger-integration
+      - security-hygiene
+    uses: ./.github/workflows/production-deploy.yml
+    secrets: inherit
