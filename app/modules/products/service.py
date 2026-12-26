@@ -140,6 +140,8 @@ async def get_customer_product_by_sku(
 
 
 def customer_product_view(product: Product) -> dict:
+    metadata = product.product_metadata or {}
+    pricing_verified = isinstance(metadata, dict) and metadata.get("pricing_verified") is True
     return {
         "id": str(product.id),
         "sku": product.sku,
@@ -147,7 +149,7 @@ def customer_product_view(product: Product) -> dict:
         "description": product.description,
         "product_type": customer_product_type(product),
         "status": product.status,
-        "final_price_minor": product.base_price_minor,
-        "price_basis": "all_in_final_price",
+        "final_price_minor": product.base_price_minor if pricing_verified else None,
+        "price_basis": "all_in_final_price" if pricing_verified else None,
         "currency": product.currency,
     }
