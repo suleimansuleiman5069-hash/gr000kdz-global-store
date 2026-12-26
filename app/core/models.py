@@ -39,8 +39,12 @@ class LedgerEntry(Base):
         UUID(as_uuid=True), nullable=False, index=True
     )
     account_code: Mapped[str] = mapped_column(String(64), nullable=False)
-    debit_minor: Mapped[int] = mapped_column(BigInteger, default=0)
-    credit_minor: Mapped[int] = mapped_column(BigInteger, default=0)
+    debit_minor: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default="0"
+    )
+    credit_minor: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default="0"
+    )
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
