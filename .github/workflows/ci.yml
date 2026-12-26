@@ -40,12 +40,7 @@ jobs:
             echo "app directory missing"
             exit 1
           fi
-          if grep -RInE \\
-            -e 'sk_live_[A-Za-z0-9]{10,}' \\
-            -e 'whsec_[A-Za-z0-9]{10,}' \\
-            -e 'BEGIN (RSA|OPENSSH|EC) PRIVATE KEY' \\
-            -e 'TELEGRAM_BOT_TOKEN=[0-9]{6,}:[A-Za-z0-9_-]{20,}' \\
-            "${targets[@]}"; then
+          if grep -RInE '(sk_live_[A-Za-z0-9]{10,}|whsec_[A-Za-z0-9]{10,}|BEGIN (RSA|OPENSSH|EC) PRIVATE KEY|TELEGRAM_BOT_TOKEN=[0-9]{6,}:[A-Za-z0-9_-]{20,})' "${targets[@]}"; then
             echo "Potential live secret material found in application paths"
             exit 1
           fi
