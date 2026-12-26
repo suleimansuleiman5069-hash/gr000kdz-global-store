@@ -5,6 +5,7 @@ Revises: 20261226_0008
 Create Date: 2026-12-26
 """
 from alembic import op
+import sqlalchemy as sa
 
 revision = "20261226_0009"
 down_revision = "20261226_0008"
@@ -22,13 +23,13 @@ def upgrade() -> None:
         "ix_referrals_first_purchase_order_id",
         "referrals",
         ["first_purchase_order_id"],
-        postgresql_where=op.f("first_purchase_order_id IS NOT NULL"),
+        postgresql_where=sa.text("first_purchase_order_id IS NOT NULL"),
     )
     op.create_index(
         "ix_reward_redemptions_order_id",
         "reward_redemptions",
         ["order_id"],
-        postgresql_where=op.f("order_id IS NOT NULL"),
+        postgresql_where=sa.text("order_id IS NOT NULL"),
     )
 
 
