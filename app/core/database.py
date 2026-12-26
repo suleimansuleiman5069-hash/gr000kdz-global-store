@@ -1,4 +1,5 @@
 from collections.abc import AsyncGenerator
+import hashlib
 from pathlib import Path
 
 from sqlalchemy import text
@@ -209,7 +210,7 @@ async def database_schema_is_ready() -> bool:
 
             assets = (await connection.execute(text(
                 """
-                SELECT p.sku, a.storage_path, a.quality_passed, a.rights_cleared
+                SELECT p.sku, a.storage_path, a.quality_passed, a.rights_cleared, a.content_hash
                 FROM public.products p
                 LEFT JOIN public.digital_assets a ON a.product_id = p.id
                 WHERE p.status = 'published'
@@ -221,7 +222,7 @@ async def database_schema_is_ready() -> bool:
                 return False
 
             repository_root = Path(__file__).resolve().parents[2]
-            for _sku, storage_path, quality_passed, rights_cleared in assets:
+            for _sku, storage_path, quality_passed, rights_cleared, content_hash in assets:
                 if (
                     not quality_passed
                     or not rights_cleared
@@ -232,6 +233,12 @@ async def database_schema_is_ready() -> bool:
                     return False
                 asset_path = (repository_root / storage_path).resolve()
                 if repository_root not in asset_path.parents or not asset_path.is_file():
+                    return False
+                asset_bytes = asset_path.read_bytes()
+                if not asset_bytes:
+                    return False
+                actual_hash = hashlib.sha256(asset_bytes).hexdigest()
+                if content_hash is not None and content_hash != actual_hash:
                     return False
             return True
     except (SQLAlchemyError, RuntimeError, OSError, ValueError):
