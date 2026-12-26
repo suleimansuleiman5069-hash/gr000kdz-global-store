@@ -80,9 +80,11 @@ DO $
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
     EXECUTE 'REVOKE ALL PRIVILEGES ON TABLE public.ledger_transactions FROM anon';
+    EXECUTE 'REVOKE ALL PRIVILEGES ON TABLE public.ledger_entries FROM anon';
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
     EXECUTE 'REVOKE ALL PRIVILEGES ON TABLE public.ledger_transactions FROM authenticated';
+    EXECUTE 'REVOKE ALL PRIVILEGES ON TABLE public.ledger_entries FROM authenticated';
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
     EXECUTE 'GRANT SELECT, INSERT ON TABLE public.ledger_transactions TO service_role';
