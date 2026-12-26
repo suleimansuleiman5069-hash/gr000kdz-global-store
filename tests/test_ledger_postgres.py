@@ -98,7 +98,7 @@ async def test_database_rejects_unbalanced_direct_ledger_insert(db_session):
             db_session.add(
                 LedgerTransaction(
                     id=transaction_id,
-                    idempotency_key="ledger-direct-invalid-001",
+                    idempotency_key="ledger:" + "1" * 64,
                     request_hash="0" * 64,
                     currency="USD",
                     total_minor=900,
