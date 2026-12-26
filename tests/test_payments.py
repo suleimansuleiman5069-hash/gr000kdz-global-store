@@ -228,3 +228,94 @@ def test_payment_configuration_rejects_untrusted_api_host(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         service._require_payment_configuration()
     assert exc.value.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_duplicate_finished_ipn_revalidates_evidence_before_delivery_retry(monkeypatch):
+    monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-secret")
+    order = SimpleNamespace(
+        id=uuid4(),
+        telegram_id=123,
+        product_sku="DIGITAL-1",
+        amount_minor=1234,
+        currency="USD",
+        status="COMPLETED",
+        payment_status="confirmed",
+        order_metadata={
+            "invoice_creation_state": "ready",
+            "nowpayments_invoice_id": "invoice-1",
+            "nowpayments_payment_id": "payment-1",
+            "payment_verified": True,
+        },
+    )
+    session = AsyncMock()
+    session.scalar.return_value = order
+    delivery = AsyncMock(return_value=True)
+    monkeypatch.setattr(
+        "app.modules.digital_delivery.service.deliver_pending_digital_order",
+        delivery,
+    )
+    payload = {
+        "order_id": str(order.id),
+        "invoice_id": "invoice-1",
+        "payment_id": "payment-1",
+        "payment_status": "finished",
+        "price_amount": "12.34",
+        "price_currency": "USD",
+    }
+
+    result = await service.process_nowpayments_ipn(
+        session,
+        payload=payload,
+        signature=service.nowpayments_signature(payload),
+    )
+
+    assert result == {"status": "duplicate"}
+    delivery.assert_awaited_once_with(session, order_id=order.id)
+    session.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_duplicate_finished_ipn_rejects_amount_mismatch_before_delivery(monkeypatch):
+    monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-secret")
+    order = SimpleNamespace(
+        id=uuid4(),
+        telegram_id=123,
+        product_sku="DIGITAL-1",
+        amount_minor=1234,
+        currency="USD",
+        status="COMPLETED",
+        payment_status="confirmed",
+        order_metadata={
+            "invoice_creation_state": "ready",
+            "nowpayments_invoice_id": "invoice-1",
+            "nowpayments_payment_id": "payment-1",
+            "payment_verified": True,
+        },
+    )
+    session = AsyncMock()
+    session.scalar.return_value = order
+    delivery = AsyncMock(return_value=True)
+    monkeypatch.setattr(
+        "app.modules.digital_delivery.service.deliver_pending_digital_order",
+        delivery,
+    )
+    payload = {
+        "order_id": str(order.id),
+        "invoice_id": "invoice-1",
+        "payment_id": "payment-1",
+        "payment_status": "finished",
+        "price_amount": "1.00",
+        "price_currency": "USD",
+    }
+
+    with pytest.raises(HTTPException) as exc:
+        await service.process_nowpayments_ipn(
+            session,
+            payload=payload,
+            signature=service.nowpayments_signature(payload),
+        )
+
+    assert exc.value.status_code == 409
+    delivery.assert_not_awaited()
+    session.commit.assert_awaited_once()
