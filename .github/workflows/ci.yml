@@ -84,6 +84,12 @@ jobs:
             "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
             -v ON_ERROR_STOP=1 \
             -f supabase/migrations/20261226160000_ledger_service_role_least_privilege.sql
+      - name: Apply minimal Telegram identity SQL migration on isolated PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261226162000_telegram_users.sql
       - name: Apply core marketplace SQL migration on isolated PostgreSQL
         run: |
           PGPASSWORD=postgres psql \
