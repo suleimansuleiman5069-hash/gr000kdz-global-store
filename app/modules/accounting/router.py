@@ -158,12 +158,31 @@ async def list_ledger_accounts(
 
 
 @router.post("/ledger/validate")
-async def validate_ledger(payload: LedgerRequest) -> dict[str, str | int]:
+async def validate_ledger(
+    payload: LedgerRequest,
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, str | int]:
     try:
         lines = _domain_lines(payload)
         balanced_transaction(lines)
     except LedgerBalanceError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    requested_accounts = {line.account_code for line in lines}
+    existing_accounts = set(
+        await session.scalars(
+            select(LedgerAccount.account_code).where(
+                LedgerAccount.account_code.in_(requested_accounts)
+            )
+        )
+    )
+    missing_accounts = requested_accounts - existing_accounts
+    if missing_accounts:
+        raise HTTPException(
+            status_code=422,
+            detail="Unknown ledger account codes: " + ", ".join(sorted(missing_accounts)),
+        )
+
     return {
         "status": "validated_not_posted",
         "currency": lines[0].currency,
