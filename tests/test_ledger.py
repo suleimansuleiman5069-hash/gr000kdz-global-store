@@ -23,3 +23,23 @@ def test_unbalanced_double_entry_is_rejected() -> None:
                 LedgerLine("sales", credit_minor=900),
             ]
         )
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        [],
+        [LedgerLine("cash", debit_minor=100)],
+        [LedgerLine("cash", debit_minor=100), LedgerLine("sales", debit_minor=100)],
+        [LedgerLine("cash", debit_minor=100, credit_minor=100), LedgerLine("sales", credit_minor=100)],
+        [LedgerLine("cash", debit_minor=100), LedgerLine("sales", credit_minor=100, currency="EUR")],
+        [LedgerLine("cash", debit_minor=0), LedgerLine("sales", credit_minor=0)],
+        [LedgerLine("cash", debit_minor=-1), LedgerLine("sales", credit_minor=1)],
+        [LedgerLine("cash", debit_minor=100), LedgerLine("sales", credit_minor=100, currency="usd")],
+        [LedgerLine("c", debit_minor=100), LedgerLine("sales", credit_minor=100)],
+        [LedgerLine("cash", debit_minor=9_223_372_036_854_775_808), LedgerLine("sales", credit_minor=9_223_372_036_854_775_808)],
+    ],
+)
+def test_invalid_ledger_transactions_are_rejected(lines: list[LedgerLine]) -> None:
+    with pytest.raises(LedgerBalanceError):
+        balanced_transaction(lines)
