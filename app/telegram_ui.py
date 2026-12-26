@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-from typing import Any
 from collections.abc import Sequence
+from typing import Any
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-
 
 PAGE_SIZE = 6
 SUPPORTED_LANGUAGES = {"en", "ar", "fr"}
