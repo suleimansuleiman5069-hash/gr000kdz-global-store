@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - "feat/telegram-identity-clean-20261226"
+      - "feat/telegram-order-tracking-20261226"
     paths:
       - ".github/workflows/runner-probe.yml"
 
@@ -14,7 +15,7 @@ permissions:
 jobs:
   runner-probe:
     name: Verify GitHub-hosted runner allocation
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
       - name: Confirm runner was assigned
