@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.models import AuditEvent, Order, Product
+from app.core.order_guardian import OrderStatus, validate_order_transition
 
 logger = logging.getLogger(__name__)
 
@@ -217,6 +218,9 @@ async def process_nowpayments_ipn(
         if str(metadata["nowpayments_payment_id"]) == str(payment_id):
             return {"status": "duplicate"}
         raise HTTPException(status_code=409, detail="Conflicting payment reference for order")
+    callback_invoice_id = payload.get("invoice_id")
+    if callback_invoice_id and str(callback_invoice_id) != str(metadata.get("nowpayments_invoice_id")):
+        raise HTTPException(status_code=409, detail="Invoice reference mismatch")
 
     try:
         callback_amount = Decimal(str(payload.get("price_amount")))
@@ -242,8 +246,30 @@ async def process_nowpayments_ipn(
         raise HTTPException(status_code=409, detail="Payment amount or currency mismatch")
 
     if payment_status == "finished":
+        if order.status != OrderStatus.PAYMENT_CONFIRMED.value:
+            try:
+                next_status = validate_order_transition(
+                    order.status,
+                    OrderStatus.PAYMENT_CONFIRMED,
+                    payment_verified=True,
+                )
+            except (ValueError, PermissionError):
+                raise HTTPException(status_code=409, detail="Order cannot accept payment confirmation") from None
+            previous_status = order.status
+            order.status = next_status.value
+            session.add(AuditEvent(
+                actor_id="order_guardian",
+                action="order.state.transitioned",
+                resource_type="order",
+                resource_id=str(order.id),
+                event_metadata={
+                    "from_status": previous_status,
+                    "to_status": next_status.value,
+                    "sequence": 3,
+                    "evidence": "verified_nowpayments_finished_ipn",
+                },
+            ))
         order.payment_status = "confirmed"
-        order.status = "PAYMENT_CONFIRMED"
         metadata["nowpayments_payment_id"] = str(payment_id)
         metadata["nowpayments_ipn_status"] = payment_status
         metadata["payment_verified"] = True
@@ -279,6 +305,23 @@ async def process_nowpayments_ipn(
         return {"status": "confirmed"}
 
     if payment_status in ("failed", "expired", "refunded") and order.payment_status != "confirmed":
+        if order.status == OrderStatus.PAYMENT_PENDING.value:
+            previous_status = order.status
+            order.status = validate_order_transition(
+                order.status, OrderStatus.FAILED
+            ).value
+            session.add(AuditEvent(
+                actor_id="order_guardian",
+                action="order.state.transitioned",
+                resource_type="order",
+                resource_id=str(order.id),
+                event_metadata={
+                    "from_status": previous_status,
+                    "to_status": OrderStatus.FAILED.value,
+                    "sequence": 7,
+                    "evidence": f"nowpayments_{payment_status}",
+                },
+            ))
         order.payment_status = "failed" if payment_status != "refunded" else "refunded"
         metadata["nowpayments_ipn_status"] = payment_status
         order.order_metadata = metadata
