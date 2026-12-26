@@ -70,7 +70,7 @@ BEGIN
   END LOOP;
 END $$;
 
-DO $
+DO $app_role_assertions$
 BEGIN
   IF (SELECT rolbypassrls FROM pg_roles WHERE rolname = 'gr000kdz_app') THEN
     RAISE EXCEPTION 'gr000kdz_app must not bypass row-level security';
@@ -103,7 +103,7 @@ BEGIN
      OR has_table_privilege('gr000kdz_app','public.idempotency_records','DELETE') THEN
     RAISE EXCEPTION 'gr000kdz_app has a forbidden UPDATE or DELETE privilege';
   END IF;
-END $;
+END $app_role_assertions$;
 
 -- Verification: bypass_rls must be false, policy_count must be 16,
 -- and every privilege flag below must be false.
