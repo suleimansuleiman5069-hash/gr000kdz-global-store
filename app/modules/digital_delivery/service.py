@@ -191,6 +191,9 @@ async def deliver_pending_digital_order(
         return False
 
     outbox.attempts += 1
+    outbox.status = "sending"
+    outbox.last_error = None
+    await session.commit()
     bot = Bot(token=settings.telegram_bot_token)
     try:
         await bot.send_document(
@@ -207,9 +210,8 @@ async def deliver_pending_digital_order(
             order.id,
             type(exc).__name__,
         )
+        outbox.status = "failed"
         outbox.last_error = type(exc).__name__[:255]
-        if outbox.attempts >= _MAX_DELIVERY_ATTEMPTS:
-            outbox.status = "failed"
         await session.commit()
         return False
     finally:
