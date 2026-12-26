@@ -141,7 +141,7 @@ def clamp_page(page: int, total: int, page_size: int = PAGE_SIZE) -> int:
 
 
 def _country_token(destination_country: str | None) -> str:
-    return destination_country.upper() if destination_country else "global"
+    return destination_country.upper() if destination_country else "WW"
 
 
 def country_keyboard(
@@ -152,7 +152,7 @@ def country_keyboard(
     start = selected_page * COUNTRY_PAGE_SIZE
     selected = countries[start:start + COUNTRY_PAGE_SIZE]
     rows = [[InlineKeyboardButton(
-        text=tr(language, "worldwide"), callback_data="country:global"
+        text=tr(language, "worldwide"), callback_data="country:WW"
     )]]
     for index in range(0, len(selected), 2):
         pair = selected[index:index + 2]
