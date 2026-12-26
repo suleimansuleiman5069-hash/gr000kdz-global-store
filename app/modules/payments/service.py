@@ -1,0 +1,286 @@
+"""NOWPayments invoice creation and verified IPN processing.
+
+Customer amounts are always derived from the persisted order. Provider callbacks
+are authenticated using NOWPayments' recursively sorted JSON HMAC-SHA512 format.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import logging
+from decimal import Decimal
+from typing import Any
+from uuid import UUID
+
+import httpx
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.core.models import AuditEvent, Order
+
+logger = logging.getLogger(__name__)
+
+
+def _sort_nested(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {key: _sort_nested(value[key]) for key in sorted(value)}
+    if isinstance(value, list):
+        return [_sort_nested(item) for item in value]
+    return value
+
+
+def nowpayments_signature(payload: dict[str, Any]) -> str:
+    if not settings.nowpayments_ipn_secret:
+        return ""
+    canonical = json.dumps(
+        _sort_nested(payload),
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+    return hmac.new(
+        settings.nowpayments_ipn_secret.strip().encode("utf-8"),
+        canonical.encode("utf-8"),
+        hashlib.sha512,
+    ).hexdigest()
+
+
+def verify_nowpayments_signature(payload: dict[str, Any], signature: str | None) -> bool:
+    if not signature or not settings.nowpayments_ipn_secret:
+        return False
+    expected = nowpayments_signature(payload)
+    return hmac.compare_digest(expected, signature.strip().lower())
+
+
+def _require_payment_configuration() -> None:
+    if not settings.payments_ready:
+        raise HTTPException(status_code=503, detail="Payment service is not enabled")
+    if not settings.nowpayments_ipn_callback_url or not settings.nowpayments_ipn_callback_url.startswith("https://"):
+        raise HTTPException(status_code=503, detail="A public HTTPS IPN callback URL is required")
+
+
+async def create_invoice_for_order(
+    session: AsyncSession,
+    *,
+    order_id: UUID,
+    telegram_id: int | None = None,
+) -> dict[str, Any]:
+    """Create at most one locally recorded invoice for an order.
+
+    The row lock serializes concurrent attempts. A prior 'creating' state is
+    deliberately not retried automatically: a timed-out provider response is
+    ambiguous and must be reconciled before another invoice can be requested.
+    """
+    _require_payment_configuration()
+    order_query = select(Order).where(Order.id == order_id).with_for_update()
+    if telegram_id is not None:
+        order_query = order_query.where(Order.telegram_id == telegram_id)
+    order = await session.scalar(order_query)
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+    metadata = dict(order.order_metadata or {})
+    existing_url = metadata.get("nowpayments_invoice_url")
+    if existing_url:
+        return {
+            "order_id": str(order.id),
+            "invoice_id": metadata.get("nowpayments_invoice_id"),
+            "invoice_url": existing_url,
+            "payment_status": order.payment_status,
+            "reused": True,
+        }
+    if order.payment_status in ("confirmed", "refunded", "failed"):
+        raise HTTPException(status_code=409, detail="Order is not payable")
+    if order.currency != "USD" or order.amount_minor <= 0:
+        raise HTTPException(status_code=409, detail="Order price is not eligible for checkout")
+    if metadata.get("invoice_creation_state") in ("creating", "unknown"):
+        raise HTTPException(
+            status_code=409,
+            detail="Invoice creation requires reconciliation; duplicate creation is blocked",
+        )
+
+    metadata["invoice_creation_state"] = "creating"
+    metadata["payment_provider"] = "nowpayments"
+    order.order_metadata = metadata
+    await session.commit()
+
+    amount = Decimal(order.amount_minor) / Decimal(100)
+    body = {
+        "price_amount": float(amount),
+        "price_currency": order.currency.lower(),
+        "order_id": str(order.id),
+        "order_description": f"GR000KdZ order {order.product_sku}",
+        "ipn_callback_url": settings.nowpayments_ipn_callback_url,
+    }
+    if settings.payment_success_url:
+        body["success_url"] = settings.payment_success_url
+    if settings.payment_cancel_url:
+        body["cancel_url"] = settings.payment_cancel_url
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.post(
+                f"{settings.nowpayments_api_url.rstrip('/')}/invoice",
+                headers={
+                    "x-api-key": settings.nowpayments_api_key or "",
+                    "Content-Type": "application/json",
+                },
+                json=body,
+            )
+            response.raise_for_status()
+            data = response.json()
+        invoice_url = data.get("invoice_url") or data.get("invoice_url_raw")
+        invoice_id = data.get("id") or data.get("invoice_id")
+        if not isinstance(invoice_url, str) or not invoice_url.startswith("https://"):
+            raise ValueError("Provider returned no valid HTTPS invoice URL")
+        if not invoice_id:
+            raise ValueError("Provider returned no invoice identifier")
+    except (httpx.HTTPError, ValueError, TypeError):
+        logger.exception("NOWPayments invoice creation failed for order %s", order.id)
+        # Network errors may happen after provider-side creation. Keep a
+        # fail-closed unknown state to prevent duplicate invoices.
+        current = await session.scalar(select(Order).where(Order.id == order_id).with_for_update())
+        if current is not None:
+            failed_meta = dict(current.order_metadata or {})
+            failed_meta["invoice_creation_state"] = "unknown"
+            current.order_metadata = failed_meta
+            await session.commit()
+        raise HTTPException(
+            status_code=502,
+            detail="Invoice creation could not be confirmed; reconciliation is required",
+        ) from None
+
+    current = await session.scalar(select(Order).where(Order.id == order_id).with_for_update())
+    if current is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    saved = dict(current.order_metadata or {})
+    saved["invoice_creation_state"] = "ready"
+    saved["nowpayments_invoice_id"] = str(invoice_id)
+    saved["nowpayments_invoice_url"] = invoice_url
+    current.order_metadata = saved
+    current.payment_status = "pending"
+    current.status = "PAYMENT_PENDING"
+    session.add(AuditEvent(
+        actor_id="payments",
+        action="payment.invoice_created",
+        resource_type="order",
+        resource_id=str(current.id),
+        event_metadata={
+            "provider": "nowpayments",
+            "invoice_id": str(invoice_id),
+            "amount_minor": current.amount_minor,
+            "currency": current.currency,
+        },
+    ))
+    await session.commit()
+    return {
+        "order_id": str(current.id),
+        "invoice_id": str(invoice_id),
+        "invoice_url": invoice_url,
+        "payment_status": current.payment_status,
+        "reused": False,
+    }
+
+
+async def process_nowpayments_ipn(
+    session: AsyncSession,
+    *,
+    payload: dict[str, Any],
+    signature: str | None,
+) -> dict[str, str]:
+    if not verify_nowpayments_signature(payload, signature):
+        raise HTTPException(status_code=401, detail="Invalid IPN signature")
+
+    order_value = payload.get("order_id")
+    payment_id = payload.get("payment_id") or payload.get("id")
+    payment_status = str(payload.get("payment_status") or "").lower()
+    if not order_value or not payment_id:
+        raise HTTPException(status_code=400, detail="Missing order or payment reference")
+    try:
+        order_id = UUID(str(order_value))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid order reference") from None
+
+    order = await session.scalar(
+        select(Order).where(Order.id == order_id).with_for_update()
+    )
+    if order is None:
+        return {"status": "ignored", "reason": "order_not_found"}
+
+    metadata = dict(order.order_metadata or {})
+    if metadata.get("invoice_creation_state") != "ready":
+        raise HTTPException(status_code=409, detail="No confirmed invoice is recorded for this order")
+
+    if metadata.get("nowpayments_payment_id"):
+        if str(metadata["nowpayments_payment_id"]) == str(payment_id):
+            return {"status": "duplicate"}
+        raise HTTPException(status_code=409, detail="Conflicting payment reference for order")
+
+    try:
+        callback_amount = Decimal(str(payload.get("price_amount")))
+        expected_amount = Decimal(order.amount_minor) / Decimal(100)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid payment amount") from None
+    callback_currency = str(payload.get("price_currency") or "").upper()
+    if callback_amount != expected_amount or callback_currency != order.currency:
+        session.add(AuditEvent(
+            actor_id="nowpayments_ipn",
+            action="payment.amount_mismatch",
+            resource_type="order",
+            resource_id=str(order.id),
+            event_metadata={
+                "provider": "nowpayments",
+                "payment_id": str(payment_id),
+                "callback_currency": callback_currency,
+                "expected_currency": order.currency,
+                "amount_verified": False,
+            },
+        ))
+        await session.commit()
+        raise HTTPException(status_code=409, detail="Payment amount or currency mismatch")
+
+    if payment_status == "finished":
+        order.payment_status = "confirmed"
+        order.status = "PAYMENT_CONFIRMED"
+        metadata["nowpayments_payment_id"] = str(payment_id)
+        metadata["nowpayments_ipn_status"] = payment_status
+        metadata["payment_verified"] = True
+        order.order_metadata = metadata
+        session.add(AuditEvent(
+            actor_id="nowpayments_ipn",
+            action="payment.confirmed",
+            resource_type="order",
+            resource_id=str(order.id),
+            event_metadata={
+                "provider": "nowpayments",
+                "payment_id": str(payment_id),
+                "ipn_status": payment_status,
+                "amount_verified": True,
+                "currency_verified": True,
+            },
+        ))
+        await session.commit()
+        logger.info("NOWPayments verified payment for order %s", order.id)
+        return {"status": "confirmed"}
+
+    if payment_status in ("failed", "expired", "refunded") and order.payment_status != "confirmed":
+        order.payment_status = "failed" if payment_status != "refunded" else "refunded"
+        metadata["nowpayments_ipn_status"] = payment_status
+        order.order_metadata = metadata
+        session.add(AuditEvent(
+            actor_id="nowpayments_ipn",
+            action=f"payment.{payment_status}",
+            resource_type="order",
+            resource_id=str(order.id),
+            event_metadata={"provider": "nowpayments", "payment_id": str(payment_id)},
+        ))
+        await session.commit()
+        return {"status": payment_status}
+
+    # waiting, confirming, sending, and partially_paid are not proof of final settlement.
+    metadata["nowpayments_last_ipn_status"] = payment_status
+    order.order_metadata = metadata
+    await session.commit()
+    return {"status": "pending"}
