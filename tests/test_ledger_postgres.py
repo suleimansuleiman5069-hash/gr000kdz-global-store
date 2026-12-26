@@ -1,4 +1,5 @@
 import os
+import uuid
 
 import pytest
 import pytest_asyncio
@@ -86,7 +87,7 @@ async def test_database_rejects_unbalanced_direct_ledger_insert(db_session):
         async with db_session.begin():
             db_session.add(
                 LedgerEntry(
-                    transaction_id=__import__("uuid").uuid4(),
+                    transaction_id=uuid.uuid4(),
                     account_code="cash",
                     debit_minor=900,
                     credit_minor=0,
