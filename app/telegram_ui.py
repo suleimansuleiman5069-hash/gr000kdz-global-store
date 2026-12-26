@@ -149,14 +149,18 @@ def main_menu_keyboard(language: str) -> InlineKeyboardMarkup:
     ])
 
 
+def format_minor_units(amount_minor: int) -> str:
+    return f"{amount_minor // 100}.{amount_minor % 100:02d}"
+
+
 def product_list_keyboard(
     products: Sequence[Any], language: str, category: str, page: int, total: int
 ) -> InlineKeyboardMarkup:
     rows = []
     for product in products:
-        label = f"{product.title[:38]} — {product.base_price_minor / 100:.2f} {product.currency}"
+        label = f"{product.title[:38]} — {format_minor_units(product.base_price_minor)} {product.currency}"
         rows.append([InlineKeyboardButton(
-            text=label[:60], callback_data=f"product:{product.id}"
+            text=label[:60], callback_data=f"product:{product.id}:{page}"
         )])
 
     navigation = []
@@ -194,7 +198,7 @@ def product_detail_text(product: Any, language: str) -> str:
     description = (product.description or "").strip() or tr(language, "no_description")
     description = description[:900]
     category = tr(language, product.product_type) if product.product_type in _MESSAGES["en"] else product.product_type
-    price = f"{product.base_price_minor / 100:.2f} {product.currency}"
+    price = f"{format_minor_units(product.base_price_minor)} {product.currency}"
     return (
         f"{product.title}\n\n"
         f"{tr(language, 'product_type')}: {category}\n"
