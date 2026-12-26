@@ -145,6 +145,14 @@ async def database_schema_is_ready() -> bool:
             WHERE member_role.rolname = current_user
           )
           AND NOT has_schema_privilege(current_user, 'public', 'CREATE')
+          AND NOT EXISTS (
+            SELECT 1
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public'
+              AND c.relkind = 'r'
+              AND c.relowner = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+          )
           AND NOT EXISTS (SELECT 1 FROM missing_tables)
           AND NOT EXISTS (SELECT 1 FROM missing_columns)
           AND NOT EXISTS (SELECT 1 FROM missing_indexes)
