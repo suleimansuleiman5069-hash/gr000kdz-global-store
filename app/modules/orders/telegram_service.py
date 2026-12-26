@@ -76,7 +76,11 @@ async def get_telegram_order_detail(
             timeline.append({
                 "status": status,
                 "created_at": event.created_at.isoformat() if event.created_at else None,
+                "sequence": metadata.get("sequence", 1_000_000),
             })
+    timeline.sort(key=lambda item: (item["created_at"] or "", item["sequence"]))
+    for item in timeline:
+        item.pop("sequence", None)
     return {**_order_view(order), "timeline": timeline}
 
 
@@ -160,9 +164,10 @@ async def create_telegram_unpaid_order(
                     "destination_country": country,
                     "payment_status": "unpaid",
                     "status": states[0].value,
+                    "sequence": 0,
                 },
             ))
-            for source_state, target_state in zip(states, states[1:]):
+            for sequence, (source_state, target_state) in enumerate(zip(states, states[1:]), start=1):
                 session.add(AuditEvent(
                     actor_id="order_guardian",
                     action="order.state.transitioned",
@@ -171,6 +176,7 @@ async def create_telegram_unpaid_order(
                     event_metadata={
                         "from_status": source_state.value,
                         "to_status": target_state.value,
+                        "sequence": sequence,
                         "evidence": "verified_product_price_and_destination",
                         "payment_enabled": False,
                         "fulfillment_enabled": False,
