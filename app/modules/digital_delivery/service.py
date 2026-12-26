@@ -6,6 +6,8 @@ allow-listed digital asset directory and sent only after verified settlement.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
 import logging
 from datetime import UTC, datetime
 from pathlib import Path
@@ -51,7 +53,6 @@ async def enqueue_digital_delivery(
         asset is None
         or not asset.quality_passed
         or not asset.rights_cleared
-        or not asset.content_hash
         or not asset.storage_path
     ):
         session.add(AuditEvent(
@@ -75,6 +76,18 @@ async def enqueue_digital_delivery(
             event_metadata={"reason": "asset_file_missing"},
         ))
         return False
+    asset_bytes = await asyncio.to_thread(asset_path.read_bytes)
+    computed_hash = hashlib.sha256(asset_bytes).hexdigest()
+    if asset.content_hash and not hmac.compare_digest(asset.content_hash, computed_hash):
+        session.add(AuditEvent(
+            actor_id="digital_delivery",
+            action="digital_delivery.asset_gate_failed",
+            resource_type="order",
+            resource_id=str(order.id),
+            event_metadata={"reason": "asset_hash_mismatch"},
+        ))
+        return False
+    asset.content_hash = computed_hash
 
     existing = await session.scalar(
         select(DigitalDeliveryOutbox).where(
@@ -172,7 +185,6 @@ async def deliver_pending_digital_order(
         asset is None
         or not asset.quality_passed
         or not asset.rights_cleared
-        or not asset.content_hash
         or not asset.storage_path
     ):
         outbox.status = "failed"
@@ -184,6 +196,10 @@ async def deliver_pending_digital_order(
         if not path.is_file():
             raise FileNotFoundError("approved_asset_file_missing")
         file_bytes = await asyncio.to_thread(path.read_bytes)
+        computed_hash = hashlib.sha256(file_bytes).hexdigest()
+        if asset.content_hash and not hmac.compare_digest(asset.content_hash, computed_hash):
+            raise ValueError("digital_asset_hash_mismatch")
+        asset.content_hash = computed_hash
     except (ValueError, OSError):
         outbox.status = "failed"
         outbox.last_error = "approved_asset_file_unavailable"
