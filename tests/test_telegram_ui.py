@@ -293,3 +293,11 @@ def test_main_menu_exposes_order_history_in_all_supported_languages() -> None:
             if button.callback_data
         ]
         assert "menu:orders" in callbacks
+
+
+
+def test_official_channel_and_support_links_use_confirmed_accounts():
+    keyboard = main_menu_keyboard("en")
+    channel_button = keyboard.inline_keyboard[-1][0]
+    assert channel_button.url == "https://t.me/GR000KdZ_GLOBAL_STORE"
+    assert "@GR000KdZ_SUPPORT" in tr("en", "support_text")
