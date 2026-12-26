@@ -178,7 +178,8 @@ async def test_reviewed_monthly_notice_retry_is_audited_and_idempotently_statefu
         assert result == {"id": str(notice_id), "status": "sent", "points": 7}
         assert len(delivered) == 1
         assert delivered[0][0] == telegram_id
-        assert "7 loyalty point(s)" in delivered[0][1]
+        assert "2026-12" in delivered[0][1]
+        assert "7 loyalty point(s)" not in delivered[0][1]
 
         async with factory() as session:
             notice = await session.scalar(
