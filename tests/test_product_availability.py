@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
@@ -116,36 +117,24 @@ def test_catalog_requires_both_market_and_final_price_verification() -> None:
     assert not is_product_available(item)
 
 
-def test_price_update_requires_reviewed_costs_and_reference() -> None:
+def test_price_update_uses_a_verified_supplier_offer_reference() -> None:
     payload = ProductPriceUpdate(
-        supplier_cost_minor=8000,
-        shipping_cost_minor=1000,
-        fees_minor=500,
-        minimum_profit_rate="0.15",
-        currency="usd",
-        costs_reviewed=True,
-        cost_review_reference="supplier-quote-2026-001",
+        supplier_offer_id=uuid4(),
+        pricing_review_reference="price-review-2026-001",
     )
-    assert payload.currency == "usd"
+    assert payload.pricing_review_reference == "price-review-2026-001"
     with pytest.raises(ValidationError):
         ProductPriceUpdate(
-            supplier_cost_minor=8000,
-            shipping_cost_minor=1000,
-            fees_minor=500,
+            supplier_offer_id=uuid4(),
+            pricing_review_reference="price-review-2026-001",
+            supplier_cost_minor=1000,
+        )
+    with pytest.raises(ValidationError):
+        ProductPriceUpdate(
+            supplier_offer_id=uuid4(),
+            pricing_review_reference="price-review-2026-001",
             minimum_profit_rate="0.01",
-            costs_reviewed=True,
-            cost_review_reference="quote-below-policy",
         )
-    with pytest.raises(ValidationError):
-        ProductPriceUpdate(
-            supplier_cost_minor=8000,
-            shipping_cost_minor=1000,
-            fees_minor=500,
-            minimum_profit_rate="1.0",
-            costs_reviewed=True,
-            cost_review_reference="quote-001",
-        )
-
 
 
 class _ScalarResult:
