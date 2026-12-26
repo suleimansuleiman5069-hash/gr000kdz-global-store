@@ -137,7 +137,7 @@ async def list_unqueued_digital_orders(
         DigitalDeliveryOutbox.order_id == Order.id
     ).exists()
     rows = (await session.execute(
-        select(Order, Product)
+        select(Order)
         .join(Product, Product.sku == Order.product_sku)
         .where(
             Order.payment_status == "confirmed",
@@ -157,7 +157,7 @@ async def list_unqueued_digital_orders(
             "currency": order.currency,
             "created_at": order.created_at.isoformat() if order.created_at else None,
         }
-        for order, _product in rows
+        for order in rows
     ]
 
 
