@@ -58,3 +58,17 @@ def test_order_creation_requires_admin_authentication() -> None:
         },
     )
     assert response.status_code == 503
+
+
+def test_ledger_posting_requires_admin_authentication() -> None:
+    response = client.post(
+        "/accounting/ledger/transactions",
+        headers={"Idempotency-Key": "ledger-api-test-key-0001"},
+        json={
+            "lines": [
+                {"account_code": "cash", "debit_minor": 1000, "currency": "USD"},
+                {"account_code": "sales", "credit_minor": 1000, "currency": "USD"},
+            ]
+        },
+    )
+    assert response.status_code == 503
