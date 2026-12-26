@@ -30,6 +30,7 @@ _MESSAGES = {
         "referral_rules": "Normal referral: 1 point. Approved agent referral: 10 points. Both X and Facebook follow verification plus a successful first purchase are required.",
         "reward_rates": "1 point = $1.50 order discount (keep at least $5 cash due), $1 programming credit, or $0.90 USDT (minimum 30 points).",
         "vip_rules": "VIP thresholds: 200 / 350 / 500 qualified referrals for VIP 1 / 2 / 3. Each VIP activation lasts 60 days.",
+        "vip_benefits": "VIP 1: priority support and member discounts. VIP 2: priority support, higher discounts and exclusive offers. VIP 3 benefits and exact discount rates require final approval.",
         "points_expiry": "Points reset at the end of each UTC month. A reminder is sent on the final day.",
         "redeem_credit": "Redeem programming credit",
         "redeem_usdt": "Redeem USDT",
@@ -144,6 +145,7 @@ _MESSAGES = {
         "referral_rules": "الإحالة العادية: نقطة واحدة. إحالة وكيل معتمد: 10 نقاط. يشترط توثيق متابعة X وFacebook ونجاح أول عملية شراء.",
         "reward_rates": "كل نقطة = خصم 1.50$ على الطلب مع إبقاء 5$ على الأقل للدفع النقدي، أو 1$ رصيد برمجة، أو 0.90 USDT (الحد الأدنى 30 نقطة).",
         "vip_rules": "حدود VIP: ‏200 / 350 / 500 إحالة مؤهلة للمستويات 1 / 2 / 3. مدة كل تفعيل 60 يوماً.",
+        "vip_benefits": "VIP 1: دعم بأولوية وخصومات للأعضاء. VIP 2: دعم بأولوية وخصومات أكبر وعروض حصرية. مزايا VIP 3 ونسب الخصم الدقيقة تنتظر الاعتماد النهائي.",
         "points_expiry": "تُصفّر النقاط في نهاية كل شهر بتوقيت UTC، ويُرسل تذكير في اليوم الأخير.",
         "redeem_credit": "استبدال رصيد برمجة",
         "redeem_usdt": "استبدال USDT",
@@ -258,6 +260,7 @@ _MESSAGES = {
         "referral_rules": "Parrainage normal : 1 point. Agent approuvé : 10 points. La vérification des abonnements X et Facebook et un premier achat réussi sont requis.",
         "reward_rates": "1 point = 1,50 $ de réduction (au moins 5 $ restent à payer), 1 $ de crédit programmation ou 0,90 USDT (minimum 30 points).",
         "vip_rules": "Seuils VIP : 200 / 350 / 500 parrainages qualifiés pour les niveaux 1 / 2 / 3. Chaque activation dure 60 jours.",
+        "vip_benefits": "VIP 1 : assistance prioritaire et remises membres. VIP 2 : assistance prioritaire, remises supérieures et offres exclusives. Les avantages VIP 3 et les taux exacts nécessitent une validation finale.",
         "points_expiry": "Les points sont réinitialisés à la fin de chaque mois UTC. Un rappel est envoyé le dernier jour.",
         "redeem_credit": "Échanger contre du crédit programmation",
         "redeem_usdt": "Échanger contre USDT",
@@ -628,6 +631,7 @@ def rewards_text(summary: dict[str, Any], language: str) -> str:
         "",
         tr(language, "reward_rates"),
         tr(language, "vip_rules"),
+        tr(language, "vip_benefits"),
         tr(language, "points_expiry"),
     ])
 
