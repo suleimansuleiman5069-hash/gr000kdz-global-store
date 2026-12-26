@@ -188,3 +188,18 @@ def test_worldwide_product_callback_stays_within_telegram_limit() -> None:
     ]
     assert f"product:{product.id}:physical:100000:WW" in callbacks
     assert all(len(value.encode("utf-8")) <= 64 for value in callbacks)
+
+
+def test_global_product_categories_have_arabic_and_french_labels() -> None:
+    categories = [
+        "telegram_account", "game_card", "connectivity", "mobile_topup",
+        "internet_topup", "chat_service", "binance_service", "subscription", "software",
+    ]
+    arabic = category_keyboard(categories, "ar", "DZ")
+    french = category_keyboard(categories, "fr", "FR")
+    arabic_labels = [button.text for row in arabic.inline_keyboard for button in row]
+    french_labels = [button.text for row in french.inline_keyboard for button in row]
+    assert "حسابات Telegram" in arabic_labels
+    assert "بطاقات الألعاب" in arabic_labels
+    assert "Comptes Telegram" in french_labels
+    assert "Cartes de jeu" in french_labels
