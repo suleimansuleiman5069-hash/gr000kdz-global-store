@@ -141,6 +141,13 @@ export default {
     try {
       const id = env.API_CONTAINER.idFromName(WORKER_ID);
       const stub = env.API_CONTAINER.get(id);
+      const readiness = await stub.fetch(new Request("http://container/ready"));
+      if (!readiness.ok) {
+        console.warn("Scheduled marketplace maintenance skipped because API readiness is not satisfied.");
+        await readiness.body?.cancel();
+        return;
+      }
+      await readiness.body?.cancel();
       const jobs = [
         "/fulfillment/admin/retry-digital-deliveries",
         "/loyalty/admin/notify-monthly-expiry",
