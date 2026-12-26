@@ -15,6 +15,7 @@ from app.modules.orders.telegram_service import (
     TelegramOrderConflict,
     TelegramProductUnavailable,
     create_telegram_unpaid_order,
+    get_telegram_order_detail,
 )
 from app.modules.products.service import (
     customer_product_type,
@@ -40,6 +41,10 @@ from app.telegram_ui import (
     product_detail_text,
     product_list_keyboard,
     order_history_text,
+    order_history_keyboard,
+    order_detail_keyboard,
+    order_created_keyboard,
+    order_detail_text,
     tr,
 )
 
@@ -316,7 +321,8 @@ async def create_telegram_order(callback: CallbackQuery) -> None:
                 status=order["status"],
                 amount=format_minor_units(order["amount_minor"]),
                 currency=order["currency"],
-            )
+            ),
+            reply_markup=order_created_keyboard(order["id"], order["status"], language),
         )
 
 
@@ -335,6 +341,44 @@ async def menu_orders(callback: CallbackQuery) -> None:
     if callback.message is not None:
         await callback.message.edit_text(
             order_history_text(orders, language),
+            reply_markup=order_history_keyboard(orders, language),
+        )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("orderview:"))
+async def order_detail(callback: CallbackQuery) -> None:
+    language = language_for(callback.from_user.language_code)
+    try:
+        raw_order_id = (callback.data or "").split(":", maxsplit=1)[1]
+        order_id = UUID(raw_order_id)
+    except (ValueError, IndexError):
+        await callback.answer(tr(language, "order_not_found"), show_alert=True)
+        return
+
+    factory = get_session_factory()
+    async with factory() as session:
+        order = await get_telegram_order_detail(
+            session, telegram_id=callback.from_user.id, order_id=order_id
+        )
+
+    if order is None:
+        await callback.answer(tr(language, "order_not_found"), show_alert=True)
+        return
+    if callback.message is not None:
+        await callback.message.edit_text(
+            order_detail_text(order, language),
+            reply_markup=order_detail_keyboard(language),
+        )
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "menu:home")
+async def menu_home(callback: CallbackQuery) -> None:
+    language = language_for(callback.from_user.language_code)
+    if callback.message is not None:
+        await callback.message.edit_text(
+            tr(language, "welcome"),
             reply_markup=main_menu_keyboard(language),
         )
     await callback.answer()

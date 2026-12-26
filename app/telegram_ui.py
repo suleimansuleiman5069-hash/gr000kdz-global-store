@@ -21,6 +21,17 @@ _MESSAGES = {
         "orders_empty": "You have no orders yet.",
         "orders_header": "Your latest orders (up to 10):",
         "order_line": "#{order_id} · {status}\n{sku} · {amount} {currency}\n{country} · payment: {payment_status}",
+        "view_order": "View #{order_id} · {status}",
+        "order_detail_header": "Order #{order_id}",
+        "order_sku": "Product",
+        "order_destination": "Destination",
+        "order_total": "Order total",
+        "order_status": "Status",
+        "order_payment": "Payment",
+        "order_timeline": "Status history",
+        "order_event_line": "• {status} — {timestamp}",
+        "order_back": "Back to my orders",
+        "order_not_found": "Order not found or it does not belong to your account.",
         "account_unavailable": "Your account profile is not available yet. Send /start to initialize it.",
         "account_profile": "Your Telegram profile\nTelegram ID: {telegram_id}\nUsername: {username}",
         "username_not_set": "Not set",
@@ -76,6 +87,17 @@ _MESSAGES = {
         "orders_empty": "ليس لديك طلبات حتى الآن.",
         "orders_header": "أحدث طلباتك (حتى 10):",
         "order_line": "#{order_id} · {status}\n{sku} · {amount} {currency}\n{country} · الدفع: {payment_status}",
+        "view_order": "عرض الطلب #{order_id} · {status}",
+        "order_detail_header": "الطلب #{order_id}",
+        "order_sku": "المنتج",
+        "order_destination": "بلد الوجهة",
+        "order_total": "إجمالي الطلب",
+        "order_status": "الحالة",
+        "order_payment": "الدفع",
+        "order_timeline": "سجل الحالات",
+        "order_event_line": "• {status} — {timestamp}",
+        "order_back": "العودة إلى طلباتي",
+        "order_not_found": "الطلب غير موجود أو لا يتبع حسابك.",
         "account_unavailable": "ملف حسابك غير متاح حالياً. أرسل /start لتهيئته.",
         "account_profile": "ملفك على Telegram\nمعرّف Telegram: {telegram_id}\nاسم المستخدم: {username}",
         "username_not_set": "غير محدد",
@@ -131,6 +153,17 @@ _MESSAGES = {
         "orders_empty": "Vous n'avez pas encore de commande.",
         "orders_header": "Vos dernières commandes (10 maximum) :",
         "order_line": "#{order_id} · {status}\n{sku} · {amount} {currency}\n{country} · paiement : {payment_status}",
+        "view_order": "Voir la commande #{order_id} · {status}",
+        "order_detail_header": "Commande #{order_id}",
+        "order_sku": "Produit",
+        "order_destination": "Destination",
+        "order_total": "Total de la commande",
+        "order_status": "Statut",
+        "order_payment": "Paiement",
+        "order_timeline": "Historique des statuts",
+        "order_event_line": "• {status} — {timestamp}",
+        "order_back": "Retour à mes commandes",
+        "order_not_found": "Commande introuvable ou non associée à votre compte.",
         "account_unavailable": "Votre profil n’est pas encore disponible. Envoyez /start pour l’initialiser.",
         "account_profile": "Votre profil Telegram\nID Telegram : {telegram_id}\nNom d’utilisateur : {username}",
         "username_not_set": "Non défini",
@@ -429,3 +462,58 @@ def order_history_text(orders: Sequence[Any], language: str) -> str:
             payment_status=order.payment_status,
         ))
     return "\n\n".join(lines)
+
+
+def order_history_keyboard(orders: Sequence[Any], language: str) -> InlineKeyboardMarkup:
+    rows = []
+    for order in orders[:10]:
+        order_id = str(order.id)
+        callback_data = f"orderview:{order_id}"
+        if len(callback_data.encode("utf-8")) > 64:
+            raise ValueError("Telegram order detail callback exceeds 64 bytes")
+        rows.append([InlineKeyboardButton(
+            text=tr(language, "view_order").format(order_id=order_id[:8], status=order.status),
+            callback_data=callback_data,
+        )])
+    rows.append([InlineKeyboardButton(text=tr(language, "order_back"), callback_data="menu:home")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def order_created_keyboard(order_id: str, status: str, language: str) -> InlineKeyboardMarkup:
+    callback_data = f"orderview:{order_id}"
+    if len(callback_data.encode("utf-8")) > 64:
+        raise ValueError("Telegram order detail callback exceeds 64 bytes")
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(
+            text=tr(language, "view_order").format(order_id=order_id[:8], status=status),
+            callback_data=callback_data,
+        )
+    ]])
+
+
+def order_detail_keyboard(language: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text=tr(language, "order_back"), callback_data="menu:orders")
+    ]])
+
+
+def order_detail_text(order: dict[str, Any], language: str) -> str:
+    order_id = str(order["id"])
+    lines = [
+        tr(language, "order_detail_header").format(order_id=order_id[:8]),
+        f'{tr(language, "order_sku")}: {order["product_sku"]}',
+        f'{tr(language, "order_destination")}: {order["destination_country"]}',
+        f'{tr(language, "order_total")}: {format_minor_units(order["amount_minor"])} {order["currency"]}',
+        f'{tr(language, "order_status")}: {order["status"]}',
+        f'{tr(language, "order_payment")}: {order["payment_status"]}',
+        "",
+        tr(language, "order_timeline"),
+    ]
+    timeline = order.get("timeline") or []
+    if not timeline:
+        lines.append(tr(language, "order_event_line").format(status=order["status"], timestamp="—"))
+    else:
+        for event in timeline[:20]:
+            timestamp = (event.get("created_at") or "—").replace("T", " ")[:25]
+            lines.append(tr(language, "order_event_line").format(status=event["status"], timestamp=timestamp))
+    return "\n".join(lines)
