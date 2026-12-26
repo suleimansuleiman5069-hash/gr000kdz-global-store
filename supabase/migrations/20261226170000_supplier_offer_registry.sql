@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS public.supplier_offers (
   product_id uuid NOT NULL REFERENCES public.products(id) ON DELETE RESTRICT,
   supplier_offer_code varchar(128) NOT NULL,
   supplier_reference varchar(128),
-  supplier_cost_minor bigint NOT NULL CHECK (supplier_cost_minor >= 0),
+  supplier_cost_minor bigint NOT NULL CHECK (supplier_cost_minor > 0),
   shipping_cost_minor bigint NOT NULL DEFAULT 0 CHECK (shipping_cost_minor >= 0),
   mandatory_fees_minor bigint NOT NULL DEFAULT 0 CHECK (mandatory_fees_minor >= 0),
   currency varchar(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS public.supplier_offers (
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT uq_supplier_offer_code UNIQUE (supplier_id, supplier_offer_code),
   CONSTRAINT supplier_offers_country_allowlist_ck
-    CHECK (availability_scope <> 'countries' OR jsonb_array_length(available_countries) > 0)
+    CHECK (jsonb_typeof(available_countries) = 'array' AND jsonb_typeof(excluded_countries) = 'array' AND CASE WHEN availability_scope = 'countries' THEN jsonb_array_length(available_countries) > 0 ELSE TRUE END)
 );
 
 CREATE INDEX IF NOT EXISTS ix_supplier_offers_product_status
