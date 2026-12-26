@@ -2,14 +2,17 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 from app.telegram_ui import (
+    COUNTRY_PAGE_SIZE,
     PAGE_SIZE,
     account_profile_text,
     category_keyboard,
     category_page_title,
     clamp_page,
+    country_keyboard,
     format_minor_units,
     language_for,
     main_menu_keyboard,
+    product_detail_keyboard,
     product_detail_text,
     product_list_keyboard,
     tr,
@@ -41,7 +44,7 @@ def test_page_clamping_rejects_invalid_page_size() -> None:
 
 
 def test_category_and_main_menu_keyboards_use_valid_callback_lengths() -> None:
-    categories = category_keyboard(["digital", "course"], "ar")
+    categories = category_keyboard(["digital", "course"], "ar", "DZ")
     menu = main_menu_keyboard("en")
     callbacks = [
         button.callback_data
@@ -49,26 +52,64 @@ def test_category_and_main_menu_keyboards_use_valid_callback_lengths() -> None:
         for button in row
         if button.callback_data
     ]
+    assert "category:all:0:DZ" in callbacks
+    assert "menu:destination" in callbacks
     assert callbacks
     assert all(len(value.encode("utf-8")) <= 64 for value in callbacks)
 
 
-def test_product_list_keyboard_uses_stable_product_ids_and_pagination() -> None:
+def test_country_keyboard_supports_worldwide_and_pagination() -> None:
+    countries = [f"C{i:02d}" for i in range(COUNTRY_PAGE_SIZE + 1)]
+    first = country_keyboard(countries, "en", 0)
+    second = country_keyboard(countries, "en", 1)
+    first_callbacks = [
+        button.callback_data
+        for row in first.inline_keyboard
+        for button in row
+        if button.callback_data
+    ]
+    second_callbacks = [
+        button.callback_data
+        for row in second.inline_keyboard
+        for button in row
+        if button.callback_data
+    ]
+    assert "country:global" in first_callbacks
+    assert "countries:1" in first_callbacks
+    assert "country:C40" in second_callbacks
+
+
+def test_product_list_keyboard_uses_stable_ids_country_and_pagination() -> None:
     products = [
         SimpleNamespace(
             id=uuid4(), title="A" * 70, base_price_minor=1234, currency="USD"
         )
     ]
-    keyboard = product_list_keyboard(products, "en", "digital", 0, PAGE_SIZE + 1)
+    keyboard = product_list_keyboard(
+        products, "en", "digital", 0, PAGE_SIZE + 1, "DZ"
+    )
     callbacks = [
         button.callback_data
         for row in keyboard.inline_keyboard
         for button in row
         if button.callback_data
     ]
-    assert f"product:{products[0].id}:digital:0" in callbacks
-    assert "category:digital:1" in callbacks
+    assert f"product:{products[0].id}:digital:0:DZ" in callbacks
+    assert "category:digital:1:DZ" in callbacks
+    assert "catalog:home:DZ" in callbacks
     assert all(len(value.encode("utf-8")) <= 64 for value in callbacks)
+
+
+def test_product_detail_back_navigation_preserves_destination() -> None:
+    keyboard = product_detail_keyboard("en", "digital", 2, "FR")
+    callbacks = [
+        button.callback_data
+        for row in keyboard.inline_keyboard
+        for button in row
+        if button.callback_data
+    ]
+    assert "category:digital:2:FR" in callbacks
+    assert "catalog:home:FR" in callbacks
 
 
 def test_product_detail_text_never_claims_checkout_is_available() -> None:
@@ -89,7 +130,6 @@ def test_translation_falls_back_to_english() -> None:
     assert tr("unknown", "catalog") == "Browse the catalog"
 
 
-
 def test_minor_unit_formatting_avoids_float_rounding() -> None:
     assert format_minor_units(0) == "0.00"
     assert format_minor_units(1) == "0.01"
@@ -97,11 +137,9 @@ def test_minor_unit_formatting_avoids_float_rounding() -> None:
     assert format_minor_units(123456789) == "1234567.89"
 
 
-
 def test_category_page_title_is_localized_and_identifies_page() -> None:
     assert category_page_title("all", 0, "en") == "All products — 1"
     assert category_page_title("digital", 1, "ar") == "رقمي — 2"
-
 
 
 def test_telegram_bot_dispatcher_imports_without_starting_polling() -> None:
@@ -109,7 +147,7 @@ def test_telegram_bot_dispatcher_imports_without_starting_polling() -> None:
 
     assert dp is not None
     assert len(dp.message.handlers) >= 4
-    assert len(dp.callback_query.handlers) >= 4
+    assert len(dp.callback_query.handlers) >= 7
 
 
 def test_account_profile_is_localized_and_uses_only_telegram_identity() -> None:
@@ -121,7 +159,7 @@ def test_account_profile_is_localized_and_uses_only_telegram_identity() -> None:
     assert "Not set" in english
 
 
-def test_main_menu_exposes_customer_account_callback() -> None:
+def test_main_menu_exposes_customer_account_and_destination_callbacks() -> None:
     for language in ("en", "ar", "fr"):
         menu = main_menu_keyboard(language)
         callbacks = [
@@ -131,3 +169,4 @@ def test_main_menu_exposes_customer_account_callback() -> None:
             if button.callback_data
         ]
         assert "menu:account" in callbacks
+        assert "menu:destination" in callbacks
