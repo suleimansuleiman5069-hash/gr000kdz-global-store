@@ -59,7 +59,7 @@ def test_category_and_main_menu_keyboards_use_valid_callback_lengths() -> None:
 
 
 def test_country_keyboard_supports_worldwide_and_pagination() -> None:
-    countries = [f"C{i:02d}" for i in range(COUNTRY_PAGE_SIZE + 1)]
+    countries = [f"{chr(65 + i // 26)}{chr(65 + i % 26)}" for i in range(COUNTRY_PAGE_SIZE + 1)]
     first = country_keyboard(countries, "en", 0)
     second = country_keyboard(countries, "en", 1)
     first_callbacks = [
@@ -76,7 +76,7 @@ def test_country_keyboard_supports_worldwide_and_pagination() -> None:
     ]
     assert "country:global" in first_callbacks
     assert "countries:1" in first_callbacks
-    assert "country:C40" in second_callbacks
+    assert "country:BO" in second_callbacks
 
 
 def test_product_list_keyboard_uses_stable_ids_country_and_pagination() -> None:
