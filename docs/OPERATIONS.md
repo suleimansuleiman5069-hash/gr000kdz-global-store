@@ -70,3 +70,12 @@ Never treat a GitHub commit or a successful container build as proof of producti
 - Changing ledger balances outside balanced double-entry helpers.
 - Applying production database migrations or releasing high-risk production changes.
 - Publishing internal company infrastructure as sellable products.
+
+
+## Database privilege verification
+
+- RLS is enabled on the customer, loyalty, ledger, order and delivery tables; public, anon and authenticated roles have no direct table access.
+- The application service role has no DELETE privilege on application tables.
+- Audit events and both financial and loyalty ledgers are append-only for the service role (SELECT/INSERT only).
+- Orders, products, digital assets, referrals, redemptions, agent applications, Telegram identities and delivery outbox allow only SELECT/INSERT/UPDATE as required.
+- Recheck these grants after any schema or role migration; do not grant broad ALL privileges to service_role.
