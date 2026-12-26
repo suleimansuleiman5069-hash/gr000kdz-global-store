@@ -140,3 +140,29 @@ async def test_database_rejects_mutation_of_posted_ledger_entries(db_session):
         select(LedgerEntry).where(LedgerEntry.transaction_id == transaction_id)
     )
     assert sum(entry.debit_minor for entry in entries.all()) == 1000
+
+
+@pytest.mark.asyncio
+async def test_database_rejects_mutation_of_posted_transaction_header(db_session):
+    posted = await post_ledger_transaction(
+        db_session,
+        idempotency_key="ledger-test-key-0004",
+        lines=[
+            LedgerLine("cash", debit_minor=1500),
+            LedgerLine("sales", credit_minor=1500),
+        ],
+    )
+    transaction_id = uuid.UUID(posted["transaction_id"])
+
+    with pytest.raises(DBAPIError):
+        async with db_session.begin():
+            await db_session.execute(
+                update(LedgerTransaction)
+                .where(LedgerTransaction.id == transaction_id)
+                .values(total_minor=1)
+            )
+
+    await db_session.rollback()
+    header = await db_session.get(LedgerTransaction, transaction_id)
+    assert header is not None
+    assert header.total_minor == 1500
