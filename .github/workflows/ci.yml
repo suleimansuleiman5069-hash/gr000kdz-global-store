@@ -60,17 +60,17 @@ jobs:
         run: pytest -q tests/test_ledger_postgres.py
       - name: Create isolated Supabase migration test database
         run: |
-          PGPASSWORD=postgres psql -h localhost -U postgres -d postgres \\
+          PGPASSWORD=postgres psql -h localhost -U postgres -d postgres \
             -v ON_ERROR_STOP=1 -c "CREATE DATABASE gr000kdz_supabase_test"
       - name: Apply existing Alembic baseline to isolated Supabase test database
         run: |
-          DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/gr000kdz_supabase_test \\
+          DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/gr000kdz_supabase_test \
             alembic upgrade 20261224_0001
       - name: Test production Supabase SQL migration on isolated PostgreSQL
         run: |
-          PGPASSWORD=postgres psql \\
-            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \\
-            -v ON_ERROR_STOP=1 \\
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
             -f supabase/migrations/20261226140000_ledger_posting_guards.sql
       - name: Verify production SQL migration behavior
         env:
