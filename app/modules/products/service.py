@@ -64,7 +64,15 @@ def is_product_available(product: Product, destination_country: str | None = Non
         return False
     if metadata.get("pricing_verified") is not True:
         return False
-    if not metadata.get("pricing_source_offer_id") or not metadata.get("pricing_verified_cost_reference"):
+    internal_digital = metadata.get("fulfillment_mode") == "internal_digital"
+    if internal_digital:
+        if (
+            product.product_type not in {"digital", "course", "script", "guide", "software"}
+            or not metadata.get("pricing_verification_reference")
+            or not metadata.get("pricing_review_reference")
+        ):
+            return False
+    elif not metadata.get("pricing_source_offer_id") or not metadata.get("pricing_verified_cost_reference"):
         return False
 
     scope = metadata.get("availability_scope")
@@ -235,23 +243,39 @@ async def product_publication_error(
     else:
         return "A verified worldwide or country-scoped market is required"
 
-    source = await get_current_supplier_offer(session, product)
-    if source is None:
-        return "A current verified offer from an active supplier is required"
-    offer, supplier = source
-    destinations = {None} if scope == "worldwide" else available - excluded
-    if not all(
-        supplier_offer_is_current(product, offer, supplier, country)
-        for country in destinations
-    ):
-        return "The verified supplier offer does not cover every advertised destination"
-
-    if product.product_type in {"digital", "course", "script", "guide", "software"}:
+    if metadata.get("fulfillment_mode") == "internal_digital":
+        if scope != "worldwide":
+            return "Internal digital assets must be explicitly worldwide"
         asset = await session.scalar(
             select(DigitalAsset).where(DigitalAsset.product_id == product.id)
         )
-        if asset is None or not asset.quality_passed or not asset.rights_cleared:
-            return "Digital asset quality and commercial-rights gates must pass"
+        if (
+            asset is None
+            or not asset.quality_passed
+            or not asset.rights_cleared
+            or not asset.content_hash
+            or not asset.storage_path
+            or not asset.storage_path.startswith("app/assets/digital/")
+        ):
+            return "Internal digital asset content, quality, rights and delivery path must be verified"
+    else:
+        source = await get_current_supplier_offer(session, product)
+        if source is None:
+            return "A current verified offer from an active supplier is required"
+        offer, supplier = source
+        destinations = {None} if scope == "worldwide" else available - excluded
+        if not all(
+            supplier_offer_is_current(product, offer, supplier, country)
+            for country in destinations
+        ):
+            return "The verified supplier offer does not cover every advertised destination"
+
+        if product.product_type in {"digital", "course", "script", "guide", "software"}:
+            asset = await session.scalar(
+                select(DigitalAsset).where(DigitalAsset.product_id == product.id)
+            )
+            if asset is None or not asset.quality_passed or not asset.rights_cleared:
+                return "Digital asset quality and commercial-rights gates must pass"
     return None
 
 
@@ -269,6 +293,20 @@ async def list_customer_products(
         if not is_product_available(product, country):
             continue
         if product_type is not None and customer_product_type(product) != product_type:
+            continue
+        if metadata_mode := (product.product_metadata or {}).get("fulfillment_mode") == "internal_digital":
+            asset = await session.scalar(
+                select(DigitalAsset).where(DigitalAsset.product_id == product.id)
+            )
+            if (
+                asset is not None
+                and asset.quality_passed
+                and asset.rights_cleared
+                and asset.content_hash
+                and asset.storage_path
+                and asset.storage_path.startswith("app/assets/digital/")
+            ):
+                eligible.append(product)
             continue
         source = await get_current_supplier_offer(session, product)
         if source is None:
@@ -347,8 +385,16 @@ def customer_product_view(product: Product) -> dict:
     pricing_verified = (
         isinstance(metadata, dict)
         and metadata.get("pricing_verified") is True
-        and bool(metadata.get("pricing_source_offer_id"))
-        and bool(metadata.get("pricing_verified_cost_reference"))
+        and (
+            (
+                metadata.get("fulfillment_mode") == "internal_digital"
+                and bool(metadata.get("pricing_verification_reference"))
+            )
+            or (
+                bool(metadata.get("pricing_source_offer_id"))
+                and bool(metadata.get("pricing_verified_cost_reference"))
+            )
+        )
     )
     return {
         "id": str(product.id),
