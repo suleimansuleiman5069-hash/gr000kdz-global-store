@@ -28,7 +28,13 @@ _MESSAGES = {
         "final_price": "Final price",
         "description": "Description",
         "no_description": "No description provided.",
-        "checkout_disabled": "Checkout and payment collection are currently disabled. Viewing this product does not create an order.",
+        "checkout_disabled": "You can create an unpaid order request. Payment and supplier fulfillment remain disabled.",
+        "create_order": "Create unpaid order",
+        "choose_country_to_order": "Choose a destination country to order",
+        "order_created": "Unpaid order recorded",
+        "order_created_detail": "Order: {order_id}\\nStatus: {status}\\nAmount: {amount} {currency}\\nPayment: unpaid. Supplier submission and delivery are disabled.",
+        "order_unavailable": "This product is no longer eligible for that destination. Refresh the catalog.",
+        "order_conflict": "This order request token conflicts with an earlier request.",
         "back_categories": "Back to categories",
         "back_products": "Back to products",
         "previous": "Previous",
@@ -73,7 +79,13 @@ _MESSAGES = {
         "final_price": "السعر النهائي",
         "description": "الوصف",
         "no_description": "لا يوجد وصف متاح.",
-        "checkout_disabled": "الطلب والدفع معطلان حالياً. استعراض المنتج لا ينشئ طلباً.",
+        "checkout_disabled": "يمكنك إنشاء طلب غير مدفوع. الدفع وتنفيذ الموردين ما زالا معطلين.",
+        "create_order": "إنشاء طلب غير مدفوع",
+        "choose_country_to_order": "اختر بلد الوجهة لإنشاء الطلب",
+        "order_created": "تم تسجيل طلب غير مدفوع",
+        "order_created_detail": "الطلب: {order_id}\\nالحالة: {status}\\nالمبلغ: {amount} {currency}\\nالدفع: غير مدفوع. إرسال الطلب للمورد والتسليم معطلان.",
+        "order_unavailable": "لم يعد المنتج مؤهلاً لهذا البلد. حدّث الكتالوج.",
+        "order_conflict": "رمز الطلب مستخدم مسبقاً مع بيانات مختلفة.",
         "back_categories": "العودة إلى الأقسام",
         "back_products": "العودة إلى المنتجات",
         "previous": "السابق",
@@ -118,7 +130,13 @@ _MESSAGES = {
         "final_price": "Prix final",
         "description": "Description",
         "no_description": "Aucune description disponible.",
-        "checkout_disabled": "Les commandes et paiements sont actuellement désactivés. Consulter ce produit ne crée aucune commande.",
+        "checkout_disabled": "Vous pouvez enregistrer une demande non payée. Le paiement et l’exécution fournisseur restent désactivés.",
+        "create_order": "Créer une commande non payée",
+        "choose_country_to_order": "Choisissez un pays de destination pour commander",
+        "order_created": "Commande non payée enregistrée",
+        "order_created_detail": "Commande : {order_id}\\nStatut : {status}\\nMontant : {amount} {currency}\\nPaiement : non payé. Soumission fournisseur et livraison désactivées.",
+        "order_unavailable": "Ce produit n’est plus éligible pour cette destination. Actualisez le catalogue.",
+        "order_conflict": "Ce jeton de commande est déjà associé à une autre demande.",
         "back_categories": "Retour aux catégories",
         "back_products": "Retour aux produits",
         "previous": "Précédent",
@@ -327,9 +345,25 @@ def product_detail_keyboard(
     category: str,
     page: int,
     destination_country: str | None = None,
+    *,
+    product_id: str | None = None,
+    request_token: str | None = None,
 ) -> InlineKeyboardMarkup:
     country = _country_token(destination_country)
-    return InlineKeyboardMarkup(inline_keyboard=[
+    rows = []
+    if destination_country is not None and product_id and request_token:
+        callback_data = f"order:{product_id}:{country}:{request_token}"
+        if len(callback_data.encode("utf-8")) > 64:
+            raise ValueError("Telegram order callback data exceeds 64 bytes")
+        rows.append([InlineKeyboardButton(
+            text=tr(language, "create_order"), callback_data=callback_data
+        )])
+    elif destination_country is None:
+        rows.append([InlineKeyboardButton(
+            text=tr(language, "choose_country_to_order"),
+            callback_data="menu:destination",
+        )])
+    rows.extend([
         [InlineKeyboardButton(
             text=tr(language, "back_products"),
             callback_data=f"category:{category_token(category)}:{page}:{country}",
@@ -338,6 +372,7 @@ def product_detail_keyboard(
             text=tr(language, "back_categories"), callback_data=f"catalog:home:{country}"
         )],
     ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def product_detail_text(product: Any, language: str) -> str:
