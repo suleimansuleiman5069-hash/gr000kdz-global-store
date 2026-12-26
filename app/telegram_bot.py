@@ -9,10 +9,11 @@ from sqlalchemy import func, select
 
 from app.core.config import settings
 from app.core.database import get_session_factory
-from app.core.models import Product
+from app.core.models import Product, TelegramUser
 from app.modules.users.service import upsert_telegram_user
 from app.telegram_ui import (
     PAGE_SIZE,
+    account_profile_text,
     category_keyboard,
     category_page_title,
     clamp_page,
@@ -156,6 +157,31 @@ async def product_detail(callback: CallbackQuery) -> None:
         await callback.message.edit_text(
             product_detail_text(product, language),
             reply_markup=product_detail_keyboard(language, return_category, return_page),
+        )
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "menu:account")
+async def menu_account(callback: CallbackQuery) -> None:
+    language = language_for(callback.from_user.language_code)
+    factory = get_session_factory()
+    async with factory() as session:
+        profile = await session.scalar(
+            select(TelegramUser).where(
+                TelegramUser.telegram_id == callback.from_user.id
+            )
+        )
+
+    if callback.message is not None:
+        if profile is None:
+            response_text = tr(language, "account_unavailable")
+        else:
+            response_text = account_profile_text(
+                profile.telegram_id, profile.username, language
+            )
+        await callback.message.edit_text(
+            response_text,
+            reply_markup=main_menu_keyboard(language),
         )
     await callback.answer()
 
