@@ -132,7 +132,15 @@ async def database_schema_is_ready() -> bool:
               AND rolcreaterole = false
               AND rolinherit = false
               AND rolbypassrls = false
+              AND rolreplication = false
           )
+          AND NOT EXISTS (
+            SELECT 1
+            FROM pg_auth_members m
+            JOIN pg_roles member_role ON member_role.oid = m.member
+            WHERE member_role.rolname = current_user
+          )
+          AND NOT has_schema_privilege(current_user, 'public', 'CREATE')
           AND NOT EXISTS (SELECT 1 FROM missing_tables)
           AND NOT EXISTS (SELECT 1 FROM missing_columns)
           AND NOT EXISTS (SELECT 1 FROM missing_indexes)
