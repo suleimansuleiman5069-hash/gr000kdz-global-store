@@ -48,12 +48,17 @@ def is_product_available(product: Product, destination_country: str | None = Non
             return not excluded_countries
         return country not in excluded_countries
     if scope == "countries":
-        return country is not None and country in available_countries
+        return (
+            country is not None
+            and country in available_countries
+            and country not in excluded_countries
+        )
     return False
 
 
 async def list_customer_products(
-    session: AsyncSession, destination_country: str | None = None,
+    session: AsyncSession,
+    destination_country: str | None = None,
     product_type: str | None = None,
 ) -> list[Product]:
     country = normalize_country_code(destination_country)
@@ -69,7 +74,9 @@ async def list_customer_products(
 
 
 async def get_customer_product_by_id(
-    session: AsyncSession, product_id: UUID, destination_country: str | None = None,
+    session: AsyncSession,
+    product_id: UUID,
+    destination_country: str | None = None,
 ) -> Product | None:
     product = await session.scalar(
         select(Product).where(Product.id == product_id, Product.status == "published")
@@ -80,7 +87,9 @@ async def get_customer_product_by_id(
 
 
 async def get_customer_product_by_sku(
-    session: AsyncSession, sku: str, destination_country: str | None = None,
+    session: AsyncSession,
+    sku: str,
+    destination_country: str | None = None,
 ) -> Product | None:
     product = await session.scalar(
         select(Product).where(Product.sku == sku, Product.status == "published")
