@@ -111,6 +111,8 @@ jobs:
           node-version: "22"
       - name: Install Cloudflare toolchain
         run: npm install --no-audit --no-fund
+      - name: Audit Cloudflare npm toolchain
+        run: npm audit --audit-level=high
       - name: Generate Cloudflare runtime types
         run: npx wrangler types
       - name: Type-check Worker gateway
