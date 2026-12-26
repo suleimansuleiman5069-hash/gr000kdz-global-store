@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS public.supplier_offers (
   supplier_cost_minor bigint NOT NULL CHECK (supplier_cost_minor > 0),
   shipping_cost_minor bigint NOT NULL DEFAULT 0 CHECK (shipping_cost_minor >= 0),
   mandatory_fees_minor bigint NOT NULL DEFAULT 0 CHECK (mandatory_fees_minor >= 0),
-  currency varchar(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+  currency varchar(3) NOT NULL CHECK (currency = 'USD'),
   availability_scope varchar(16) NOT NULL CHECK (availability_scope IN ('worldwide', 'countries')),
   available_countries jsonb NOT NULL DEFAULT '[]'::jsonb,
   excluded_countries jsonb NOT NULL DEFAULT '[]'::jsonb,
