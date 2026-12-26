@@ -150,6 +150,13 @@ async def test_telegram_order_is_unpaid_and_idempotent() -> None:
                     destination_country="FR",
                     request_token=unavailable_token,
                 )
+            rejected_order = await session.scalar(
+                select(Order).where(
+                    Order.idempotency_key == f"telegram:{telegram_id}:{unavailable_token}"
+                )
+            )
+            assert rejected_order is None
+            await session.rollback()
 
         async with factory() as session:
             order = await session.scalar(
