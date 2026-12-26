@@ -136,6 +136,13 @@ async def database_schema_is_ready() -> bool:
           AND NOT has_table_privilege(current_user, 'public.products', 'DELETE')
           AND NOT has_table_privilege(current_user, 'public.digital_assets', 'DELETE')
           AND NOT has_table_privilege(current_user, 'public.digital_delivery_outbox', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.telegram_users', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.referrals', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.loyalty_ledger_entries', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.loyalty_monthly_notices', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.reward_redemptions', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.agent_applications', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.idempotency_records', 'DELETE')
           AS ready
         """
     )
