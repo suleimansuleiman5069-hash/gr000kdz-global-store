@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
+from app.core.order_guardian import initial_order_states
 from app.core.models import AuditEvent, Order
 from app.core.security import require_admin
 from app.modules.products.service import get_customer_product_by_sku, normalize_country_code
@@ -59,23 +60,37 @@ async def create_order(payload: OrderCreate, session: AsyncSession = Depends(get
             detail="Product not found or not verified for the destination country",
         )
 
+    initial_states = initial_order_states()
     order = Order(
         idempotency_key=payload.idempotency_key, product_sku=product.sku,
         supplier_id=None, destination_country=country,
-        status="pending_payment", amount_minor=product.base_price_minor,
+        status=initial_states[-1].value, amount_minor=product.base_price_minor,
         currency=product.currency, payment_status="unpaid",
         order_metadata={"request_hash": request_hash, "payment_provider": None},
     )
     session.add(order)
     session.add(AuditEvent(
-        actor_id="admin_api", action="order.created_unpaid", resource_type="order",
+        actor_id="admin_api", action="order.created", resource_type="order",
         resource_id=payload.idempotency_key,
         event_metadata={
             "product_sku": product.sku,
             "destination_country": country,
             "payment_status": "unpaid",
+            "status": initial_states[0].value,
         },
     ))
+    for source_state, target_state in zip(initial_states, initial_states[1:]):
+        session.add(AuditEvent(
+            actor_id="order_guardian",
+            action="order.state.transitioned",
+            resource_type="order",
+            resource_id=payload.idempotency_key,
+            event_metadata={
+                "from_status": source_state.value,
+                "to_status": target_state.value,
+                "evidence": "verified_product_price_and_destination",
+            },
+        ))
     try:
         await session.commit()
     except IntegrityError:
