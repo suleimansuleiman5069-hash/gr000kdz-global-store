@@ -12,6 +12,10 @@ _MESSAGES = {
     "en": {
         "welcome": "Welcome to GR000KdZ Global Marketplace.\nBrowse the published catalog below.",
         "catalog": "Browse the catalog",
+        "account": "My account",
+        "account_unavailable": "Your account profile is not available yet. Send /start to initialize it.",
+        "account_profile": "Your Telegram profile\\nTelegram ID: {telegram_id}\\nUsername: {username}",
+        "username_not_set": "Not set",
         "categories": "Choose a category:",
         "all_products": "All products",
         "empty": "No published products are available in this category yet.",
@@ -41,6 +45,10 @@ _MESSAGES = {
     "ar": {
         "welcome": "مرحباً بك في GR000KdZ Global Marketplace.\nتصفح المنتجات المنشورة أدناه.",
         "catalog": "تصفح الكتالوج",
+        "account": "حسابي",
+        "account_unavailable": "ملف حسابك غير متاح حالياً. أرسل /start لتهيئته.",
+        "account_profile": "ملفك على Telegram\\nمعرّف Telegram: {telegram_id}\\nاسم المستخدم: {username}",
+        "username_not_set": "غير محدد",
         "categories": "اختر القسم:",
         "all_products": "جميع المنتجات",
         "empty": "لا توجد منتجات منشورة في هذا القسم حالياً.",
@@ -70,6 +78,10 @@ _MESSAGES = {
     "fr": {
         "welcome": "Bienvenue sur GR000KdZ Global Marketplace.\nConsultez le catalogue publié ci-dessous.",
         "catalog": "Parcourir le catalogue",
+        "account": "Mon compte",
+        "account_unavailable": "Votre profil n’est pas encore disponible. Envoyez /start pour l’initialiser.",
+        "account_profile": "Votre profil Telegram\\nID Telegram : {telegram_id}\\nNom d’utilisateur : {username}",
+        "username_not_set": "Non défini",
         "categories": "Choisissez une catégorie :",
         "all_products": "Tous les produits",
         "empty": "Aucun produit publié dans cette catégorie pour le moment.",
@@ -138,6 +150,7 @@ def category_keyboard(categories: Sequence[str], language: str) -> InlineKeyboar
 def main_menu_keyboard(language: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=tr(language, "catalog"), callback_data="catalog:home")],
+        [InlineKeyboardButton(text=tr(language, "account"), callback_data="menu:account")],
         [
             InlineKeyboardButton(text=tr(language, "status"), callback_data="menu:status"),
             InlineKeyboardButton(text=tr(language, "support"), callback_data="menu:support"),
@@ -211,4 +224,12 @@ def product_detail_text(product: Any, language: str) -> str:
         f"{tr(language, 'price')}: {price}\n\n"
         f"{tr(language, 'description')}:\n{description}\n\n"
         f"{tr(language, 'checkout_disabled')}"
+    )
+
+
+def account_profile_text(telegram_id: int, username: str | None, language: str) -> str:
+    display_username = f"@{username}" if username else tr(language, "username_not_set")
+    return tr(language, "account_profile").format(
+        telegram_id=telegram_id,
+        username=display_username,
     )
