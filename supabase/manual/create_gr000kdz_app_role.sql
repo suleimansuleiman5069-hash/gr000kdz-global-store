@@ -97,6 +97,19 @@ BEGIN
     RAISE EXCEPTION 'gr000kdz_app must not bypass row-level security';
   END IF;
 
+  IF (SELECT rolreplication FROM pg_roles WHERE rolname = 'gr000kdz_app') THEN
+    RAISE EXCEPTION 'gr000kdz_app must not have replication privileges';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_auth_members m
+    JOIN pg_roles member_role ON member_role.oid = m.member
+    WHERE member_role.rolname = 'gr000kdz_app'
+  ) THEN
+    RAISE EXCEPTION 'gr000kdz_app must not inherit membership in other roles';
+  END IF;
+
   IF (
     SELECT count(*) FROM pg_policies
     WHERE schemaname = 'public' AND 'gr000kdz_app' = ANY(roles)
