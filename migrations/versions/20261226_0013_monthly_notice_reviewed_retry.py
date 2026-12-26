@@ -5,7 +5,6 @@ Revises: 20261226_0012
 Create Date: 2026-12-26
 """
 from alembic import op
-import sqlalchemy as sa
 
 revision = "20261226_0013"
 down_revision = "20261226_0012"
