@@ -4,6 +4,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,6 +15,10 @@ from app.core.security import require_admin
 from app.modules.digital_delivery.service import retry_pending_digital_deliveries
 
 router = APIRouter(prefix="/fulfillment", tags=["fulfillment"])
+
+
+class RequeueDigitalDeliveryRequest(BaseModel):
+    reconciliation_reference: str = Field(min_length=8, max_length=255)
 
 
 @router.post("/admin/retry-digital-deliveries", dependencies=[Depends(require_admin)])
@@ -54,6 +59,7 @@ async def list_digital_deliveries(
 )
 async def requeue_digital_delivery(
     order_id: UUID,
+    payload: RequeueDigitalDeliveryRequest,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     row = await session.scalar(
@@ -83,7 +89,10 @@ async def requeue_digital_delivery(
         action="digital_delivery.requeued",
         resource_type="order",
         resource_id=str(order_id),
-        event_metadata={"previous_delivery_status": previous_status},
+        event_metadata={
+            "previous_delivery_status": previous_status,
+            "reconciliation_reference": payload.reconciliation_reference,
+        },
     ))
     await session.commit()
     return {"order_id": str(order_id), "status": row.status}
