@@ -66,7 +66,8 @@ async def get_telegram_order_detail(
     )).all()
     status_order = {
         "CREATED": 0, "PRICE_VALIDATED": 1, "PAYMENT_PENDING": 2,
-        "PAYMENT_CONFIRMED": 3, "SUPPLIER_SUBMITTED": 4, "PROCESSING": 5,
+        "PAYMENT_CONFIRMED": 3, "DIGITAL_DELIVERY_PENDING": 4,
+        "SUPPLIER_SUBMITTED": 4, "PROCESSING": 5,
         "COMPLETED": 6, "FAILED": 7, "REFUND_PENDING": 8, "REFUNDED": 9,
     }
     timeline = []
@@ -164,7 +165,8 @@ async def create_telegram_unpaid_order(
             "payment_provider": None,
             "payment_enabled": False,
             "supplier_submission_enabled": False,
-            "fulfillment_enabled": False,
+            "fulfillment_mode": (product.product_metadata or {}).get("fulfillment_mode", "supplier"),
+            "fulfillment_enabled": (product.product_metadata or {}).get("fulfillment_mode") == "internal_digital",
         },
     )
 
