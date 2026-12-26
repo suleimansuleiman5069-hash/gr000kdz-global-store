@@ -128,6 +128,18 @@ BEGIN
     RAISE EXCEPTION 'gr000kdz_app must not create objects in the public schema';
   END IF;
 
+  IF EXISTS (
+    SELECT 1
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    JOIN pg_roles owner_role ON owner_role.oid = c.relowner
+    WHERE n.nspname = 'public'
+      AND c.relkind = 'r'
+      AND owner_role.rolname = 'gr000kdz_app'
+  ) THEN
+    RAISE EXCEPTION 'gr000kdz_app must not own application tables or bypass their RLS policies';
+  END IF;
+
   IF (
     SELECT count(*) FROM pg_policies
     WHERE schemaname = 'public' AND 'gr000kdz_app' = ANY(roles)
