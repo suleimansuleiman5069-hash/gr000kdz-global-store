@@ -235,39 +235,47 @@ BEGIN
     WHERE tgname = 'ledger_entries_immutable_trg'
       AND tgrelid = 'public.ledger_entries'::regclass
   ) THEN
-    CREATE TRIGGER ledger_entries_immutable_trg
-    BEFORE UPDATE OR DELETE ON public.ledger_entries
-    FOR EACH ROW
-    EXECUTE FUNCTION public.reject_ledger_entry_mutation();
+    EXECUTE $cmd$
+      CREATE TRIGGER ledger_entries_immutable_trg
+      BEFORE UPDATE OR DELETE ON public.ledger_entries
+      FOR EACH ROW
+      EXECUTE FUNCTION public.reject_ledger_entry_mutation()
+    $cmd$;
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_trigger
     WHERE tgname = 'ledger_transactions_immutable_trg'
       AND tgrelid = 'public.ledger_transactions'::regclass
   ) THEN
-    CREATE TRIGGER ledger_transactions_immutable_trg
-    BEFORE UPDATE OR DELETE ON public.ledger_transactions
-    FOR EACH ROW
-    EXECUTE FUNCTION public.reject_ledger_entry_mutation();
+    EXECUTE $cmd$
+      CREATE TRIGGER ledger_transactions_immutable_trg
+      BEFORE UPDATE OR DELETE ON public.ledger_transactions
+      FOR EACH ROW
+      EXECUTE FUNCTION public.reject_ledger_entry_mutation()
+    $cmd$;
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_trigger
     WHERE tgname = 'ledger_entries_no_truncate_trg'
       AND tgrelid = 'public.ledger_entries'::regclass
   ) THEN
-    CREATE TRIGGER ledger_entries_no_truncate_trg
-    BEFORE TRUNCATE ON public.ledger_entries
-    FOR EACH STATEMENT
-    EXECUTE FUNCTION public.reject_ledger_entry_mutation();
+    EXECUTE $cmd$
+      CREATE TRIGGER ledger_entries_no_truncate_trg
+      BEFORE TRUNCATE ON public.ledger_entries
+      FOR EACH STATEMENT
+      EXECUTE FUNCTION public.reject_ledger_entry_mutation()
+    $cmd$;
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_trigger
     WHERE tgname = 'ledger_transactions_no_truncate_trg'
       AND tgrelid = 'public.ledger_transactions'::regclass
   ) THEN
-    CREATE TRIGGER ledger_transactions_no_truncate_trg
-    BEFORE TRUNCATE ON public.ledger_transactions
-    FOR EACH STATEMENT
-    EXECUTE FUNCTION public.reject_ledger_entry_mutation();
+    EXECUTE $cmd$
+      CREATE TRIGGER ledger_transactions_no_truncate_trg
+      BEFORE TRUNCATE ON public.ledger_transactions
+      FOR EACH STATEMENT
+      EXECUTE FUNCTION public.reject_ledger_entry_mutation()
+    $cmd$;
   END IF;
 END $$;
