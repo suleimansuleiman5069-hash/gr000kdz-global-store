@@ -160,7 +160,7 @@ def product_list_keyboard(
     for product in products:
         label = f"{product.title[:38]} — {format_minor_units(product.base_price_minor)} {product.currency}"
         rows.append([InlineKeyboardButton(
-            text=label[:60], callback_data=f"product:{product.id}:{page}"
+            text=label[:60], callback_data=f"product:{product.id}:{category}:{page}"
         )])
 
     navigation = []
