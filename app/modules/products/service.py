@@ -93,7 +93,9 @@ async def list_customer_countries(session: AsyncSession) -> list[str]:
             continue
         if metadata.get("availability_scope") != "countries":
             continue
-        countries.update(_country_codes(metadata.get("available_countries")))
+        available = _country_codes(metadata.get("available_countries"))
+        excluded = _country_codes(metadata.get("excluded_countries"))
+        countries.update(available - excluded)
     return sorted(countries)
 
 
