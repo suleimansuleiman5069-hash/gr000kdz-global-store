@@ -29,7 +29,7 @@ class ProductCreate(BaseModel):
     description: str | None = None
     product_type: str = Field(min_length=3, max_length=32)
     base_price_minor: int = Field(ge=0, le=MAX_MINOR_UNITS)
-    currency: str = Field(default="USD", min_length=3, max_length=3)
+    currency: str = Field(default="USD", pattern="^[A-Za-z]{3}$")
 
     @field_validator("product_type")
     @classmethod
@@ -43,7 +43,11 @@ class ProductPriceUpdate(BaseModel):
     supplier_cost_minor: int = Field(ge=0, le=MAX_MINOR_UNITS)
     shipping_cost_minor: int = Field(ge=0, le=MAX_MINOR_UNITS)
     fees_minor: int = Field(ge=0, le=MAX_MINOR_UNITS, description="Combined payment, FX, tax, and other mandatory fees")
-    minimum_profit_rate: Decimal = Field(default=Decimal(str(settings.minimum_profit_rate)), ge=0, lt=1)
+    minimum_profit_rate: Decimal = Field(
+        default=Decimal(str(settings.minimum_profit_rate)),
+        ge=Decimal(str(settings.minimum_profit_rate)),
+        lt=1,
+    )
     currency: str = Field(default="USD", pattern="^[A-Za-z]{3}$")
     costs_reviewed: Literal[True]
     cost_review_reference: str = Field(min_length=3, max_length=120)
