@@ -203,3 +203,14 @@ def test_global_product_categories_have_arabic_and_french_labels() -> None:
     assert "بطاقات الألعاب" in arabic_labels
     assert "Comptes Telegram" in french_labels
     assert "Cartes de jeu" in french_labels
+
+
+def test_guide_subtype_is_displayed_as_guide_not_generic_digital() -> None:
+    product = SimpleNamespace(
+        title="Guide", product_type="digital",
+        product_metadata={"display_type": "guide"},
+        description="Description", base_price_minor=1000, currency="USD",
+    )
+    text = product_detail_text(product, "en")
+    assert "Category: Guides" in text
+    assert "Final price: 10.00 USD" in text
