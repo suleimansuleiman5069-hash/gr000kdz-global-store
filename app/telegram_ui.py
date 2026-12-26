@@ -656,10 +656,11 @@ def order_detail_keyboard(
 
 def order_detail_text(order: dict[str, Any], language: str) -> str:
     order_id = str(order["id"])
+    destination = "Worldwide" if order["destination_country"] == "WW" else order["destination_country"]
     lines = [
         tr(language, "order_detail_header").format(order_id=order_id[:8]),
         f'{tr(language, "order_sku")}: {order["product_sku"]}',
-        f'{tr(language, "order_destination")}: {order["destination_country"]}',
+        f'{tr(language, "order_destination")}: {destination}',
         f'{tr(language, "order_total")}: {format_minor_units(order["amount_minor"])} {order["currency"]}',
         f'{tr(language, "order_status")}: {order["status"]}',
         f'{tr(language, "order_payment")}: {order["payment_status"]}',
