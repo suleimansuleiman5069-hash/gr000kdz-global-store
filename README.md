@@ -21,7 +21,7 @@ Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 - Payments and shipping intentionally disabled.
 - Cloudflare and Telegram administrative deployment remain deferred.
 
-The ledger API records internal accounting journal entries only. It does not capture, transfer, settle, refund, or verify money. Its PostgreSQL hardening migration is part of the current feature branch and must be reviewed and applied through an authorized database migration before production use.
+The ledger API records internal accounting journal entries only. It does not capture, transfer, settle, refund, or verify money. The production Supabase SQL migration is `supabase/migrations/20261226140000_ledger_posting_guards.sql`; it is included in this branch but has not been applied. The Alembic migration under `migrations/versions` is for isolated/self-hosted databases and CI, not the current Supabase production project.
 
 The existing Cloudflare Worker is a separate deployed edge surface. Changes on this branch do not change that Worker until a separately authorized deployment is performed.
 
