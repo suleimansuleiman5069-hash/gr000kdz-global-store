@@ -60,3 +60,16 @@ def test_digital_product_publishability_requires_all_commercial_gates() -> None:
     product.product_metadata["available_countries"] = ["DZ"]
     asset.rights_cleared = False
     assert not _is_publishable(product, asset)
+
+
+
+def test_digital_factory_accepts_software_as_a_rights_gated_digital_product() -> None:
+    from app.modules.digital_factory.router import ProductDraft
+
+    draft = ProductDraft(
+        sku="soft-001",
+        title="Productivity Software",
+        product_type="software",
+        license_type="commercially_licensed",
+    )
+    assert draft.product_type == "software"
