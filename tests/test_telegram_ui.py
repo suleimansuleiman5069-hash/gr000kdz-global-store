@@ -5,6 +5,7 @@ from app.telegram_ui import (
     PAGE_SIZE,
     category_keyboard,
     clamp_page,
+    format_minor_units,
     language_for,
     main_menu_keyboard,
     product_detail_text,
@@ -63,7 +64,7 @@ def test_product_list_keyboard_uses_stable_product_ids_and_pagination() -> None:
         for button in row
         if button.callback_data
     ]
-    assert f"product:{products[0].id}" in callbacks
+    assert f"product:{products[0].id}:0" in callbacks
     assert "category:digital:1" in callbacks
     assert all(len(value.encode("utf-8")) <= 64 for value in callbacks)
 
@@ -84,3 +85,11 @@ def test_product_detail_text_never_claims_checkout_is_available() -> None:
 
 def test_translation_falls_back_to_english() -> None:
     assert tr("unknown", "catalog") == "Browse the catalog"
+
+
+
+def test_minor_unit_formatting_avoids_float_rounding() -> None:
+    assert format_minor_units(0) == "0.00"
+    assert format_minor_units(1) == "0.01"
+    assert format_minor_units(10925) == "109.25"
+    assert format_minor_units(123456789) == "1234567.89"
