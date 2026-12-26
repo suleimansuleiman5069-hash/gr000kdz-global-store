@@ -37,7 +37,8 @@ jobs:
       - name: Run production release test gate
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          pip install -e ".[dev]" pip-audit
+          ruff check app tests migrations --output-format=concise
           pytest -q
           pip-audit --skip-editable
       - uses: actions/setup-node@v4
