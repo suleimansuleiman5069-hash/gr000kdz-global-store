@@ -15,6 +15,7 @@ from app.modules.products.service import (
     list_customer_countries,
     list_customer_products,
     normalize_country_code,
+    PRODUCT_TYPES,
 )
 from app.modules.users.service import upsert_telegram_user
 from app.telegram_ui import (
@@ -33,9 +34,6 @@ from app.telegram_ui import (
 )
 
 dp = Dispatcher()
-_VALID_PRODUCT_TYPES = {"digital", "physical", "service", "course", "script"}
-
-
 def _country_from_token(token: str) -> str | None:
     return None if token == "WW" else normalize_country_code(token)
 
@@ -186,7 +184,7 @@ async def category_page(callback: CallbackQuery) -> None:
         country = _country_from_token(token)
         if requested_page < 0 or requested_page > 100_000:
             raise ValueError("invalid page")
-        if category != "all" and category not in _VALID_PRODUCT_TYPES:
+        if category != "all" and category not in PRODUCT_TYPES:
             raise ValueError("invalid category")
     except (ValueError, IndexError):
         await callback.answer("Invalid catalog navigation.", show_alert=True)
