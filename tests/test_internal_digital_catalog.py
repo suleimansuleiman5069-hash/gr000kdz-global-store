@@ -35,7 +35,7 @@ def test_internal_digital_products_are_available_worldwide_without_supplier_offe
     product = _internal_product()
     assert is_product_available(product, "WW")
     assert is_product_available(product, "DZ")
-    assert not is_product_available(product, "US") is False
+    assert is_product_available(product, "US")
 
 
 def test_internal_digital_customer_view_uses_existing_published_price():
