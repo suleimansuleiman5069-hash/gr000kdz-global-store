@@ -39,12 +39,13 @@ Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 
 - `GET /payments/status` — reports whether payments are ready.
 - `POST /payments/invoice` — creates a NOWPayments invoice from the stored order amount and currency; administrative authentication is required. Telegram checkout uses the same service with Telegram order ownership enforced.
-- `POST /payments/ipn` — NOWPayments IPN endpoint. Verifies the recursively sorted JSON payload signature (`x-nowpayments-sig`, HMAC-SHA512), exact order amount/currency, and the stored invoice state before any state change. Checkout remains disabled unless the production environment variable `PAYMENTS_ENABLED=true` is explicitly set.
+- `POST /payments/ipn` — NOWPayments IPN endpoint. Verifies the recursively sorted JSON payload signature (`x-nowpayments-sig`, HMAC-SHA512), exact order amount/currency, and the stored invoice state before any state change. Checkout is fail-closed: `PAYMENTS_ENABLED=true` and provider secrets are insufficient; the separate double-entry posting gate is also required. That posting integration is not yet implemented, so production checkout must remain disabled.
 
 Activation requires:
 
 ```
-PAYMENTS_ENABLED=true
+PAYMENTS_ENABLED=false
+PAYMENT_LEDGER_POSTING_ENABLED=false
 NOWPAYMENTS_API_KEY=...
 NOWPAYMENTS_IPN_SECRET=...
 NOWPAYMENTS_IPN_CALLBACK_URL=https://your-domain/payments/ipn
@@ -96,7 +97,7 @@ Optional bot runtime:
 
 Payments (optional):
 
-- `PAYMENTS_ENABLED`, `NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`, `NOWPAYMENTS_IPN_CALLBACK_URL`.
+- `PAYMENTS_ENABLED`, `PAYMENT_LEDGER_POSTING_ENABLED` (must remain false until payment capture, delivery recognition and refund journals are integrated and tested), `NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`, `NOWPAYMENTS_IPN_CALLBACK_URL`.
 
 Set `CORS_ALLOWED_ORIGINS` to exact trusted frontend origins. Do not use wildcard origins in production.
 
