@@ -14,6 +14,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.models import Product
 
 _COUNTRY_CODE = re.compile(r"^[A-Z]{2}$")
+PRODUCT_TYPES = frozenset({
+    "digital", "physical", "service", "course", "script", "guide",
+    "telegram_account", "game_card", "connectivity", "mobile_topup",
+    "internet_topup", "chat_service", "binance_service", "subscription",
+    "software", "other",
+})
 
 
 def normalize_country_code(country_code: str | None) -> str | None:
