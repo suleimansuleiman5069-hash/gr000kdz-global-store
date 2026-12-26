@@ -32,7 +32,7 @@ class OrderTransitionAuthorizationError(PermissionError):
 _ALLOWED_TRANSITIONS: dict[OrderStatus, frozenset[OrderStatus]] = {
     OrderStatus.CREATED: frozenset({OrderStatus.PRICE_VALIDATED, OrderStatus.FAILED}),
     OrderStatus.PRICE_VALIDATED: frozenset({OrderStatus.PAYMENT_PENDING, OrderStatus.FAILED}),
-    OrderStatus.PAYMENT_PENDING: frozenset({OrderStatus.PAYMENT_CONFIRMED, OrderStatus.FAILED}),
+    OrderStatus.PAYMENT_PENDING: frozenset({OrderStatus.PAYMENT_CONFIRMED, OrderStatus.FAILED, OrderStatus.REFUND_PENDING}),
     OrderStatus.PAYMENT_CONFIRMED: frozenset(
         {
             OrderStatus.DIGITAL_DELIVERY_PENDING,
