@@ -41,6 +41,55 @@ def _order_view(order: Order) -> dict:
     }
 
 
+async def get_telegram_order_detail(
+    session: AsyncSession,
+    *,
+    telegram_id: int,
+    order_id: UUID,
+) -> dict | None:
+    """Return only the authenticated customer's order and a sanitized timeline."""
+    order = await session.scalar(
+        select(Order).where(Order.id == order_id, Order.telegram_id == telegram_id)
+    )
+    if order is None:
+        return None
+
+    events = (await session.scalars(
+        select(AuditEvent)
+        .where(
+            AuditEvent.resource_type == "order",
+            AuditEvent.resource_id == str(order.id),
+            AuditEvent.action.in_(("order.created", "order.state.transitioned", "payment.confirmed")),
+        )
+        .order_by(AuditEvent.created_at.asc(), AuditEvent.id.asc())
+        .limit(20)
+    )).all()
+    status_order = {
+        "CREATED": 0, "PRICE_VALIDATED": 1, "PAYMENT_PENDING": 2,
+        "PAYMENT_CONFIRMED": 3, "SUPPLIER_SUBMITTED": 4, "PROCESSING": 5,
+        "COMPLETED": 6, "FAILED": 7, "REFUND_PENDING": 8, "REFUNDED": 9,
+    }
+    timeline = []
+    for event in events:
+        metadata = event.event_metadata if isinstance(event.event_metadata, dict) else {}
+        status = metadata.get("to_status") or metadata.get("status")
+        if event.action == "payment.confirmed":
+            status = "PAYMENT_CONFIRMED"
+        if isinstance(status, str):
+            sequence = metadata.get("sequence")
+            if not isinstance(sequence, int):
+                sequence = status_order.get(status, 1_000_000)
+            timeline.append({
+                "status": status,
+                "created_at": event.created_at.isoformat() if event.created_at else None,
+                "sequence": sequence,
+            })
+    timeline.sort(key=lambda item: (item["created_at"] or "", item["sequence"]))
+    for item in timeline:
+        item.pop("sequence", None)
+    return {**_order_view(order), "timeline": timeline}
+
+
 async def create_telegram_unpaid_order(
     session: AsyncSession,
     *,
