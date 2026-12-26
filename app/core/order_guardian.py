@@ -91,3 +91,15 @@ def validate_order_transition(
         )
 
     return target_status
+
+
+
+def initial_order_states() -> tuple[OrderStatus, OrderStatus, OrderStatus]:
+    """Return the validated initial order lifecycle through PAYMENT_PENDING."""
+    price_validated = validate_order_transition(
+        OrderStatus.CREATED, OrderStatus.PRICE_VALIDATED
+    )
+    payment_pending = validate_order_transition(
+        price_validated, OrderStatus.PAYMENT_PENDING
+    )
+    return OrderStatus.CREATED, price_validated, payment_pending
