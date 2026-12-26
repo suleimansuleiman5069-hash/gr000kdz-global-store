@@ -144,6 +144,27 @@ async def database_schema_is_ready() -> bool:
           AND NOT EXISTS (SELECT 1 FROM missing_tables)
           AND NOT EXISTS (SELECT 1 FROM missing_columns)
           AND NOT EXISTS (SELECT 1 FROM missing_indexes)
+          AND (
+            SELECT count(*)
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public'
+              AND c.relkind = 'r'
+              AND c.relrowsecurity = true
+              AND c.relname = ANY(ARRAY[
+                'agent_applications', 'audit_events', 'digital_assets',
+                'digital_delivery_outbox', 'idempotency_records', 'ledger_accounts',
+                'ledger_entries', 'ledger_transactions', 'loyalty_ledger_entries',
+                'loyalty_monthly_notices', 'orders', 'products', 'referrals',
+                'reward_redemptions', 'suppliers', 'telegram_users'
+              ])
+          ) = 16
+          AND (
+            SELECT count(*)
+            FROM pg_policies
+            WHERE schemaname = 'public'
+              AND 'gr000kdz_app' = ANY(roles)
+          ) = 16
           AND EXISTS (
             SELECT 1
             FROM public.digital_assets a
