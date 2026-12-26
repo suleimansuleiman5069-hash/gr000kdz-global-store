@@ -464,7 +464,7 @@ class LoyaltyMonthlyNotice(Base):
         UniqueConstraint("telegram_id", "cycle_month", name="uq_loyalty_monthly_notice_user_cycle"),
         CheckConstraint("points_snapshot > 0", name="loyalty_notice_positive_points_ck"),
         CheckConstraint(
-            "status IN ('sending','sent','failed')",
+            "status IN ('sending','sent','failed','retry_pending')",
             name="loyalty_notice_status_ck",
         ),
         CheckConstraint(
