@@ -48,6 +48,8 @@ def test_worldwide_exclusions_require_a_known_destination() -> None:
         "availability_verified": True,
         "availability_verification_reference": "market-check-2026-001",
         "pricing_verified": True,
+        "pricing_source_offer_id": "offer-verified-001",
+        "pricing_verified_cost_reference": "supplier-check-001",
         "availability_scope": "worldwide",
         "excluded_countries": ["US"],
     })
