@@ -32,6 +32,16 @@ def test_orders_and_assets_have_database_level_product_integrity() -> None:
     assert "suppliers.id" in offer_supplier_fks
 
 
+def test_orders_link_to_minimal_telegram_identity() -> None:
+    telegram_column = Order.__table__.c.telegram_id
+    assert telegram_column.nullable is True
+    assert {
+        fk.target_fullname for fk in telegram_column.foreign_keys
+    } == {"telegram_users.telegram_id"}
+    indexes = {index.name for index in Order.__table__.indexes}
+    assert "ix_orders_telegram_id_created_at" in indexes
+
+
 def test_new_suppliers_default_to_inactive() -> None:
     assert Supplier.__table__.c.active.default.arg is False
 
