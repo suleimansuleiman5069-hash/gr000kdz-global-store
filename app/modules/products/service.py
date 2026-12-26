@@ -73,6 +73,27 @@ async def list_customer_products(
     ]
 
 
+async def list_customer_countries(session: AsyncSession) -> list[str]:
+    statement = select(Product).where(Product.status == "published")
+    products = (await session.scalars(statement)).all()
+    countries: set[str] = set()
+    for product in products:
+        metadata = product.product_metadata or {}
+        if metadata.get("availability_verified") is not True:
+            continue
+        if metadata.get("availability_scope") != "countries":
+            continue
+        for raw_code in metadata.get("available_countries", []):
+            if isinstance(raw_code, str):
+                try:
+                    country = normalize_country_code(raw_code)
+                except ValueError:
+                    continue
+                if country:
+                    countries.add(country)
+    return sorted(countries)
+
+
 async def get_customer_product_by_id(
     session: AsyncSession,
     product_id: UUID,
