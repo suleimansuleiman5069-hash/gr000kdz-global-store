@@ -144,6 +144,7 @@ async def deliver_pending_digital_order(
         select(DigitalDeliveryOutbox)
         .where(DigitalDeliveryOutbox.order_id == order_id)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if outbox is None:
         return False
@@ -273,8 +274,8 @@ async def retry_pending_digital_deliveries(
     *,
     limit: int = 20,
 ) -> dict[str, int]:
-    rows = (await session.scalars(
-        select(DigitalDeliveryOutbox)
+    order_ids = (await session.scalars(
+        select(DigitalDeliveryOutbox.order_id)
         .where(
             DigitalDeliveryOutbox.status == "pending",
             DigitalDeliveryOutbox.attempts < _MAX_DELIVERY_ATTEMPTS,
@@ -284,9 +285,9 @@ async def retry_pending_digital_deliveries(
     )).all()
     sent = 0
     failed = 0
-    for row in rows:
-        if await deliver_pending_digital_order(session, order_id=row.order_id):
+    for order_id in order_ids:
+        if await deliver_pending_digital_order(session, order_id=order_id):
             sent += 1
         else:
             failed += 1
-    return {"checked": len(rows), "sent": sent, "pending_or_failed": failed}
+    return {"checked": len(order_ids), "sent": sent, "pending_or_failed": failed}
