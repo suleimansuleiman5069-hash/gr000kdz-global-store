@@ -37,7 +37,10 @@ def _is_publishable(product: Product, asset: DigitalAsset | None) -> bool:
     metadata = product.product_metadata or {}
     if not isinstance(metadata, dict):
         return False
-    availability_verified = metadata.get("availability_verified") is True
+    availability_verified = (
+        metadata.get("availability_verified") is True
+        and bool(metadata.get("availability_verification_reference"))
+    )
     scope = metadata.get("availability_scope")
     countries = metadata.get("available_countries")
     exclusions = metadata.get("excluded_countries")
