@@ -41,6 +41,15 @@ def _country_codes(value: object) -> set[str]:
     }
 
 
+def customer_product_type(product: Product) -> str:
+    metadata = product.product_metadata or {}
+    if isinstance(metadata, dict):
+        display_type = metadata.get("display_type")
+        if isinstance(display_type, str) and display_type in PRODUCT_TYPES:
+            return display_type
+    return product.product_type
+
+
 def is_product_available(product: Product, destination_country: str | None = None) -> bool:
     metadata = product.product_metadata or {}
     if not isinstance(metadata, dict):
@@ -75,13 +84,12 @@ async def list_customer_products(
 ) -> list[Product]:
     country = normalize_country_code(destination_country)
     statement = select(Product).where(Product.status == "published")
-    if product_type:
-        statement = statement.where(Product.product_type == product_type)
     statement = statement.order_by(Product.title.asc(), Product.sku.asc())
     products = (await session.scalars(statement)).all()
     return [
         product for product in products
         if is_product_available(product, country)
+        and (product_type is None or customer_product_type(product) == product_type)
     ]
 
 
@@ -137,7 +145,7 @@ def customer_product_view(product: Product) -> dict:
         "sku": product.sku,
         "title": product.title,
         "description": product.description,
-        "product_type": product.product_type,
+        "product_type": customer_product_type(product),
         "status": product.status,
         "final_price_minor": product.base_price_minor,
         "price_basis": "all_in_final_price",
