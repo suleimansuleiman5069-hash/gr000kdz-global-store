@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 from uuid import UUID
+import re
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -47,10 +48,12 @@ async def create_telegram_unpaid_order(
     username: str | None,
     product_id: UUID,
     destination_country: str,
-    request_token: UUID,
+    request_token: str,
 ) -> dict:
     """Create or replay one Telegram order, scoped to the Telegram identity."""
     country = normalize_country_code(destination_country)
+    if not re.fullmatch(r"[A-Za-z0-9_-]{12,24}", request_token):
+        raise ValueError("Invalid order request token")
     if country is None:
         raise ValueError("A concrete destination country is required")
 
