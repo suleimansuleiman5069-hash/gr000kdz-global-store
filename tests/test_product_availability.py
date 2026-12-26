@@ -23,13 +23,15 @@ def test_unverified_or_unknown_availability_is_never_customer_visible() -> None:
     assert not is_product_available(product({}), "DZ")
     assert not is_product_available(product({"availability_scope": "worldwide"}), "DZ")
     assert not is_product_available(
-        product({"availability_verified": True, "availability_scope": "unknown", "pricing_verified": True}), "DZ"
+        product({"availability_verified": True,
+        "availability_verification_reference": "market-check-2026-001", "availability_scope": "unknown", "pricing_verified": True}), "DZ"
     )
 
 
 def test_verified_worldwide_product_is_visible_without_country() -> None:
     item = product({
         "availability_verified": True,
+        "availability_verification_reference": "market-check-2026-001",
         "pricing_verified": True,
         "availability_scope": "worldwide",
         "available_countries": [],
@@ -42,6 +44,7 @@ def test_verified_worldwide_product_is_visible_without_country() -> None:
 def test_worldwide_exclusions_require_a_known_destination() -> None:
     item = product({
         "availability_verified": True,
+        "availability_verification_reference": "market-check-2026-001",
         "pricing_verified": True,
         "availability_scope": "worldwide",
         "excluded_countries": ["US"],
@@ -54,6 +57,7 @@ def test_worldwide_exclusions_require_a_known_destination() -> None:
 def test_country_limited_product_requires_matching_country() -> None:
     item = product({
         "availability_verified": True,
+        "availability_verification_reference": "market-check-2026-001",
         "pricing_verified": True,
         "availability_scope": "countries",
         "available_countries": ["DZ", "FR"],
@@ -75,6 +79,7 @@ def test_verified_country_scope_requires_a_nonempty_allow_list() -> None:
     with pytest.raises(ValidationError):
         ProductAvailabilityUpdate(
             availability_verified=True,
+            availability_verification_reference="market-check-2026-001",
             availability_scope="countries",
             available_countries=[],
         )
@@ -93,6 +98,7 @@ def test_availability_update_rejects_conflicting_country_lists() -> None:
     with pytest.raises(ValidationError):
         ProductAvailabilityUpdate(
             availability_verified=True,
+            availability_verification_reference="market-check-2026-001",
             availability_scope="countries",
             available_countries=["DZ"],
             excluded_countries=["dz"],
@@ -103,6 +109,7 @@ def test_worldwide_scope_does_not_accept_an_allow_list() -> None:
     with pytest.raises(ValidationError):
         ProductAvailabilityUpdate(
             availability_verified=True,
+            availability_verification_reference="market-check-2026-001",
             availability_scope="worldwide",
             available_countries=["DZ"],
         )
@@ -112,6 +119,7 @@ def test_worldwide_scope_does_not_accept_an_allow_list() -> None:
 def test_catalog_requires_both_market_and_final_price_verification() -> None:
     item = product({
         "availability_verified": True,
+        "availability_verification_reference": "market-check-2026-001",
         "availability_scope": "worldwide",
     })
     assert not is_product_available(item)
@@ -158,6 +166,7 @@ async def test_destination_picker_lists_only_verified_priced_markets() -> None:
     products = [
         product({
             "availability_verified": True,
+        "availability_verification_reference": "market-check-2026-001",
             "pricing_verified": True,
             "availability_scope": "countries",
             "available_countries": ["DZ", "FR"],
@@ -165,6 +174,7 @@ async def test_destination_picker_lists_only_verified_priced_markets() -> None:
         }),
         product({
             "availability_verified": True,
+        "availability_verification_reference": "market-check-2026-001",
             "pricing_verified": False,
             "availability_scope": "countries",
             "available_countries": ["US"],
@@ -210,6 +220,7 @@ def test_worldwide_scope_rejects_exclusions_without_an_explicit_allow_list() -> 
     with pytest.raises(ValidationError):
         ProductAvailabilityUpdate(
             availability_verified=True,
+            availability_verification_reference="market-check-2026-001",
             availability_scope="worldwide",
             excluded_countries=["US"],
         )
@@ -221,6 +232,8 @@ def test_public_product_view_exposes_only_the_final_price_contract() -> None:
         product_type="digital", status="published", base_price_minor=11177,
         currency="USD", product_metadata={
             "pricing_verified": True,
+            "pricing_source_offer_id": "offer-verified-001",
+            "pricing_verified_cost_reference": "supplier-check-001",
             "pricing_components_minor": {"supplier_cost": 9500},
         },
     )
