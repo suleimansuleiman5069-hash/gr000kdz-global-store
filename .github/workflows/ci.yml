@@ -21,9 +21,7 @@ jobs:
       - run: python -m pip install --upgrade pip
       - run: pip install -e ".[dev]" pip-audit
       - name: Ruff
-        run: |
-          ruff check --fix app tests migrations --output-format=concise
-          git diff -- app/telegram_bot.py app/telegram_ui.py
+        run: ruff check app tests migrations --output-format=concise
       - name: Pytest
         run: pytest -q
       - name: Python dependency vulnerability audit
