@@ -1,15 +1,15 @@
 """store minimal Telegram user identity
 
-Revision ID: 20261226_0003
-Revises: 20261226_0002
+Revision ID: 20261226_0004
+Revises: 20261226_0003
 Create Date: 2026-12-26
 """
 
 import sqlalchemy as sa
 from alembic import op
 
-revision = "20261226_0003"
-down_revision = "20261226_0002"
+revision = "20261226_0004"
+down_revision = "20261226_0003"
 branch_labels = None
 depends_on = None
 
