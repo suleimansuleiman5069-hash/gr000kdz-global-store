@@ -40,7 +40,7 @@ async def test_referral_qualification_agent_rewards_and_redemptions():
     agent_referrer = 8_200_000_000_000_000_000 + (uuid4().int % 100_000_000_000_000_000)
     agent_referred = 8_300_000_000_000_000_000 + (uuid4().int % 100_000_000_000_000_000)
     sku = f"LOYALTY-{uuid4().hex[:10].upper()}"
-    normal_order_id, agent_order_id = uuid4(), uuid4()
+    normal_order_id, agent_order_id, discount_order_id = uuid4(), uuid4(), uuid4()
     normal_referral_id, agent_referral_id = uuid4(), uuid4()
     try:
         async with factory() as session:
@@ -93,6 +93,18 @@ async def test_referral_qualification_agent_rewards_and_redemptions():
                         amount_minor=10_000,
                         currency="USD",
                         payment_status="confirmed",
+                        order_metadata={},
+                    ),
+                    Order(
+                        id=discount_order_id,
+                        idempotency_key=f"loyalty-discount-{uuid4().hex}",
+                        telegram_id=normal_referrer,
+                        product_sku=sku,
+                        destination_country="DZ",
+                        status="PAYMENT_PENDING",
+                        amount_minor=10_000,
+                        currency="USD",
+                        payment_status="unpaid",
                         order_metadata={},
                     ),
                     Order(
@@ -160,28 +172,55 @@ async def test_referral_qualification_agent_rewards_and_redemptions():
 
         async with factory() as session:
             async with session.begin():
-                session.add(LoyaltyLedgerEntry(
-                    id=uuid4(),
-                    telegram_id=normal_referrer,
-                    points_delta=100,
-                    entry_type="test_seed",
-                    status="posted",
-                    idempotency_key=f"loyalty-test-seed:{uuid4()}",
-                ))
+                session.add_all([
+                    LoyaltyLedgerEntry(
+                        id=uuid4(),
+                        telegram_id=normal_referrer,
+                        points_delta=100,
+                        entry_type="test_seed",
+                        status="posted",
+                        idempotency_key=f"loyalty-test-seed-normal:{uuid4()}",
+                    ),
+                    LoyaltyLedgerEntry(
+                        id=uuid4(),
+                        telegram_id=agent_referrer,
+                        points_delta=40,
+                        entry_type="test_seed",
+                        status="posted",
+                        idempotency_key=f"loyalty-test-seed-agent:{uuid4()}",
+                    ),
+                ])
         async with factory() as session:
             async with session.begin():
-                order = await session.scalar(
-                    select(Order).where(Order.id == normal_order_id)
+                discount_order = await session.scalar(
+                    select(Order).where(Order.id == discount_order_id)
                 )
-                redemption = await request_redemption(
+                discount = await request_redemption(
                     session,
-                    telegram_id=normal_referred,
+                    telegram_id=normal_referrer,
                     reward_type="discount",
-                    points=0,
-                    idempotency_key=f"invalid:{uuid4()}",
-                    order_id=normal_order_id,
+                    points=20,
+                    idempotency_key=f"discount:{uuid4()}",
+                    order_id=discount_order_id,
                 )
-                assert redemption is not None
+                assert discount.status == "approved"
+                assert discount.amount_minor == 3_000
+                assert discount_order.amount_minor == 7_000
+                usdt = await request_redemption(
+                    session,
+                    telegram_id=agent_referrer,
+                    reward_type="usdt",
+                    points=30,
+                    idempotency_key=f"usdt:{uuid4()}",
+                )
+                assert usdt.status == "pending"
+                assert usdt.amount_minor == 2_700
+                assert usdt.currency == "USDT"
+        async with factory() as session:
+            normal_summary = await loyalty_summary(session, normal_referrer)
+            agent_summary = await loyalty_summary(session, agent_referrer)
+            assert normal_summary["points"] == 81
+            assert agent_summary["points"] == 20
 
     finally:
         async with factory() as session:
@@ -208,7 +247,7 @@ async def test_referral_qualification_agent_rewards_and_redemptions():
                     AgentApplication.telegram_id == agent_referred
                 ))
                 await session.execute(delete(Order).where(
-                    Order.id.in_([normal_order_id, agent_order_id])
+                    Order.id.in_([normal_order_id, agent_order_id, discount_order_id])
                 ))
                 await session.execute(delete(Product).where(Product.sku == sku))
                 await session.execute(delete(TelegramUser).where(
