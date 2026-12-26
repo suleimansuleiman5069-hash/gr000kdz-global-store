@@ -308,3 +308,33 @@ def test_price_update_rejects_client_supplied_cost_components() -> None:
             shipping_cost_minor=0,
             fees_minor=0,
         )
+
+
+
+@pytest.mark.asyncio
+async def test_product_publication_fails_closed_without_current_supplier_offer() -> None:
+    from app.modules.products.service import product_publication_error
+
+    candidate = SimpleNamespace(
+        id=uuid4(),
+        product_type="physical",
+        status="draft",
+        currency="USD",
+        base_price_minor=11177,
+        product_metadata={
+            "pricing_verified": True,
+            "pricing_source_offer_id": "not-a-uuid",
+            "pricing_verified_cost_reference": "supplier-check-001",
+            "pricing_review_reference": "price-review-001",
+            "pricing_components_minor": {
+                "supplier_cost": 9500, "shipping_cost": 0, "mandatory_fees": 0
+            },
+            "availability_verified": True,
+            "availability_verification_reference": "market-check-2026-001",
+            "availability_scope": "worldwide",
+            "available_countries": [],
+            "excluded_countries": [],
+        },
+    )
+    error = await product_publication_error(_FakeSession([]), candidate)
+    assert error == "A current verified offer from an active supplier is required"
