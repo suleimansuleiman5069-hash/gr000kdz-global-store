@@ -1,4 +1,5 @@
 import logging
+import re
 import secrets
 
 from aiogram import Bot
@@ -21,7 +22,11 @@ async def telegram_webhook(
 ) -> dict[str, bool]:
     bot_token = settings.telegram_bot_token
     webhook_secret = settings.telegram_webhook_secret
-    if not bot_token or not webhook_secret or len(webhook_secret) < 32:
+    if (
+        not bot_token
+        or not webhook_secret
+        or not re.fullmatch(r"[A-Za-z0-9_-]{32,256}", webhook_secret)
+    ):
         raise HTTPException(status_code=503, detail="Telegram webhook is not configured")
 
     if not secret_token or not secrets.compare_digest(secret_token, webhook_secret):
