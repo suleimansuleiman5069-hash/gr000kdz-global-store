@@ -19,7 +19,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
       - name: Install deployment toolchain
         run: npm install --no-audit --no-fund
       - name: Validate required Cloudflare runtime secrets
@@ -47,6 +46,11 @@ jobs:
           printf '%s' "$STAGING_ACCESS_KEY" | npx wrangler secret put STAGING_ACCESS_KEY
           printf '%s' "$DATABASE_URL" | npx wrangler secret put DATABASE_URL
           printf '%s' "$ADMIN_API_KEY" | npx wrangler secret put ADMIN_API_KEY
+          if [[ -n "${TELEGRAM_BOT_TOKEN:-}" || -n "${TELEGRAM_WEBHOOK_SECRET:-}" ]]; then
+            test -n "${TELEGRAM_BOT_TOKEN:-}" && test -n "${TELEGRAM_WEBHOOK_SECRET:-}"
+            printf '%s' "$TELEGRAM_BOT_TOKEN" | npx wrangler secret put TELEGRAM_BOT_TOKEN
+            printf '%s' "$TELEGRAM_WEBHOOK_SECRET" | npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
+          fi
       - name: Deploy staging Worker and Container
         env:
           CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
