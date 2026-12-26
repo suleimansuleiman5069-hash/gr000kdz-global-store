@@ -22,7 +22,9 @@ BEGIN
     'suppliers',
     'telegram_users'
   ] LOOP
-    EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM service_role', table_name);
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+      EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM service_role', table_name);
+    END IF;
     EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM PUBLIC', table_name);
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
       EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM anon', table_name);
