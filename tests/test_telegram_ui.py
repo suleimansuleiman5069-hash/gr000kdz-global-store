@@ -52,7 +52,7 @@ def test_category_and_main_menu_keyboards_use_valid_callback_lengths() -> None:
         for button in row
         if button.callback_data
     ]
-    assert "category:all:0:DZ" in callbacks
+    assert "category:a:0:DZ" in callbacks
     assert "menu:destination" in callbacks
     assert callbacks
     assert all(len(value.encode("utf-8")) <= 64 for value in callbacks)
@@ -94,8 +94,8 @@ def test_product_list_keyboard_uses_stable_ids_country_and_pagination() -> None:
         for button in row
         if button.callback_data
     ]
-    assert f"product:{products[0].id}:digital:0:DZ" in callbacks
-    assert "category:digital:1:DZ" in callbacks
+    assert f"product:{products[0].id}:d:0:DZ" in callbacks
+    assert "category:d:1:DZ" in callbacks
     assert "catalog:home:DZ" in callbacks
     assert all(len(value.encode("utf-8")) <= 64 for value in callbacks)
 
@@ -108,7 +108,7 @@ def test_product_detail_back_navigation_preserves_destination() -> None:
         for button in row
         if button.callback_data
     ]
-    assert "category:digital:2:FR" in callbacks
+    assert "category:d:2:FR" in callbacks
     assert "catalog:home:FR" in callbacks
 
 
@@ -186,7 +186,7 @@ def test_worldwide_product_callback_stays_within_telegram_limit() -> None:
         for button in row
         if button.callback_data
     ]
-    assert f"product:{product.id}:physical:100000:WW" in callbacks
+    assert f"product:{product.id}:p:100000:WW" in callbacks
     assert all(len(value.encode("utf-8")) <= 64 for value in callbacks)
 
 
@@ -214,3 +214,20 @@ def test_guide_subtype_is_displayed_as_guide_not_generic_digital() -> None:
     text = product_detail_text(product, "en")
     assert "Category: Guides" in text
     assert "Final price: 10.00 USD" in text
+
+
+def test_long_category_tokens_keep_every_callback_within_telegram_limit() -> None:
+    product = SimpleNamespace(
+        id=uuid4(), title="Telegram account", base_price_minor=1000, currency="USD"
+    )
+    keyboard = product_list_keyboard(
+        [product], "en", "telegram_account", 100000, 100001, "DZ"
+    )
+    callbacks = [
+        button.callback_data
+        for row in keyboard.inline_keyboard
+        for button in row
+        if button.callback_data
+    ]
+    assert f"product:{product.id}:ta:100000:DZ" in callbacks
+    assert all(len(value.encode("utf-8")) <= 64 for value in callbacks)
