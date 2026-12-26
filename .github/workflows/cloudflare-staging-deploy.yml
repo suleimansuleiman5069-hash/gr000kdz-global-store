@@ -26,6 +26,8 @@ jobs:
           STAGING_ACCESS_KEY: ${{ secrets.STAGING_ACCESS_KEY }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
         run: |
           set -euo pipefail
           test "${#STAGING_ACCESS_KEY}" -ge 32
@@ -34,9 +36,9 @@ jobs:
             postgresql+asyncpg://*) ;;
             *) echo "DATABASE_URL must use postgresql+asyncpg://"; exit 1 ;;
           esac
-          if [[ -n "${{ secrets.TELEGRAM_BOT_TOKEN }}" || -n "${{ secrets.TELEGRAM_WEBHOOK_SECRET }}" ]]; then
-            [[ "${{ secrets.TELEGRAM_WEBHOOK_SECRET }}" =~ ^[A-Za-z0-9_-]{32,256}$ ]]
-            test -n "${{ secrets.TELEGRAM_BOT_TOKEN }}"
+          if [[ -n "${TELEGRAM_BOT_TOKEN:-}" || -n "${TELEGRAM_WEBHOOK_SECRET:-}" ]]; then
+            [[ "${TELEGRAM_WEBHOOK_SECRET:-}" =~ ^[A-Za-z0-9_-]{32,256}$ ]]
+            test -n "${TELEGRAM_BOT_TOKEN:-}"
           fi
       - name: Configure Cloudflare Worker secrets
         env:
