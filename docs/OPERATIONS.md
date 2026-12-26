@@ -6,7 +6,7 @@
 - Supabase project: `ejavyfmrtowqeasvlqca` — core tables created (products, suppliers, orders, ledger, audit, digital_assets)
 - Cloudflare deployment remains deferred by the owner.
 - Shoprocket store exists and is not live.
-- NOWPayments invoice/IPN code is present, but checkout is fail-closed behind both `PAYMENTS_ENABLED` and `PAYMENT_LEDGER_POSTING_ENABLED`. The latter remains false in the production Worker because payment capture, delivery revenue recognition, provider refunds and reversing journals are not yet integrated with the immutable double-entry ledger. No default chart of accounts is seeded.
+- NOWPayments invoice/IPN code is present, but checkout is fail-closed behind `PAYMENTS_ENABLED` and a code-controlled ledger-posting gate. That gate remains false because payment capture, delivery revenue recognition, provider refunds and reversing journals are not yet integrated with the immutable double-entry ledger. No default chart of accounts is seeded.
 - Telegram supports authenticated webhook delivery through `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET`.
 
 ## Customer loyalty
