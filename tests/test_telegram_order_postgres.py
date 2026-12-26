@@ -1,3 +1,4 @@
+import asyncio
 import os
 from datetime import UTC, datetime
 from uuid import uuid4
@@ -9,6 +10,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.core.models import AuditEvent, Order, Product, Supplier, SupplierOffer, TelegramUser
 from app.modules.orders.telegram_service import (
     TelegramOrderConflict,
+    TelegramProductUnavailable,
     create_telegram_unpaid_order,
 )
 
@@ -118,8 +120,39 @@ async def test_telegram_order_is_unpaid_and_idempotent() -> None:
                 )
         assert other_customer_order["id"] != first["id"]
 
+        async def create_concurrent_request() -> dict:
+            async with factory() as session:
+                async with session.begin():
+                    return await create_telegram_unpaid_order(
+                        session,
+                        telegram_id=telegram_id,
+                        username="buyer",
+                        product_id=product_id,
+                        destination_country="DZ",
+                        request_token=uuid4().hex[:18],
+                    )
+
+        concurrent_results = await asyncio.gather(
+            create_concurrent_request(), create_concurrent_request()
+        )
+        assert concurrent_results[0]["id"] != concurrent_results[1]["id"]
+
+        unavailable_token = uuid4().hex[:18]
         async with factory() as session:
-            order = await session.scalar(select(Order).where(Order.idempotency_key == f"telegram:{telegram_id}:{token}"))
+            with pytest.raises(TelegramProductUnavailable):
+                await create_telegram_unpaid_order(
+                    session,
+                    telegram_id=telegram_id,
+                    username="buyer",
+                    product_id=product_id,
+                    destination_country="FR",
+                    request_token=unavailable_token,
+                )
+
+        async with factory() as session:
+            order = await session.scalar(
+                select(Order).where(Order.idempotency_key == f"telegram:{telegram_id}:{token}")
+            )
             assert order is not None
             assert order.telegram_id == telegram_id
             assert order.order_metadata["payment_enabled"] is False
@@ -143,14 +176,24 @@ async def test_telegram_order_is_unpaid_and_idempotent() -> None:
         async with factory() as session:
             async with session.begin():
                 order_ids = (await session.scalars(
-                    select(Order.id).where(Order.telegram_id.in_([telegram_id, second_telegram_id]))
+                    select(Order.id).where(
+                        Order.telegram_id.in_([telegram_id, second_telegram_id])
+                    )
                 )).all()
                 for order_id in order_ids:
                     await session.execute(
                         delete(AuditEvent).where(AuditEvent.resource_id == str(order_id))
                     )
-                await session.execute(delete(Order).where(Order.telegram_id.in_([telegram_id, second_telegram_id])))
-                await session.execute(delete(TelegramUser).where(TelegramUser.telegram_id.in_([telegram_id, second_telegram_id])))
+                await session.execute(
+                    delete(Order).where(
+                        Order.telegram_id.in_([telegram_id, second_telegram_id])
+                    )
+                )
+                await session.execute(
+                    delete(TelegramUser).where(
+                        TelegramUser.telegram_id.in_([telegram_id, second_telegram_id])
+                    )
+                )
                 await session.execute(delete(SupplierOffer).where(SupplierOffer.id == offer_id))
                 await session.execute(delete(Product).where(Product.id == product_id))
                 await session.execute(delete(Supplier).where(Supplier.id == supplier_id))
