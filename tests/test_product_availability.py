@@ -7,6 +7,7 @@ from app.modules.products.router import ProductAvailabilityUpdate, ProductCreate
 from app.modules.products.service import PRODUCT_TYPES
 from app.modules.products.service import (
     customer_product_type,
+    customer_product_view,
     is_product_available,
     list_customer_countries,
     normalize_country_code,
@@ -200,3 +201,36 @@ def test_legacy_digital_guide_uses_guide_category() -> None:
         product_type="digital", product_metadata={"display_type": "guide"}
     )
     assert customer_product_type(legacy) == "guide"
+
+
+def test_worldwide_scope_rejects_exclusions_without_an_explicit_allow_list() -> None:
+    with pytest.raises(ValidationError):
+        ProductAvailabilityUpdate(
+            availability_verified=True,
+            availability_scope="worldwide",
+            excluded_countries=["US"],
+        )
+
+
+def test_public_product_view_exposes_only_the_final_price_contract() -> None:
+    item = SimpleNamespace(
+        id="product-id", sku="SKU-001", title="Catalog item", description="Public",
+        product_type="digital", status="published", base_price_minor=11177,
+        currency="USD", product_metadata={"pricing_components_minor": {"supplier_cost": 9500}},
+    )
+    view = customer_product_view(item)
+    assert view["final_price_minor"] == 11177
+    assert view["price_basis"] == "all_in_final_price"
+    assert "pricing_components_minor" not in view
+    assert "base_price_minor" not in view
+
+
+def test_price_update_requires_explicit_cost_review_attestation() -> None:
+    with pytest.raises(ValidationError):
+        ProductPriceUpdate(
+            supplier_cost_minor=1000,
+            shipping_cost_minor=0,
+            fees_minor=0,
+            costs_reviewed=False,
+            cost_review_reference="quote-001",
+        )
