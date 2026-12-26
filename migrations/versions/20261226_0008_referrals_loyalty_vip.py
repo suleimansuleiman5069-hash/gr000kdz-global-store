@@ -37,6 +37,8 @@ def _lock_down_table(table_name: str, *, mutable: bool = False) -> None:
 
 def upgrade() -> None:
     op.execute("ALTER TABLE public.orders DROP CONSTRAINT IF EXISTS orders_guardian_status_ck")
+    op.alter_column("orders", "status", server_default="CREATED")
+    op.alter_column("orders", "payment_status", server_default="unpaid")
     op.create_check_constraint(
         "orders_guardian_status_ck",
         "orders",
