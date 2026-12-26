@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -183,15 +183,27 @@ async def deactivate_supplier(
     if supplier is None:
         raise HTTPException(status_code=404, detail="Supplier not found")
     supplier.active = False
+    disabled_result = await session.execute(
+        update(SupplierOffer)
+        .where(SupplierOffer.supplier_id == supplier.id, SupplierOffer.status == "verified")
+        .values(status="disabled")
+    )
     session.add(AuditEvent(
         actor_id="admin_api",
         action="supplier.deactivated",
         resource_type="supplier",
         resource_id=supplier.supplier_code,
-        event_metadata={"reason": payload.reason},
+        event_metadata={
+            "reason": payload.reason,
+            "verified_offers_disabled": disabled_result.rowcount or 0,
+        },
     ))
     await session.commit()
-    return {"supplier_code": supplier.supplier_code, "active": False}
+    return {
+        "supplier_code": supplier.supplier_code,
+        "active": False,
+        "verified_offers_disabled": disabled_result.rowcount or 0,
+    }
 
 
 @router.get("")
