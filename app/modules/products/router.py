@@ -126,6 +126,12 @@ async def update_product_price(
             detail="Pricing requires a verified offer from an active supplier",
         )
     offer, supplier = matched
+    supplier_metadata = supplier.supplier_metadata or {}
+    if (
+        not isinstance(supplier_metadata, dict)
+        or not supplier_metadata.get("settlement_terms_reference")
+    ):
+        raise HTTPException(status_code=409, detail="Supplier settlement terms reference is missing")
     if (
         offer.verified_at is None
         or not offer.verification_reference
