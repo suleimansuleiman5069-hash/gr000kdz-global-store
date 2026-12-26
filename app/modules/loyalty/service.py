@@ -338,7 +338,9 @@ async def submit_agent_application(
 
 
 async def loyalty_summary(session: AsyncSession, telegram_id: int) -> dict:
-    user = await session.scalar(select(TelegramUser).where(TelegramUser.telegram_id == telegram_id))
+    user = await session.scalar(
+        select(TelegramUser).where(TelegramUser.telegram_id == telegram_id).with_for_update()
+    )
     if user is None:
         raise ValueError("Telegram user is not initialized")
     points = await session.scalar(
@@ -361,6 +363,17 @@ async def loyalty_summary(session: AsyncSession, telegram_id: int) -> dict:
         )
     )
     now = datetime.now(UTC)
+    if user.vip_level and user.vip_expires_at and user.vip_expires_at <= now:
+        expired_level = user.vip_level
+        user.vip_level = 0
+        user.vip_expires_at = None
+        session.add(AuditEvent(
+            actor_id="loyalty",
+            action="vip.expired",
+            resource_type="telegram_user",
+            resource_id=str(telegram_id),
+            event_metadata={"expired_level": expired_level},
+        ))
     vip_active = bool(user.vip_level and user.vip_expires_at and user.vip_expires_at > now)
     return {
         "referral_code": await ensure_referral_code(session, telegram_id),
