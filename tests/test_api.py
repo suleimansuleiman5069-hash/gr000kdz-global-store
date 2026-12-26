@@ -73,3 +73,14 @@ def test_ledger_posting_requires_admin_authentication() -> None:
         },
     )
     assert response.status_code == 503
+
+
+
+def test_supplier_offer_registry_is_admin_only() -> None:
+    response = client.post("/suppliers/offers", json={})
+    assert response.status_code == 503
+
+
+def test_supplier_activation_is_admin_only() -> None:
+    response = client.put("/suppliers/SUP-01/activate", json={"activation_confirmed": True})
+    assert response.status_code == 503
