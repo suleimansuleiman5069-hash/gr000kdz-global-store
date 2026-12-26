@@ -226,7 +226,7 @@ jobs:
             echo "Potential hard-coded database credential found"
             exit 1
           fi
-          echo "No high-confidence live secrets or hard-coded database credentials in application, migration, Supabase, or workflow paths"
+          echo "No high-confidence live secrets or hard-coded database credentials in application, migration, and Supabase paths"
 
   deploy-production:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
