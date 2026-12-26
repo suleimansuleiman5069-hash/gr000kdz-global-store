@@ -102,6 +102,12 @@ jobs:
             "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
             -v ON_ERROR_STOP=1 \
             -f supabase/migrations/20261226170000_supplier_offer_registry.sql
+      - name: Apply Telegram order identity SQL migration
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261226173000_telegram_order_identity.sql
       - name: Verify production SQL migration behavior
         env:
           TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/gr000kdz_supabase_test
