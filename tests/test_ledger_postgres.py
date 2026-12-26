@@ -180,7 +180,8 @@ async def test_ledger_transaction_headers_are_private_by_default(db_session):
     result = await db_session.execute(
         text(
             """
-            SELECT c.relrowsecurity AS rls_enabled,
+            SELECT c.relname AS table_name,
+                   c.relrowsecurity AS rls_enabled,
                    CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon')
                         THEN has_table_privilege('anon', c.oid, 'SELECT')
                         ELSE false END AS anon_select,
@@ -189,12 +190,15 @@ async def test_ledger_transaction_headers_are_private_by_default(db_session):
                         ELSE false END AS authenticated_select
               FROM pg_class c
               JOIN pg_namespace n ON n.oid = c.relnamespace
-             WHERE n.nspname = 'public' AND c.relname = 'ledger_transactions'
+             WHERE n.nspname = 'public'
+               AND c.relname IN ('ledger_transactions', 'ledger_entries')
             """
         )
     )
-    row = result.one()
-    assert row.rls_enabled is True
-    assert row.anon_select is False
-    assert row.authenticated_select is False
+    rows = result.mappings().all()
+    assert {row["table_name"] for row in rows} == {"ledger_transactions", "ledger_entries"}
+    for row in rows:
+        assert row["rls_enabled"] is True
+        assert row["anon_select"] is False
+        assert row["authenticated_select"] is False
     await db_session.rollback()
