@@ -110,6 +110,10 @@ BEGIN
     RAISE EXCEPTION 'gr000kdz_app must not inherit membership in other roles';
   END IF;
 
+  IF has_schema_privilege('gr000kdz_app', 'public', 'CREATE') THEN
+    RAISE EXCEPTION 'gr000kdz_app must not create objects in the public schema';
+  END IF;
+
   IF (
     SELECT count(*) FROM pg_policies
     WHERE schemaname = 'public' AND 'gr000kdz_app' = ANY(roles)
