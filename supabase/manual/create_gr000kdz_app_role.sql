@@ -1,15 +1,13 @@
--- GR000KdZ production application role.
--- Replace the password placeholder locally with a unique 32+ character secret.
--- Never commit the replaced value or send it in chat.
-DO $$
+-- GR000KdZ production application role hardening.
+-- Provision gr000kdz_app separately with a unique secret from a secure secret manager.
+-- This script intentionally refuses to create a login or assign a password.
+DO $
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gr000kdz_app') THEN
-    EXECUTE format(
-      'CREATE ROLE gr000kdz_app LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS',
-      'REPLACE_WITH_LOCALLY_GENERATED_32_PLUS_CHARACTER_PASSWORD'
-    );
+    RAISE EXCEPTION
+      'gr000kdz_app must be provisioned first with a unique secret outside this script';
   END IF;
-END $$;
+END $;
 
 -- Normalize an existing role too; never allow the application login to bypass RLS.
 ALTER ROLE gr000kdz_app
