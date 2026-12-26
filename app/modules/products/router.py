@@ -16,6 +16,7 @@ from app.modules.products.service import (
     get_customer_product_by_sku,
     list_customer_products,
     normalize_country_code,
+    PRODUCT_TYPES,
 )
 
 router = APIRouter(prefix="/products", tags=["products"])
@@ -25,7 +26,14 @@ class ProductCreate(BaseModel):
     sku: str = Field(min_length=3, max_length=64)
     title: str = Field(min_length=3, max_length=255)
     description: str | None = None
-    product_type: str = Field(pattern="^(digital|physical|service|course|script)$")
+    product_type: str = Field(min_length=3, max_length=32)
+
+    @field_validator("product_type")
+    @classmethod
+    def validate_product_type(cls, value: str) -> str:
+        if value not in PRODUCT_TYPES:
+            raise ValueError("Unsupported product type")
+        return value
     base_price_minor: int = Field(ge=0)
     currency: str = Field(default="USD", min_length=3, max_length=3)
 
