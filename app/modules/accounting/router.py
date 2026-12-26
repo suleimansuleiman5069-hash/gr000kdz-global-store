@@ -2,7 +2,7 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -55,6 +55,14 @@ class LedgerAccountInput(BaseModel):
     account_name: str = Field(min_length=2, max_length=128)
     account_type: Literal["asset", "liability", "equity", "revenue", "expense"]
     normal_balance: Literal["debit", "credit"]
+
+    @field_validator("account_name")
+    @classmethod
+    def normalize_account_name(cls, value: str) -> str:
+        normalized = value.strip()
+        if len(normalized) < 2:
+            raise ValueError("Account name must contain at least two non-space characters.")
+        return normalized
 
 
 class LedgerRequest(BaseModel):
