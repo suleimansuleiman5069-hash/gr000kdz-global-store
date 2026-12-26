@@ -623,7 +623,7 @@ async def status(message: Message) -> None:
     language = language_for(message.from_user.language_code if message.from_user else None)
     await message.answer(
         tr(language, "status_text").format(
-            payments="configured" if settings.payments_ready else "disabled"
+            payments=_payments_label(language)
         ),
         reply_markup=main_menu_keyboard(language),
     )
