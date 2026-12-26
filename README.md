@@ -19,7 +19,7 @@ Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 - PostgreSQL-backed digital product drafts with quality and rights gates.
 - Telegram identity stores only Telegram numeric ID, public username, and system timestamps.
 - Digital products retain quality and commercial-rights publication gates; non-digital supplier-offer matching and a general publish workflow remain incomplete, so taxonomy support does not imply a sellable/live offer.
-- Order Guardian currently provides domain transition validation; persisted order-state transitions are not implemented yet.
+- New unpaid orders pass through CREATED → PRICE_VALIDATED → PAYMENT_PENDING using Order Guardian validation; the resulting PAYMENT_PENDING state and initial transitions are recorded with audit events. Later payment, supplier, processing, completion, and refund transitions are not yet wired to persistent handlers.
 - Persistent double-entry ledger with immutable transaction headers, chart-of-accounts registry, and journal lines.
 - Ledger posting, idempotency, and audit logging execute in one database transaction.
 - PostgreSQL deferred constraint triggers verify every journal against its header at commit.
