@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -286,5 +286,54 @@ async def test_referral_qualification_agent_rewards_and_redemptions():
                     TelegramUser.telegram_id.in_([
                         normal_referrer, normal_referred, agent_referrer, agent_referred
                     ])
+                ))
+        await engine.dispose()
+
+
+
+@pytest.mark.asyncio
+async def test_expired_vip_is_removed_and_audited():
+    database_url = os.getenv("TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("TEST_DATABASE_URL is not configured")
+    engine = create_async_engine(database_url, pool_pre_ping=True)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    telegram_id = 8_400_000_000_000_000_000 + (uuid4().int % 100_000_000_000_000_000)
+    try:
+        async with factory() as session:
+            async with session.begin():
+                session.add(TelegramUser(
+                    telegram_id=telegram_id,
+                    username="expired_vip_test",
+                    vip_level=2,
+                    vip_expires_at=datetime.now(UTC) - timedelta(days=1),
+                ))
+        async with factory() as session:
+            async with session.begin():
+                summary = await loyalty_summary(session, telegram_id)
+                assert summary["vip_level"] == 0
+                assert summary["vip_expires_at"] is None
+        async with factory() as session:
+            async with session.begin():
+                user = await session.scalar(
+                    select(TelegramUser).where(TelegramUser.telegram_id == telegram_id)
+                )
+                assert user.vip_level == 0
+                assert user.vip_expires_at is None
+                event = await session.scalar(
+                    select(AuditEvent).where(
+                        AuditEvent.action == "vip.expired",
+                        AuditEvent.resource_id == str(telegram_id),
+                    )
+                )
+                assert event is not None
+    finally:
+        async with factory() as session:
+            async with session.begin():
+                await session.execute(delete(AuditEvent).where(
+                    AuditEvent.resource_id == str(telegram_id)
+                ))
+                await session.execute(delete(TelegramUser).where(
+                    TelegramUser.telegram_id == telegram_id
                 ))
         await engine.dispose()
