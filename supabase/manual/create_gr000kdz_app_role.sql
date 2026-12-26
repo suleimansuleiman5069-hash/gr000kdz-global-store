@@ -5,13 +5,18 @@ DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gr000kdz_app') THEN
     EXECUTE format(
-      'CREATE ROLE gr000kdz_app LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT BYPASSRLS',
+      'CREATE ROLE gr000kdz_app LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS',
       'REPLACE_WITH_LOCALLY_GENERATED_32_PLUS_CHARACTER_PASSWORD'
     );
   END IF;
 END $$;
 
+-- Normalize an existing role too; never allow the application login to bypass RLS.
+ALTER ROLE gr000kdz_app
+  WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+
 GRANT CONNECT ON DATABASE postgres TO gr000kdz_app;
+REVOKE ALL PRIVILEGES ON SCHEMA public FROM gr000kdz_app;
 GRANT USAGE ON SCHEMA public TO gr000kdz_app;
 
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM gr000kdz_app;
@@ -24,12 +29,68 @@ GRANT SELECT, INSERT, UPDATE ON public.digital_assets,
   public.referrals, public.reward_redemptions, public.agent_applications,
   public.suppliers, public.telegram_users TO gr000kdz_app;
 
--- Verify: all following values must be false.
+-- The application is a trusted server-side principal, not a client role.
+-- Explicit RLS policies permit only this dedicated backend role; SQL grants above
+-- still prevent UPDATE/DELETE on immutable audit and ledger tables.
+DO $$
+DECLARE
+  table_name text;
+BEGIN
+  FOREACH table_name IN ARRAY ARRAY[
+    'audit_events',
+    'digital_assets',
+    'digital_delivery_outbox',
+    'idempotency_records',
+    'ledger_accounts',
+    'ledger_entries',
+    'ledger_transactions',
+    'loyalty_ledger_entries',
+    'loyalty_monthly_notices',
+    'orders',
+    'products',
+    'referrals',
+    'reward_redemptions',
+    'agent_applications',
+    'suppliers',
+    'telegram_users'
+  ] LOOP
+    IF NOT EXISTS (
+      SELECT 1
+      FROM pg_policies
+      WHERE schemaname = 'public'
+        AND tablename = table_name
+        AND policyname = table_name || '_gr000kdz_app_all'
+    ) THEN
+      EXECUTE format(
+        'CREATE POLICY %I ON public.%I FOR ALL TO gr000kdz_app USING (true) WITH CHECK (true)',
+        table_name || '_gr000kdz_app_all',
+        table_name
+      );
+    END IF;
+  END LOOP;
+END $$;
+
+-- Verification: bypass_rls must be false, policy_count must be 16,
+-- and every privilege flag below must be false.
 SELECT
+  (SELECT rolbypassrls FROM pg_roles WHERE rolname = 'gr000kdz_app') AS bypass_rls,
+  (SELECT count(*) FROM pg_policies
+    WHERE schemaname = 'public' AND 'gr000kdz_app' = ANY(roles)) AS policy_count,
   has_table_privilege('gr000kdz_app','public.audit_events','UPDATE') AS audit_update,
   has_table_privilege('gr000kdz_app','public.audit_events','DELETE') AS audit_delete,
   has_table_privilege('gr000kdz_app','public.ledger_entries','UPDATE') AS ledger_update,
   has_table_privilege('gr000kdz_app','public.ledger_entries','DELETE') AS ledger_delete,
+  has_table_privilege('gr000kdz_app','public.ledger_transactions','UPDATE') AS ledger_transactions_update,
+  has_table_privilege('gr000kdz_app','public.ledger_transactions','DELETE') AS ledger_transactions_delete,
   has_table_privilege('gr000kdz_app','public.loyalty_ledger_entries','UPDATE') AS loyalty_update,
   has_table_privilege('gr000kdz_app','public.loyalty_ledger_entries','DELETE') AS loyalty_delete,
-  has_table_privilege('gr000kdz_app','public.orders','DELETE') AS orders_delete;
+  has_table_privilege('gr000kdz_app','public.orders','DELETE') AS orders_delete,
+  has_table_privilege('gr000kdz_app','public.products','DELETE') AS products_delete,
+  has_table_privilege('gr000kdz_app','public.digital_assets','DELETE') AS digital_assets_delete,
+  has_table_privilege('gr000kdz_app','public.digital_delivery_outbox','DELETE') AS delivery_delete,
+  has_table_privilege('gr000kdz_app','public.telegram_users','DELETE') AS telegram_users_delete,
+  has_table_privilege('gr000kdz_app','public.referrals','DELETE') AS referrals_delete,
+  has_table_privilege('gr000kdz_app','public.loyalty_monthly_notices','DELETE') AS notices_delete,
+  has_table_privilege('gr000kdz_app','public.reward_redemptions','DELETE') AS redemptions_delete,
+  has_table_privilege('gr000kdz_app','public.agent_applications','DELETE') AS agents_delete,
+  has_table_privilege('gr000kdz_app','public.idempotency_records','DELETE') AS idempotency_delete;
