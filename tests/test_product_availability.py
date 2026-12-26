@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 from pydantic import ValidationError
 
-from app.modules.products.router import ProductAvailabilityUpdate
+from app.modules.products.router import ProductAvailabilityUpdate, ProductPriceUpdate
 from app.modules.products.service import (
     is_product_available,
     normalize_country_code,
@@ -18,13 +18,14 @@ def test_unverified_or_unknown_availability_is_never_customer_visible() -> None:
     assert not is_product_available(product({}), "DZ")
     assert not is_product_available(product({"availability_scope": "worldwide"}), "DZ")
     assert not is_product_available(
-        product({"availability_verified": True, "availability_scope": "unknown"}), "DZ"
+        product({"availability_verified": True, "availability_scope": "unknown", "pricing_verified": True}), "DZ"
     )
 
 
 def test_verified_worldwide_product_is_visible_without_country() -> None:
     item = product({
         "availability_verified": True,
+        "pricing_verified": True,
         "availability_scope": "worldwide",
         "available_countries": [],
         "excluded_countries": [],
@@ -47,6 +48,7 @@ def test_worldwide_exclusions_require_a_known_destination() -> None:
 def test_country_limited_product_requires_matching_country() -> None:
     item = product({
         "availability_verified": True,
+        "pricing_verified": True,
         "availability_scope": "countries",
         "available_countries": ["DZ", "FR"],
     })
@@ -97,4 +99,35 @@ def test_worldwide_scope_does_not_accept_an_allow_list() -> None:
             availability_verified=True,
             availability_scope="worldwide",
             available_countries=["DZ"],
+        )
+
+
+
+def test_catalog_requires_both_market_and_final_price_verification() -> None:
+    item = product({
+        "availability_verified": True,
+        "availability_scope": "worldwide",
+    })
+    assert not is_product_available(item)
+
+
+def test_price_update_requires_reviewed_costs_and_reference() -> None:
+    payload = ProductPriceUpdate(
+        supplier_cost_minor=8000,
+        shipping_cost_minor=1000,
+        fees_minor=500,
+        minimum_profit_rate="0.15",
+        currency="usd",
+        costs_reviewed=True,
+        cost_review_reference="supplier-quote-2026-001",
+    )
+    assert payload.currency == "usd"
+    with pytest.raises(ValidationError):
+        ProductPriceUpdate(
+            supplier_cost_minor=8000,
+            shipping_cost_minor=1000,
+            fees_minor=500,
+            minimum_profit_rate="1.0",
+            costs_reviewed=True,
+            cost_review_reference="quote-001",
         )
