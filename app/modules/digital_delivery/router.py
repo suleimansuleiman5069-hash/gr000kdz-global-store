@@ -9,15 +9,23 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
-from app.core.models import AuditEvent, DigitalDeliveryOutbox, Order
+from app.core.models import AuditEvent, DigitalAsset, DigitalDeliveryOutbox, Order, Product
 from app.core.order_guardian import OrderStatus
 from app.core.security import require_admin
-from app.modules.digital_delivery.service import retry_pending_digital_deliveries
+from app.modules.digital_delivery.service import (
+    deliver_pending_digital_order,
+    enqueue_digital_delivery,
+    retry_pending_digital_deliveries,
+)
 
 router = APIRouter(prefix="/fulfillment", tags=["fulfillment"])
 
 
 class RequeueDigitalDeliveryRequest(BaseModel):
+    reconciliation_reference: str = Field(min_length=8, max_length=255)
+
+
+class EnqueueDigitalDeliveryRequest(BaseModel):
     reconciliation_reference: str = Field(min_length=8, max_length=255)
 
 
@@ -96,3 +104,108 @@ async def requeue_digital_delivery(
     ))
     await session.commit()
     return {"order_id": str(order_id), "status": row.status}
+
+@router.get(
+    "/admin/unqueueable-digital-orders",
+    dependencies=[Depends(require_admin)],
+)
+async def list_unqueued_digital_orders(
+    session: AsyncSession = Depends(get_session),
+) -> list[dict]:
+    existing_outbox = select(DigitalDeliveryOutbox.order_id).where(
+        DigitalDeliveryOutbox.order_id == Order.id
+    ).exists()
+    rows = (await session.execute(
+        select(Order, Product)
+        .join(Product, Product.sku == Order.product_sku)
+        .where(
+            Order.payment_status == "confirmed",
+            Order.status == OrderStatus.PAYMENT_CONFIRMED.value,
+            ~existing_outbox,
+        )
+        .order_by(Order.created_at.asc(), Order.id.asc())
+        .limit(100)
+    )).all()
+    return [
+        {
+            "order_id": str(order.id),
+            "telegram_id": order.telegram_id,
+            "product_sku": order.product_sku,
+            "amount_minor": order.amount_minor,
+            "currency": order.currency,
+            "created_at": order.created_at.isoformat() if order.created_at else None,
+        }
+        for order, product in rows
+        if (product.product_metadata or {}).get("fulfillment_mode") == "internal_digital"
+    ]
+
+
+@router.post(
+    "/admin/orders/{order_id}/enqueue-digital-delivery",
+    dependencies=[Depends(require_admin)],
+)
+async def enqueue_verified_digital_order(
+    order_id: UUID,
+    payload: EnqueueDigitalDeliveryRequest,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    order = await session.scalar(
+        select(Order).where(Order.id == order_id).with_for_update()
+    )
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if (
+        order.payment_status != "confirmed"
+        or order.status != OrderStatus.PAYMENT_CONFIRMED.value
+        or order.telegram_id is None
+    ):
+        raise HTTPException(status_code=409, detail="Only verified, unqueued Telegram payments can be reconciled")
+
+    existing = await session.scalar(
+        select(DigitalDeliveryOutbox)
+        .where(DigitalDeliveryOutbox.order_id == order_id)
+        .with_for_update()
+    )
+    if existing is not None:
+        raise HTTPException(status_code=409, detail="A delivery outbox record already exists")
+
+    product = await session.scalar(
+        select(Product).where(Product.sku == order.product_sku)
+    )
+    if product is None or (product.product_metadata or {}).get("fulfillment_mode") != "internal_digital":
+        raise HTTPException(status_code=409, detail="Order is not an internal digital product")
+
+    queued = await enqueue_digital_delivery(session, order=order, product=product)
+    if not queued:
+        session.add(AuditEvent(
+            actor_id="admin",
+            action="digital_delivery.reconciliation_blocked",
+            resource_type="order",
+            resource_id=str(order_id),
+            event_metadata={
+                "reconciliation_reference": payload.reconciliation_reference,
+                "reason": "verified_asset_or_delivery_gate_failed",
+            },
+        ))
+        await session.commit()
+        raise HTTPException(status_code=409, detail="Digital asset verification failed; order remains in manual review")
+
+    session.add(AuditEvent(
+        actor_id="admin",
+        action="digital_delivery.reconciliation_queued",
+        resource_type="order",
+        resource_id=str(order_id),
+        event_metadata={"reconciliation_reference": payload.reconciliation_reference},
+    ))
+    await session.commit()
+
+    await deliver_pending_digital_order(session, order_id=order_id)
+    outbox = await session.scalar(
+        select(DigitalDeliveryOutbox).where(DigitalDeliveryOutbox.order_id == order_id)
+    )
+    return {
+        "order_id": str(order_id),
+        "delivery_status": outbox.status if outbox is not None else "manual_review",
+        "attempts": outbox.attempts if outbox is not None else 0,
+    }
+
