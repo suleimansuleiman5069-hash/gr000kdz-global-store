@@ -104,6 +104,7 @@ async def requeue_digital_delivery(
         order is None
         or order.payment_status != "confirmed"
         or order.status != OrderStatus.DIGITAL_DELIVERY_PENDING.value
+        or (order.order_metadata or {}).get("payment_verified") is not True
     ):
         raise HTTPException(status_code=409, detail="Order is not eligible for digital redelivery")
     previous_status = row.status
@@ -143,6 +144,7 @@ async def list_unqueued_digital_orders(
             Order.payment_status == "confirmed",
             Order.status == OrderStatus.PAYMENT_CONFIRMED.value,
             Product.product_metadata["fulfillment_mode"].astext == "internal_digital",
+            Order.order_metadata["payment_verified"].astext == "true",
             ~existing_outbox,
         )
         .order_by(Order.created_at.asc(), Order.id.asc())
