@@ -25,6 +25,34 @@ BEGIN
   END IF;
 END $$;
 
+ALTER TABLE public.orders DROP CONSTRAINT IF EXISTS orders_guardian_status_ck;
+ALTER TABLE public.orders
+  ADD CONSTRAINT orders_guardian_status_ck CHECK (
+    status IN (
+      'CREATED','PRICE_VALIDATED','PAYMENT_PENDING','PAYMENT_CONFIRMED',
+      'DIGITAL_DELIVERY_PENDING','SUPPLIER_SUBMITTED','PROCESSING','COMPLETED',
+      'FAILED','REFUND_PENDING','REFUNDED'
+    )
+  );
+ALTER TABLE public.orders DROP CONSTRAINT IF EXISTS orders_payment_status_ck;
+ALTER TABLE public.orders
+  ADD CONSTRAINT orders_payment_status_ck
+  CHECK (payment_status IN ('unpaid','pending','confirmed','failed','refunded'));
+
+CREATE TABLE IF NOT EXISTS public.digital_delivery_outbox (
+  id uuid PRIMARY KEY,
+  order_id uuid NOT NULL UNIQUE REFERENCES public.orders(id) ON DELETE RESTRICT,
+  telegram_id bigint NOT NULL REFERENCES public.telegram_users(telegram_id) ON DELETE RESTRICT,
+  status varchar(16) NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending','sent','failed')),
+  attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  last_error varchar(255),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  delivered_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS ix_digital_delivery_status_created
+  ON public.digital_delivery_outbox(status,created_at);
+
 CREATE TABLE IF NOT EXISTS public.referrals (
   id uuid PRIMARY KEY,
   referrer_telegram_id bigint NOT NULL REFERENCES public.telegram_users(telegram_id) ON DELETE RESTRICT,
@@ -90,7 +118,7 @@ CREATE TABLE IF NOT EXISTS public.agent_applications (
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['referrals','loyalty_ledger_entries','reward_redemptions','agent_applications'] LOOP
+  FOREACH t IN ARRAY ARRAY['referrals','loyalty_ledger_entries','reward_redemptions','agent_applications','digital_delivery_outbox'] LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY',t);
     EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM PUBLIC',t);
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN
@@ -101,7 +129,7 @@ BEGIN
     END IF;
   END LOOP;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN
-    GRANT SELECT,INSERT,UPDATE ON public.referrals,public.reward_redemptions,public.agent_applications TO service_role;
+    GRANT SELECT,INSERT,UPDATE ON public.referrals,public.reward_redemptions,public.agent_applications,public.digital_delivery_outbox TO service_role;
     GRANT SELECT,INSERT ON public.loyalty_ledger_entries TO service_role;
     GRANT SELECT,INSERT,UPDATE ON public.telegram_users TO service_role;
   END IF;
