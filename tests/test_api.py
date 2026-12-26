@@ -90,3 +90,20 @@ def test_supplier_activation_is_admin_only() -> None:
 def test_product_publish_requires_admin_authentication() -> None:
     response = client.post("/products/SKU-001/publish", json={"publish_confirmed": True})
     assert response.status_code == 503
+
+
+
+def test_supplier_deactivation_is_admin_only() -> None:
+    response = client.put(
+        "/suppliers/SUP-01/deactivate",
+        json={"deactivation_confirmed": True, "reason": "contract review"},
+    )
+    assert response.status_code == 503
+
+
+def test_supplier_offer_disable_is_admin_only() -> None:
+    response = client.put(
+        "/suppliers/offers/00000000-0000-0000-0000-000000000001/disable",
+        json={"disable_confirmed": True, "reason": "supplier quality issue"},
+    )
+    assert response.status_code == 503
