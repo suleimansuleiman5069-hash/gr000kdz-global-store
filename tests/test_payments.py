@@ -163,6 +163,7 @@ async def test_ipn_rejects_amount_mismatch(monkeypatch):
 async def test_invoice_amount_is_derived_from_persisted_order(monkeypatch):
     monkeypatch.setattr(settings, "payments_enabled", True)
     monkeypatch.setattr(settings, "nowpayments_api_key", "test-api-key")
+    monkeypatch.setattr(settings, "nowpayments_api_url", "https://api.nowpayments.io/v1")
     monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-ipn-secret")
     monkeypatch.setattr(
         settings, "nowpayments_ipn_callback_url", "https://api.example.com/payments/ipn"
@@ -186,7 +187,7 @@ async def test_invoice_amount_is_derived_from_persisted_order(monkeypatch):
             return None
 
         def json(self):
-            return {"id": "invoice-1", "invoice_url": "https://pay.example/invoice-1"}
+            return {"id": "invoice-1", "invoice_url": "https://nowpayments.io/payment/invoice-1"}
 
     class FakeClient:
         def __init__(self, timeout):
