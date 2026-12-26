@@ -25,7 +25,7 @@ _MESSAGES = {
         "empty": "No verified products are available for this destination and category yet.",
         "product_missing": "This product is no longer available for this destination.",
         "product_type": "Category",
-        "price": "Price",
+        "final_price": "Final price",
         "description": "Description",
         "no_description": "No description provided.",
         "checkout_disabled": "Checkout and payment collection are currently disabled. Viewing this product does not create an order.",
@@ -61,7 +61,7 @@ _MESSAGES = {
         "empty": "لا توجد منتجات موثقة التوفر لهذا البلد والقسم حالياً.",
         "product_missing": "هذا المنتج لم يعد متاحاً لبلد الوجهة.",
         "product_type": "القسم",
-        "price": "السعر",
+        "final_price": "السعر النهائي",
         "description": "الوصف",
         "no_description": "لا يوجد وصف متاح.",
         "checkout_disabled": "الطلب والدفع معطلان حالياً. استعراض المنتج لا ينشئ طلباً.",
@@ -97,7 +97,7 @@ _MESSAGES = {
         "empty": "Aucun produit dont la disponibilité est vérifiée pour ce pays et cette catégorie.",
         "product_missing": "Ce produit n'est plus disponible pour cette destination.",
         "product_type": "Catégorie",
-        "price": "Prix",
+        "final_price": "Prix final",
         "description": "Description",
         "no_description": "Aucune description disponible.",
         "checkout_disabled": "Les commandes et paiements sont actuellement désactivés. Consulter ce produit ne crée aucune commande.",
@@ -288,7 +288,7 @@ def product_detail_text(product: Any, language: str) -> str:
     return (
         f"{product.title}\n\n"
         f"{tr(language, 'product_type')}: {category}\n"
-        f"{tr(language, 'price')}: {price}\n\n"
+        f"{tr(language, 'final_price')}: {price}\n\n"
         f"{tr(language, 'description')}:\n{description}\n\n"
         f"{tr(language, 'checkout_disabled')}"
     )
