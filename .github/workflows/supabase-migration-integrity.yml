@@ -1,0 +1,75 @@
+name: Supabase migration integrity
+
+on:
+  push:
+    paths:
+      - "supabase/migrations/**"
+      - "tests/test_supabase_migrations.py"
+      - ".github/workflows/supabase-migration-integrity.yml"
+  pull_request:
+    paths:
+      - "supabase/migrations/**"
+      - "tests/test_supabase_migrations.py"
+      - ".github/workflows/supabase-migration-integrity.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  migration-integrity:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: gr000kdz_supabase_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d gr000kdz_supabase_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/gr000kdz_supabase_test
+      TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/gr000kdz_supabase_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install --upgrade pip
+      - run: pip install -e ".[dev]"
+      - name: Create Supabase roles in isolated PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -d gr000kdz_supabase_test -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN CREATE ROLE service_role; END IF;
+          END
+          $$;
+          SQL
+      - name: Apply isolated application baseline
+        run: alembic upgrade 20261224_0001
+      - name: Apply ledger posting migration
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -d gr000kdz_supabase_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226140000_ledger_posting_guards.sql
+      - name: Apply chart-of-accounts migration
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -d gr000kdz_supabase_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226150000_ledger_accounts.sql
+      - name: Seed excessive service-role privileges to test revocation
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -d gr000kdz_supabase_test -v ON_ERROR_STOP=1 -c "GRANT ALL PRIVILEGES ON TABLE public.ledger_transactions, public.ledger_entries, public.ledger_accounts TO service_role"
+      - name: Apply service-role least-privilege migration
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -d gr000kdz_supabase_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226160000_ledger_service_role_least_privilege.sql
+      - name: Apply ledger account-code index migration
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -d gr000kdz_supabase_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226170000_ledger_entries_account_code_index.sql
+      - name: Verify production migration invariants on isolated PostgreSQL
+        run: pytest -q tests/test_supabase_migrations.py
