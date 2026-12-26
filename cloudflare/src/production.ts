@@ -127,4 +127,31 @@ export default {
       );
     }
   },
+
+  async scheduled(
+    _controller: ScheduledController,
+    env: Env,
+    _ctx: ExecutionContext,
+  ): Promise<void> {
+    if (!env.ADMIN_API_KEY) {
+      console.error("Scheduled delivery retry skipped: admin credential is unavailable.");
+      return;
+    }
+    try {
+      const id = env.API_CONTAINER.idFromName(WORKER_ID);
+      const response = await env.API_CONTAINER.get(id).fetch(
+        new Request("http://container/fulfillment/admin/retry-digital-deliveries", {
+          method: "POST",
+          headers: { "X-Admin-Key": env.ADMIN_API_KEY },
+        }),
+      );
+      if (!response.ok) {
+        console.error("Scheduled digital delivery retry returned a non-success status.");
+      } else {
+        await response.body?.cancel();
+      }
+    } catch {
+      console.error("Scheduled digital delivery retry could not reach the API container.");
+    }
+  },
 };
