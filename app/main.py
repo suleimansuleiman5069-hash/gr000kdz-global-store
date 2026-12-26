@@ -19,7 +19,7 @@ from app.modules.telegram.router import router as telegram_router
 from app.modules.suppliers.router import router as suppliers_router
 from app.modules.users.router import router as users_router
 
-APP_VERSION = "0.6.0"
+APP_VERSION = "0.7.0"
 
 app = FastAPI(
     title="GR000KdZ Global Marketplace", version=APP_VERSION,
