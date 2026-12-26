@@ -25,7 +25,9 @@ def upgrade() -> None:
             'loyalty_monthly_notices','orders','products','referrals',
             'reward_redemptions','agent_applications','suppliers','telegram_users'
           ] LOOP
-            EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM service_role', table_name);
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+              EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM service_role', table_name);
+            END IF;
             EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM PUBLIC', table_name);
             IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
               EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM anon', table_name);
@@ -34,14 +36,16 @@ def upgrade() -> None:
               EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM authenticated', table_name);
             END IF;
           END LOOP;
-          GRANT SELECT, INSERT ON public.audit_events,
-            public.ledger_accounts, public.ledger_entries, public.ledger_transactions,
-            public.loyalty_ledger_entries TO service_role;
-          GRANT SELECT, INSERT, UPDATE ON public.digital_assets,
-            public.digital_delivery_outbox, public.idempotency_records,
-            public.loyalty_monthly_notices, public.orders, public.products,
-            public.referrals, public.reward_redemptions, public.agent_applications,
-            public.suppliers, public.telegram_users TO service_role;
+          IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+            GRANT SELECT, INSERT ON public.audit_events,
+              public.ledger_accounts, public.ledger_entries, public.ledger_transactions,
+              public.loyalty_ledger_entries TO service_role;
+            GRANT SELECT, INSERT, UPDATE ON public.digital_assets,
+              public.digital_delivery_outbox, public.idempotency_records,
+              public.loyalty_monthly_notices, public.orders, public.products,
+              public.referrals, public.reward_redemptions, public.agent_applications,
+              public.suppliers, public.telegram_users TO service_role;
+          END IF;
         END $$;
         """
     )
