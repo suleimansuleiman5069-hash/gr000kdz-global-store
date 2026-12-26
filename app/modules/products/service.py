@@ -69,6 +69,8 @@ def is_product_available(product: Product, destination_country: str | None = Non
     metadata = product.product_metadata or {}
     if not isinstance(metadata, dict):
         return False
+    if metadata.get("fulfillment_mode") != "internal_digital" and not settings.supplier_dispatch_enabled:
+        return False
     if metadata.get("availability_verified") is not True:
         return False
     if not metadata.get("availability_verification_reference"):
@@ -353,6 +355,8 @@ async def list_customer_countries(session: AsyncSession) -> list[str]:
         if metadata.get("pricing_verified") is not True:
             continue
         if metadata.get("fulfillment_mode") == "internal_digital":
+            continue
+        if not settings.supplier_dispatch_enabled:
             continue
         if not metadata.get("pricing_source_offer_id") or not metadata.get("pricing_verified_cost_reference"):
             continue
