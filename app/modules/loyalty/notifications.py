@@ -112,6 +112,7 @@ async def notify_monthly_points_expiry(
                 cycle_month=cycle_month,
                 points_snapshot=points,
                 status="sending",
+                last_attempt_at=datetime.now(UTC),
             )
             session.add(notice)
             notice_id = notice.id
@@ -188,6 +189,7 @@ async def retry_monthly_points_notice(
     cycle_month = notice.cycle_month
     notice.status = "sending"
     notice.last_error = None
+    notice.last_attempt_at = datetime.now(UTC)
     await session.commit()
 
     message = (
