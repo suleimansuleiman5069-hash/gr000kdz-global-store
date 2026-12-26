@@ -72,6 +72,9 @@ async def list_refund_reconciliation_queue(
             "refund_reconciliation_required": (
                 (order.order_metadata or {}).get("nowpayments_refund_reconciliation_required") is True
             ),
+            "prior_capture_known": (
+                (order.order_metadata or {}).get("nowpayments_refund_prior_capture_known") is True
+            ),
             "created_at": order.created_at.isoformat() if order.created_at else None,
         }
         for order in rows
