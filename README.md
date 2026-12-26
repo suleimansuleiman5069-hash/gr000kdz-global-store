@@ -40,7 +40,7 @@ Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 - `GET /payments/status` — reports whether payments are ready.
 - `POST /payments/invoice` — creates a NOWPayments invoice from the stored order amount and currency; administrative authentication is required. Telegram checkout uses the same service with Telegram order ownership enforced.
 - `POST /payments/ipn` — NOWPayments IPN endpoint. Verifies the recursively sorted JSON payload signature (`x-nowpayments-sig`, HMAC-SHA512), exact order amount/currency, and the stored invoice state before any state change. Checkout is fail-closed: `PAYMENTS_ENABLED=true` and provider secrets are insufficient; the separate double-entry posting gate is also required. That posting integration is not yet implemented, so production checkout must remain disabled.
-- `GET /payments/admin/refunds` — lists signed provider refunds awaiting an accounting reversal; requires administrative authentication. It is a reconciliation queue, not a refund execution endpoint.
+- `GET /payments/admin/refunds` — lists signed provider refunds awaiting an accounting reversal, including whether the capture callback was locally observed; requires administrative authentication. It is a reconciliation queue, not a refund execution endpoint.
 
 Activation requires:
 
