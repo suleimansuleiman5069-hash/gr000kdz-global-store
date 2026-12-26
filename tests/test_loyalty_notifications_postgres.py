@@ -186,6 +186,7 @@ async def test_reviewed_monthly_notice_retry_is_audited_and_idempotently_statefu
             )
             assert notice.status == "sent"
             assert notice.sent_at is not None
+            assert notice.last_attempt_at is not None
             audit = (await session.scalars(
                 select(AuditEvent).where(
                     AuditEvent.resource_id == str(notice_id),
