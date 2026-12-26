@@ -4,6 +4,7 @@ from uuid import uuid4
 from app.telegram_ui import (
     PAGE_SIZE,
     category_keyboard,
+    category_page_title,
     clamp_page,
     format_minor_units,
     language_for,
@@ -93,3 +94,9 @@ def test_minor_unit_formatting_avoids_float_rounding() -> None:
     assert format_minor_units(1) == "0.01"
     assert format_minor_units(10925) == "109.25"
     assert format_minor_units(123456789) == "1234567.89"
+
+
+
+def test_category_page_title_is_localized_and_identifies_page() -> None:
+    assert category_page_title("all", 0, "en") == "All products — 1"
+    assert category_page_title("digital", 1, "ar") == "رقمي — 2"
