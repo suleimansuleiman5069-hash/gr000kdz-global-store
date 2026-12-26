@@ -574,3 +574,98 @@ def invoice_link_keyboard(invoice_url: str, language: str) -> InlineKeyboardMark
     return InlineKeyboardMarkup(inline_keyboard=[[
         InlineKeyboardButton(text=tr(language, "open_invoice"), url=invoice_url)
     ]])
+
+
+
+def order_history_keyboard(orders: Sequence[Any], language: str) -> InlineKeyboardMarkup:
+    rows = []
+    for order in orders[:10]:
+        order_id = str(order.id)
+        callback_data = f"orderview:{order_id}"
+        if len(callback_data.encode("utf-8")) > 64:
+            raise ValueError("Telegram order detail callback exceeds 64 bytes")
+        rows.append([InlineKeyboardButton(
+            text=tr(language, "view_order").format(order_id=order_id[:8], status=order.status),
+            callback_data=callback_data,
+        )])
+    rows.append([InlineKeyboardButton(
+        text=tr(language, "order_back"), callback_data="menu:home"
+    )])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def order_created_keyboard(
+    order_id: str,
+    status: str,
+    language: str,
+    *,
+    payment_available: bool = False,
+) -> InlineKeyboardMarkup:
+    rows = [[InlineKeyboardButton(
+        text=tr(language, "view_order").format(order_id=order_id[:8], status=status),
+        callback_data=f"orderview:{order_id}",
+    )]]
+    if payment_available:
+        rows.append([InlineKeyboardButton(
+            text=tr(language, "pay_now"), callback_data=f"payorder:{order_id}"
+        )])
+    if any(
+        len(button.callback_data.encode("utf-8")) > 64
+        for row in rows for button in row if button.callback_data
+    ):
+        raise ValueError("Telegram order action callback exceeds 64 bytes")
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def order_detail_keyboard(
+    language: str,
+    *,
+    order_id: str | None = None,
+    payment_available: bool = False,
+    discount_available: bool = False,
+) -> InlineKeyboardMarkup:
+    rows = []
+    if order_id and discount_available:
+        rows.append([InlineKeyboardButton(
+            text=tr(language, "discount_points"),
+            callback_data=f"redeemdiscount:{order_id}",
+        )])
+    if order_id and payment_available:
+        rows.append([InlineKeyboardButton(
+            text=tr(language, "pay_now"), callback_data=f"payorder:{order_id}"
+        )])
+    rows.append([InlineKeyboardButton(
+        text=tr(language, "order_back"), callback_data="menu:orders"
+    )])
+    if any(
+        len(button.callback_data.encode("utf-8")) > 64
+        for row in rows for button in row if button.callback_data
+    ):
+        raise ValueError("Telegram order action callback exceeds 64 bytes")
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def order_detail_text(order: dict[str, Any], language: str) -> str:
+    order_id = str(order["id"])
+    lines = [
+        tr(language, "order_detail_header").format(order_id=order_id[:8]),
+        f'{tr(language, "order_sku")}: {order["product_sku"]}',
+        f'{tr(language, "order_destination")}: {order["destination_country"]}',
+        f'{tr(language, "order_total")}: {format_minor_units(order["amount_minor"])} {order["currency"]}',
+        f'{tr(language, "order_status")}: {order["status"]}',
+        f'{tr(language, "order_payment")}: {order["payment_status"]}',
+        "",
+        tr(language, "order_timeline"),
+    ]
+    timeline = order.get("timeline") or []
+    if not timeline:
+        lines.append(tr(language, "order_event_line").format(
+            status=order["status"], timestamp="—"
+        ))
+    else:
+        for event in timeline[:20]:
+            timestamp = (event.get("created_at") or "—").replace("T", " ")[:25]
+            lines.append(tr(language, "order_event_line").format(
+                status=event["status"], timestamp=timestamp
+            ))
+    return "\n".join(lines)
