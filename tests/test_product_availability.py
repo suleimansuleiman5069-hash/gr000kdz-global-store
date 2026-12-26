@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from app.modules.products.router import ProductAvailabilityUpdate, ProductCreate, ProductPriceUpdate
 from app.modules.products.service import PRODUCT_TYPES
 from app.modules.products.service import (
+    customer_product_type,
     is_product_available,
     list_customer_countries,
     normalize_country_code,
@@ -192,3 +193,10 @@ def test_canonical_product_taxonomy_covers_global_store_verticals() -> None:
         ProductCreate(
             sku="SKU-INVALID", title="Invalid", product_type="unlisted", base_price_minor=0
         )
+
+
+def test_legacy_digital_guide_uses_guide_category() -> None:
+    legacy = SimpleNamespace(
+        product_type="digital", product_metadata={"display_type": "guide"}
+    )
+    assert customer_product_type(legacy) == "guide"
