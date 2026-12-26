@@ -30,7 +30,7 @@ async def telegram_webhook(
     try:
         payload = await request.json()
         if not isinstance(payload, dict):
-            raise ValueError("Telegram update must be a JSON object")
+            raise TypeError("Telegram update must be a JSON object")
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=400, detail="Invalid Telegram update payload") from exc
 
