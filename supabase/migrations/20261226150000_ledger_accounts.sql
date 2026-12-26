@@ -74,6 +74,7 @@ BEGIN
     EXECUTE 'REVOKE ALL PRIVILEGES ON TABLE public.ledger_accounts FROM authenticated';
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+    EXECUTE 'REVOKE ALL PRIVILEGES ON TABLE public.ledger_accounts FROM service_role';
     EXECUTE 'GRANT SELECT, INSERT ON TABLE public.ledger_accounts TO service_role';
   END IF;
 END $$;
