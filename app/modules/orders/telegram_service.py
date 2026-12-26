@@ -87,7 +87,12 @@ async def get_telegram_order_detail(
     timeline.sort(key=lambda item: (item["created_at"] or "", item["sequence"]))
     for item in timeline:
         item.pop("sequence", None)
-    return {**_order_view(order), "timeline": timeline}
+    metadata = dict(order.order_metadata or {})
+    return {
+        **_order_view(order),
+        "timeline": timeline,
+        "invoice_creation_state": metadata.get("invoice_creation_state"),
+    }
 
 
 async def create_telegram_unpaid_order(
