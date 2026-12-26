@@ -14,6 +14,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -214,11 +215,17 @@ class TelegramUser(Base):
             "agent_status IN ('none','pending','approved','rejected')",
             name="telegram_users_agent_status_ck",
         ),
+        Index(
+            "uq_telegram_users_referral_code",
+            "referral_code",
+            unique=True,
+            postgresql_where=text("referral_code IS NOT NULL"),
+        ),
     )
 
     telegram_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     username: Mapped[str | None] = mapped_column(String(64))
-    referral_code: Mapped[str | None] = mapped_column(String(24), unique=True)
+    referral_code: Mapped[str | None] = mapped_column(String(24))
     referred_by_telegram_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("telegram_users.telegram_id", ondelete="RESTRICT")
     )
@@ -458,11 +465,7 @@ class LoyaltyMonthlyNotice(Base):
     telegram_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("telegram_users.telegram_id", ondelete="RESTRICT"), nullable=False
     )
-    cycle_month: Mapped[str] = mapped_column(
-        String(7),
-        nullable=False,
-        server_default=func.to_char(func.timezone("UTC", func.now()), "YYYY-MM"),
-    )
+    cycle_month: Mapped[str] = mapped_column(String(7), nullable=False)
     points_snapshot: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="sending")
     last_error: Mapped[str | None] = mapped_column(String(255))
