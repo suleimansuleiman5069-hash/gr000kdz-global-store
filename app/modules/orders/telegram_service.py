@@ -97,10 +97,19 @@ async def get_telegram_order_detail(
         deduplicated.append(item)
     timeline = deduplicated
     metadata = dict(order.order_metadata or {})
+    delivery = await session.scalar(
+        select(DigitalDeliveryOutbox).where(DigitalDeliveryOutbox.order_id == order.id)
+    )
+    delivery_status = (
+        delivery.status if delivery is not None
+        else "awaiting_payment" if order.payment_status != "confirmed"
+        else "manual_review"
+    )
     return {
         **_order_view(order),
         "timeline": timeline,
         "invoice_creation_state": metadata.get("invoice_creation_state"),
+        "delivery_status": delivery_status,
     }
 
 
