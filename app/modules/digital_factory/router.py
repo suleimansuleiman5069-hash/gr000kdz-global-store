@@ -19,7 +19,7 @@ class ProductDraft(BaseModel):
     sku: str = Field(min_length=3, max_length=64)
     title: str = Field(min_length=3, max_length=255)
     description: str = ""
-    product_type: str = Field(pattern="^(digital|course|script|guide)$")
+    product_type: str = Field(pattern="^(digital|course|script|guide|software)$")
     license_type: str = Field(default="original", pattern="^(original|commercially_licensed)$")
     quality_passed: bool = False
     rights_cleared: bool = False
