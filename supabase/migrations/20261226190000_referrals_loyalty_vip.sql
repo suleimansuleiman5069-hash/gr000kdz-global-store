@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS public.digital_delivery_outbox (
   order_id uuid NOT NULL UNIQUE REFERENCES public.orders(id) ON DELETE RESTRICT,
   telegram_id bigint NOT NULL REFERENCES public.telegram_users(telegram_id) ON DELETE RESTRICT,
   status varchar(16) NOT NULL DEFAULT 'pending'
-    CHECK (status IN ('pending','sent','failed')),
+    CHECK (status IN ('pending','sending','sent','failed')),
   attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
   last_error varchar(255),
   created_at timestamptz NOT NULL DEFAULT now(),
