@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
-from app.core.models import DigitalAsset, Product
+from app.core.models import AuditEvent, DigitalAsset, Product
 from app.core.security import require_admin
 
 router = APIRouter(
@@ -33,8 +33,35 @@ _FORBIDDEN_KEYWORDS = (
 )
 
 
+def _is_publishable(product: Product, asset: DigitalAsset | None) -> bool:
+    metadata = product.product_metadata or {}
+    if not isinstance(metadata, dict):
+        return False
+    availability_verified = metadata.get("availability_verified") is True
+    scope = metadata.get("availability_scope")
+    countries = metadata.get("available_countries")
+    exclusions = metadata.get("excluded_countries")
+    market_ready = (
+        availability_verified
+        and (
+            (scope == "worldwide" and not exclusions)
+            or (scope == "countries" and isinstance(countries, list) and len(countries) > 0)
+        )
+    )
+    return bool(
+        asset
+        and asset.quality_passed
+        and asset.rights_cleared
+        and metadata.get("pricing_verified") is True
+        and product.base_price_minor > 0
+        and market_ready
+    )
+
+
 def _asset_view(product: Product, asset: DigitalAsset | None) -> dict:
     metadata = product.product_metadata or {}
+    if not isinstance(metadata, dict):
+        metadata = {}
     return {
         "sku": product.sku,
         "title": product.title,
@@ -47,7 +74,7 @@ def _asset_view(product: Product, asset: DigitalAsset | None) -> dict:
         "content_preview": metadata.get("content_preview", ""),
         "reviewed_at": metadata.get("reviewed_at"),
         "status": product.status,
-        "publishable": bool(asset and asset.quality_passed and asset.rights_cleared),
+        "publishable": _is_publishable(product, asset),
     }
 
 
@@ -98,18 +125,25 @@ async def publish_draft(sku: str, session: AsyncSession = Depends(get_session)) 
     if product is None:
         raise HTTPException(status_code=404, detail="Draft not found")
     asset = await session.scalar(select(DigitalAsset).where(DigitalAsset.product_id == product.id))
-    if asset is None or not asset.quality_passed or not asset.rights_cleared:
+    if not _is_publishable(product, asset):
         raise HTTPException(
             status_code=422,
-            detail="Quality and commercial-rights gates must pass before publishing",
+            detail="Quality, rights, verified all-in price, and verified market availability are required before publishing",
         )
     metadata = product.product_metadata or {}
+    if not isinstance(metadata, dict):
+        metadata = {}
     searchable = " ".join(
         [product.title, product.description or "", str(metadata.get("content_preview", ""))]
     ).lower()
     if any(keyword in searchable for keyword in _FORBIDDEN_KEYWORDS):
         raise HTTPException(status_code=422, detail="Internal infrastructure content cannot be sold")
     product.status = "published"
+    session.add(AuditEvent(
+        actor_id="admin_api", action="digital_product.published",
+        resource_type="product", resource_id=product.sku,
+        event_metadata={"price_verified": True, "availability_verified": True},
+    ))
     await session.commit()
     await session.refresh(product)
     return {"published": _asset_view(product, asset)}
