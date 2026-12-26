@@ -154,10 +154,12 @@ async def enqueue_verified_digital_order(
     )
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
+    payment_metadata = dict(order.order_metadata or {})
     if (
         order.payment_status != "confirmed"
         or order.status != OrderStatus.PAYMENT_CONFIRMED.value
         or order.telegram_id is None
+        or payment_metadata.get("payment_verified") is not True
     ):
         raise HTTPException(status_code=409, detail="Only verified, unqueued Telegram payments can be reconciled")
 
