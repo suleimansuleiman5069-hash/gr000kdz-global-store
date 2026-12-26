@@ -14,12 +14,30 @@ class Settings(BaseSettings):
     minimum_profit_rate: float = Field(default=0.15, gt=0, lt=1)
     log_level: str = "INFO"
 
+    # Payments (NOWPayments)
+    payments_enabled: bool = False
+    nowpayments_api_key: str | None = None
+    nowpayments_ipn_secret: str | None = None
+    nowpayments_api_url: str = "https://api.nowpayments.io/v1"
+    nowpayments_ipn_callback_url: str | None = None
+    payment_success_url: str | None = None
+    payment_cancel_url: str | None = None
+
     @property
     def cors_origins(self) -> list[str]:
         origins = [origin.strip() for origin in self.cors_allowed_origins.split(",") if origin.strip()]
         if self.app_env == "production" and (not origins or "*" in origins):
             raise ValueError("Production CORS must contain exact trusted origins; wildcard is forbidden")
         return origins
+
+    @property
+    def payments_ready(self) -> bool:
+        """True only when payments are explicitly enabled and required secrets exist."""
+        return bool(
+            self.payments_enabled
+            and self.nowpayments_api_key
+            and self.nowpayments_ipn_secret
+        )
 
 
 settings = Settings()
