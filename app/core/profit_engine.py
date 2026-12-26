@@ -6,8 +6,8 @@ class ProfitPolicyError(ValueError):
 
 
 def _validate_margin_rate(minimum_profit_rate: Decimal) -> None:
-    if minimum_profit_rate < 0 or minimum_profit_rate >= 1:
-        raise ProfitPolicyError("minimum_profit_rate must be in the range [0, 1)")
+    if minimum_profit_rate <= 0 or minimum_profit_rate >= 1:
+        raise ProfitPolicyError("minimum_profit_rate must be in the range (0, 1)")
 
 
 def _validate_costs(
