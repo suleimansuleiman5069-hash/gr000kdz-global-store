@@ -16,6 +16,7 @@ Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 - Pricing enforces minimum gross margin on the final sell price (gross profit divided by sell price), not markup on cost; prices are rounded upward to cents.
 - PostgreSQL-backed supplier records and a verified supplier-offer registry, restricted to administrative access. New suppliers remain inactive until explicitly activated against a documented settlement-terms reference; offers remain drafts until independently verified.
 - PostgreSQL-backed unpaid order creation with idempotency and audit event.
+- Telegram customers can view their latest 10 orders; the history is scoped to the authenticated Telegram numeric ID and exposes no supplier data.
 - PostgreSQL-backed digital product drafts with quality and rights gates.
 - Telegram identity stores only Telegram numeric ID, public username, and system timestamps.
 - Digital products require quality, commercial-rights, verified final-price, and verified destination-availability gates before publication. Non-digital supplier offers are now matched through the same product identity and destination scope; taxonomy support alone never makes an offer sellable.
