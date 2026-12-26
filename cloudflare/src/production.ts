@@ -87,7 +87,6 @@ export class ApiContainer extends DurableObject<Env> {
           TELEGRAM_BOT_TOKEN: env.TELEGRAM_BOT_TOKEN,
           TELEGRAM_WEBHOOK_SECRET: env.TELEGRAM_WEBHOOK_SECRET,
           PAYMENTS_ENABLED: env.PAYMENTS_ENABLED === "true" ? "true" : "false",
-          PAYMENT_LEDGER_POSTING_ENABLED: "false",
           SUPPLIER_DISPATCH_ENABLED: "false",
           ...(env.NOWPAYMENTS_API_KEY ? { NOWPAYMENTS_API_KEY: env.NOWPAYMENTS_API_KEY } : {}),
           ...(env.NOWPAYMENTS_IPN_SECRET ? { NOWPAYMENTS_IPN_SECRET: env.NOWPAYMENTS_IPN_SECRET } : {}),
