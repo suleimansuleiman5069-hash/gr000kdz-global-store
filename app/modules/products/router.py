@@ -50,6 +50,7 @@ class ProductPriceUpdate(BaseModel):
 
 class ProductAvailabilityUpdate(BaseModel):
     availability_verified: bool
+    availability_verification_reference: str | None = Field(default=None, min_length=3, max_length=120)
     availability_scope: Literal["worldwide", "countries"]
     available_countries: list[str] = Field(default_factory=list, max_length=250)
     excluded_countries: list[str] = Field(default_factory=list, max_length=250)
@@ -64,6 +65,8 @@ class ProductAvailabilityUpdate(BaseModel):
 
     @model_validator(mode="after")
     def validate_scope(self):
+        if self.availability_verified and not self.availability_verification_reference:
+            raise ValueError("Verified availability requires a verification reference")
         if self.availability_scope == "countries" and self.availability_verified and not self.available_countries:
             raise ValueError("Verified country-scoped products require at least one available country")
         if set(self.available_countries) & set(self.excluded_countries):
