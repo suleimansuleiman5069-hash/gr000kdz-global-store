@@ -2,8 +2,8 @@ import os
 import uuid
 
 import pytest
-from fastapi import HTTPException
 import pytest_asyncio
+from fastapi import HTTPException
 from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import DBAPIError, IntegrityError
