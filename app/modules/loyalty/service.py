@@ -184,6 +184,16 @@ async def verify_referral_social(
     facebook_verified: bool,
     facebook_reference: str | None,
 ) -> Referral | None:
+    referral_snapshot = await session.scalar(
+        select(Referral).where(Referral.id == referral_id)
+    )
+    if referral_snapshot is None:
+        return None
+    await session.scalar(
+        select(TelegramUser)
+        .where(TelegramUser.telegram_id == referral_snapshot.referrer_telegram_id)
+        .with_for_update()
+    )
     referral = await session.scalar(
         select(Referral).where(Referral.id == referral_id).with_for_update()
     )
@@ -222,10 +232,18 @@ async def record_successful_purchase(
     order_id: UUID,
     wholesale: bool,
 ) -> bool:
-    referral = await session.scalar(
-        select(Referral)
-        .where(Referral.referred_telegram_id == referred_telegram_id)
+    referral_snapshot = await session.scalar(
+        select(Referral).where(Referral.referred_telegram_id == referred_telegram_id)
+    )
+    if referral_snapshot is None:
+        return False
+    await session.scalar(
+        select(TelegramUser)
+        .where(TelegramUser.telegram_id == referral_snapshot.referrer_telegram_id)
         .with_for_update()
+    )
+    referral = await session.scalar(
+        select(Referral).where(Referral.id == referral_snapshot.id).with_for_update()
     )
     if referral is None or referral.status != "pending":
         return False
@@ -246,13 +264,13 @@ async def apply_agent_review(
     telegram_id: int,
     approved: bool,
 ) -> AgentApplication | None:
+    user = await session.scalar(
+        select(TelegramUser).where(TelegramUser.telegram_id == telegram_id).with_for_update()
+    )
     application = await session.scalar(
         select(AgentApplication)
         .where(AgentApplication.telegram_id == telegram_id)
         .with_for_update()
-    )
-    user = await session.scalar(
-        select(TelegramUser).where(TelegramUser.telegram_id == telegram_id).with_for_update()
     )
     if application is None or user is None:
         return None
@@ -387,6 +405,23 @@ async def request_redemption(
             raise ValueError("Redemption idempotency key conflict")
         return existing
 
+    order = None
+    if reward_type == "discount":
+        if order_id is None:
+            raise ValueError("Discount redemption requires an unpaid order")
+        order = await session.scalar(
+            select(Order).where(
+                Order.id == order_id,
+                Order.telegram_id == telegram_id,
+            ).with_for_update()
+        )
+        if (
+            order is None
+            or order.payment_status not in ("unpaid", "pending")
+            or (order.order_metadata or {}).get("invoice_creation_state") in ("creating", "unknown", "ready")
+        ):
+            raise ValueError("Order is not eligible for points discount")
+
     user = await session.scalar(
         select(TelegramUser).where(TelegramUser.telegram_id == telegram_id).with_for_update()
     )
@@ -403,20 +438,6 @@ async def request_redemption(
         raise ValueError("Insufficient points")
 
     if reward_type == "discount":
-        if order_id is None:
-            raise ValueError("Discount redemption requires an unpaid order")
-        order = await session.scalar(
-            select(Order).where(
-                Order.id == order_id,
-                Order.telegram_id == telegram_id,
-            ).with_for_update()
-        )
-        if (
-            order is None
-            or order.payment_status not in ("unpaid", "pending")
-            or (order.order_metadata or {}).get("invoice_creation_state") in ("creating", "unknown", "ready")
-        ):
-            raise ValueError("Order is not eligible for points discount")
         max_points = max(0, (order.amount_minor - 500) // 150)
         if points > max_points:
             raise ValueError("Discount would reduce the cash payment below $5")
