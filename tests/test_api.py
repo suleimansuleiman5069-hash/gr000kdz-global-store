@@ -84,3 +84,9 @@ def test_supplier_offer_registry_is_admin_only() -> None:
 def test_supplier_activation_is_admin_only() -> None:
     response = client.put("/suppliers/SUP-01/activate", json={"activation_confirmed": True})
     assert response.status_code == 503
+
+
+
+def test_product_publish_requires_admin_authentication() -> None:
+    response = client.post("/products/SKU-001/publish", json={"publish_confirmed": True})
+    assert response.status_code == 503
