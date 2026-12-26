@@ -3,6 +3,7 @@ from decimal import Decimal
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
+from app.core.config import settings
 from app.core.profit_engine import calculate_sell_price, validate_profit
 
 router = APIRouter(prefix="/pricing", tags=["pricing"])
@@ -12,7 +13,7 @@ class PriceRequest(BaseModel):
     supplier_cost: Decimal = Field(ge=0)
     shipping_cost: Decimal = Field(ge=0)
     fees: Decimal = Field(ge=0)
-    minimum_profit_rate: Decimal = Field(default=Decimal("0.15"), ge=0, lt=1)
+    minimum_profit_rate: Decimal = Field(default=Decimal(str(settings.minimum_profit_rate)), ge=0, lt=1)
 
 
 @router.post("/calculate")
