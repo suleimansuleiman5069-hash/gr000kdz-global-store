@@ -43,6 +43,7 @@ from app.telegram_ui import (
     order_history_text,
     order_history_keyboard,
     order_detail_keyboard,
+    order_created_keyboard,
     order_detail_text,
     tr,
 )
@@ -320,7 +321,8 @@ async def create_telegram_order(callback: CallbackQuery) -> None:
                 status=order["status"],
                 amount=format_minor_units(order["amount_minor"]),
                 currency=order["currency"],
-            )
+            ),
+            reply_markup=order_created_keyboard(order["id"], language),
         )
 
 
