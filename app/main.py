@@ -10,6 +10,7 @@ from app.modules.countries.router import router as countries_router
 from app.modules.coverage.router import router as coverage_router
 from app.modules.digital_factory.router import router as digital_factory_router
 from app.modules.orders.router import router as orders_router
+from app.modules.loyalty.router import router as loyalty_router
 from app.modules.payments.router import router as payments_router
 from app.modules.pricing.router import router as pricing_router
 from app.modules.products.router import router as products_router
@@ -59,7 +60,7 @@ async def catalog_root(
 
 for router in (
     users_router, products_router, suppliers_router, countries_router, coverage_router,
-    pricing_router, orders_router, payments_router, shipping_router, accounting_router,
+    pricing_router, orders_router, payments_router, shipping_router, accounting_router, loyalty_router,
     analytics_router, digital_factory_router,
 ):
     app.include_router(router)
