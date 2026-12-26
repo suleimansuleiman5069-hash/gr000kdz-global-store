@@ -101,3 +101,19 @@ jobs:
             exit 1
           fi
           echo "No high-confidence live secret patterns in app/tests/migrations"
+
+  cloudflare-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Cloudflare toolchain
+        run: npm install --no-audit --no-fund
+      - name: Generate Cloudflare runtime types
+        run: npx wrangler types
+      - name: Type-check Worker gateway
+        run: npx tsc --noEmit
+      - name: Build API container image
+        run: docker build --pull --tag gr000kdz-global-store-api:ci .
