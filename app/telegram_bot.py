@@ -4,62 +4,79 @@ import logging
 from aiogram import Bot, Dispatcher
 from aiogram.filters import Command, CommandStart
 from aiogram.types import Message
+from sqlalchemy import select
 
 from app.core.config import settings
-from app.modules.digital_factory.router import _DRAFTS
+from app.core.database import get_session_factory
+from app.core.models import Product
 
 dp = Dispatcher()
+logger = logging.getLogger(__name__)
 
 
-def build_catalog_note() -> str:
-    published = [
-        d for d in _DRAFTS.values()
-        if d.get("status") == "published" and d.get("quality_passed") and d.get("rights_cleared")
-    ]
-    lines = ["📦 كتالوج GR000KdZ Global Marketplace\n"]
-    for d in published:
-        price = d.get("base_price_minor", 0) // 100
-        lines.append(f"• {d['sku']} — {d['title']} ({d['product_type']}, {price} USD)")
-    lines.append("\nموردون: TOP_FLEXY, MUCHENG, YOUTOGAME, G2BULK")
-    lines.append("\nالمدفوعات غير مفعّلة حالياً حتى اعتماد مزود الدفع.")
-    lines.append("للدعم: /support")
+async def build_catalog_note() -> str:
+    try:
+        factory = get_session_factory()
+        async with factory() as session:
+            result = await session.scalars(
+                select(Product)
+                .where(Product.status == "published")
+                .order_by(Product.title.asc())
+            )
+            products = result.all()
+    except Exception:
+        logger.exception("Telegram catalog database read failed")
+        return "The catalog is temporarily unavailable. Please try again later."
+
+    lines = ["GR000KdZ Global Marketplace"]
+    if not products:
+        lines.append("No products are currently available.")
+    for product in products:
+        price = product.base_price_minor / 100
+        lines.append(f"• {product.title} — {price:.2f} {product.currency}")
+    lines.extend(
+        [
+            "",
+            "Checkout and payment collection are currently disabled.",
+            "Official channel: https://t.me/GR000KdZ_GLOBAL_STORE",
+            "Support: @GR000KDZ_SUPPORT",
+        ]
+    )
     return "\n".join(lines)
 
 
 @dp.message(CommandStart())
 async def start(message: Message) -> None:
     await message.answer(
-        "مرحباً بك في GR000KdZ Global Marketplace.\n"
-        "واجهة البيع الأساسية عبر تيليجرام.\n\n"
-        "الأوامر:\n"
-        "/catalog — عرض الكتالوج\n"
-        "/status — حالة النظام\n"
-        "/support — الدعم\n\n"
-        "لا تُنفّذ مدفوعات حقيقية في هذه المرحلة."
+        "Welcome to GR000KdZ Global Marketplace.\n\n"
+        "Commands:\n"
+        "/catalog — browse published products\n"
+        "/status — service availability\n"
+        "/support — contact support\n\n"
+        "Payments are currently disabled."
     )
 
 
 @dp.message(Command("catalog"))
 async def catalog(message: Message) -> None:
-    await message.answer(build_catalog_note())
+    await message.answer(await build_catalog_note())
 
 
 @dp.message(Command("status"))
 async def status(message: Message) -> None:
     await message.answer(
-        "النظام: بنية تحتية نشطة\n"
-        "الحافة: https://gr000kdz-global-store.gr00okdz.workers.dev\n"
-        "المدفوعات: معطّلة (501) حتى التفويض\n"
-        "الشحن: معطّل\n"
-        "قاعدة البيانات: مخطط أساسي مطبّق على Supabase"
+        "Marketplace API: availability must be checked through the live health endpoint.\n"
+        "Payments: disabled.\n"
+        "Supplier fulfillment: not enabled.\n"
+        "Support: @GR000KDZ_SUPPORT"
     )
 
 
 @dp.message(Command("support"))
 async def support(message: Message) -> None:
     await message.answer(
-        "قناة المتجر: @GR000KDZ_GLOBAL_STORE\n"
-        "للحالات التشغيلية الحرجة استخدم البريد المسجّل للشركة."
+        "Support: @GR000KDZ_SUPPORT\n"
+        "Official channel: https://t.me/GR000KdZ_GLOBAL_STORE"
     )
 
 
