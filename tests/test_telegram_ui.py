@@ -346,7 +346,7 @@ def test_order_detail_text_shows_status_timeline_without_internal_metadata() -> 
 
 def test_order_confirmation_links_directly_to_owner_scoped_tracking() -> None:
     order_id = str(uuid4())
-    keyboard = order_created_keyboard(order_id, "ar")
+    keyboard = order_created_keyboard(order_id, "PAYMENT_PENDING", "ar")
     callbacks = [
         button.callback_data
         for row in keyboard.inline_keyboard
