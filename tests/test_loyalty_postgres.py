@@ -1,0 +1,219 @@
+from __future__ import annotations
+
+import os
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.core.models import (
+    AgentApplication,
+    AuditEvent,
+    LoyaltyLedgerEntry,
+    Order,
+    Product,
+    Referral,
+    RewardRedemption,
+    TelegramUser,
+)
+from app.modules.loyalty.service import (
+    apply_agent_review,
+    loyalty_summary,
+    record_successful_purchase,
+    request_redemption,
+    verify_referral_social,
+)
+
+
+@pytest.mark.asyncio
+async def test_referral_qualification_agent_rewards_and_redemptions():
+    database_url = os.getenv("TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("TEST_DATABASE_URL is not configured")
+
+    engine = create_async_engine(database_url, pool_pre_ping=True)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    normal_referrer = 8_000_000_000_000_000_000 + (uuid4().int % 100_000_000_000_000_000)
+    normal_referred = 8_100_000_000_000_000_000 + (uuid4().int % 100_000_000_000_000_000)
+    agent_referrer = 8_200_000_000_000_000_000 + (uuid4().int % 100_000_000_000_000_000)
+    agent_referred = 8_300_000_000_000_000_000 + (uuid4().int % 100_000_000_000_000_000)
+    sku = f"LOYALTY-{uuid4().hex[:10].upper()}"
+    normal_order_id, agent_order_id = uuid4(), uuid4()
+    normal_referral_id, agent_referral_id = uuid4(), uuid4()
+    try:
+        async with factory() as session:
+            async with session.begin():
+                session.add_all([
+                    TelegramUser(telegram_id=normal_referrer, username="normal_referrer", referral_code=f"N{uuid4().hex[:12]}"),
+                    TelegramUser(telegram_id=normal_referred, username="normal_referred"),
+                    TelegramUser(telegram_id=agent_referrer, username="agent_referrer", referral_code=f"A{uuid4().hex[:12]}"),
+                    TelegramUser(
+                        telegram_id=agent_referred,
+                        username="agent_referred",
+                        agent_status="pending",
+                    ),
+                    Product(
+                        sku=sku,
+                        title="Loyalty integration test product",
+                        product_type="digital",
+                        status="published",
+                        base_price_minor=10_000,
+                        currency="USD",
+                        product_metadata={},
+                    ),
+                    AgentApplication(
+                        id=uuid4(),
+                        telegram_id=agent_referred,
+                        application_note="Integration test",
+                        status="pending",
+                    ),
+                ])
+                session.add_all([
+                    Referral(
+                        id=normal_referral_id,
+                        referrer_telegram_id=normal_referrer,
+                        referred_telegram_id=normal_referred,
+                        referral_code="NORMALTEST",
+                    ),
+                    Referral(
+                        id=agent_referral_id,
+                        referrer_telegram_id=agent_referrer,
+                        referred_telegram_id=agent_referred,
+                        referral_code="AGENTTEST",
+                    ),
+                    Order(
+                        id=normal_order_id,
+                        idempotency_key=f"loyalty-normal-{uuid4().hex}",
+                        telegram_id=normal_referred,
+                        product_sku=sku,
+                        destination_country="DZ",
+                        status="PAYMENT_CONFIRMED",
+                        amount_minor=10_000,
+                        currency="USD",
+                        payment_status="confirmed",
+                        order_metadata={},
+                    ),
+                    Order(
+                        id=agent_order_id,
+                        idempotency_key=f"loyalty-agent-{uuid4().hex}",
+                        telegram_id=agent_referred,
+                        product_sku=sku,
+                        destination_country="DZ",
+                        status="PAYMENT_CONFIRMED",
+                        amount_minor=10_000,
+                        currency="USD",
+                        payment_status="confirmed",
+                        order_metadata={},
+                    ),
+                ])
+
+        async with factory() as session:
+            async with session.begin():
+                await verify_referral_social(
+                    session,
+                    referral_id=normal_referral_id,
+                    x_verified=True,
+                    x_reference="admin-reviewed-x",
+                    facebook_verified=True,
+                    facebook_reference="admin-reviewed-facebook",
+                )
+                await record_successful_purchase(
+                    session,
+                    referred_telegram_id=normal_referred,
+                    order_id=normal_order_id,
+                    wholesale=False,
+                )
+                await verify_referral_social(
+                    session,
+                    referral_id=agent_referral_id,
+                    x_verified=True,
+                    x_reference="admin-reviewed-x-agent",
+                    facebook_verified=True,
+                    facebook_reference="admin-reviewed-facebook-agent",
+                )
+                await record_successful_purchase(
+                    session,
+                    referred_telegram_id=agent_referred,
+                    order_id=agent_order_id,
+                    wholesale=True,
+                )
+
+        async with factory() as session:
+            async with session.begin():
+                agent_referral = await session.scalar(
+                    select(Referral).where(Referral.id == agent_referral_id)
+                )
+                assert agent_referral.status == "pending"
+                await apply_agent_review(
+                    session, telegram_id=agent_referred, approved=True
+                )
+
+        async with factory() as session:
+            normal_summary = await loyalty_summary(session, normal_referrer)
+            agent_summary = await loyalty_summary(session, agent_referrer)
+            assert normal_summary["points"] == 1
+            assert agent_summary["points"] == 10
+            assert normal_summary["qualified_referrals"] == 1
+            assert agent_summary["qualified_referrals"] == 1
+
+        async with factory() as session:
+            async with session.begin():
+                session.add(LoyaltyLedgerEntry(
+                    id=uuid4(),
+                    telegram_id=normal_referrer,
+                    points_delta=100,
+                    entry_type="test_seed",
+                    status="posted",
+                    idempotency_key=f"loyalty-test-seed:{uuid4()}",
+                ))
+        async with factory() as session:
+            async with session.begin():
+                order = await session.scalar(
+                    select(Order).where(Order.id == normal_order_id)
+                )
+                redemption = await request_redemption(
+                    session,
+                    telegram_id=normal_referred,
+                    reward_type="discount",
+                    points=0,
+                    idempotency_key=f"invalid:{uuid4()}",
+                    order_id=normal_order_id,
+                )
+                assert redemption is not None
+
+    finally:
+        async with factory() as session:
+            async with session.begin():
+                await session.execute(delete(AuditEvent).where(
+                    AuditEvent.resource_id.in_([
+                        str(normal_referral_id), str(agent_referral_id)
+                    ])
+                ))
+                await session.execute(delete(LoyaltyLedgerEntry).where(
+                    LoyaltyLedgerEntry.telegram_id.in_([
+                        normal_referrer, normal_referred, agent_referrer, agent_referred
+                    ])
+                ))
+                await session.execute(delete(RewardRedemption).where(
+                    RewardRedemption.telegram_id.in_([
+                        normal_referrer, normal_referred, agent_referrer, agent_referred
+                    ])
+                ))
+                await session.execute(delete(Referral).where(
+                    Referral.id.in_([normal_referral_id, agent_referral_id])
+                ))
+                await session.execute(delete(AgentApplication).where(
+                    AgentApplication.telegram_id == agent_referred
+                ))
+                await session.execute(delete(Order).where(
+                    Order.id.in_([normal_order_id, agent_order_id])
+                ))
+                await session.execute(delete(Product).where(Product.sku == sku))
+                await session.execute(delete(TelegramUser).where(
+                    TelegramUser.telegram_id.in_([
+                        normal_referrer, normal_referred, agent_referrer, agent_referred
+                    ])
+                ))
+        await engine.dispose()
