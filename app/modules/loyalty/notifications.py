@@ -119,12 +119,12 @@ async def notify_monthly_points_expiry(
             await session.commit()
 
             message = (
-                f"Reminder: {points} loyalty point(s) expire at 23:59 UTC today. "
-                "Redeem eligible points before the monthly reset.\n\n"
-                f"تذكير: تنتهي صلاحية {points} نقطة عند نهاية اليوم بتوقيت UTC. "
-                "استخدم نقاطك قبل إعادة الضبط الشهرية.\n\n"
-                f"Rappel : vos {points} point(s) expirent aujourd'hui à 23:59 UTC. "
-                "Utilisez vos points avant la réinitialisation mensuelle."
+                f"Reminder: loyalty points from {cycle_month} expire at 23:59 UTC today. "
+                "Open Rewards to check your latest balance and redeem eligible points.\n\n"
+                f"تذكير: تنتهي صلاحية نقاط دورة {cycle_month} عند الساعة 23:59 بتوقيت UTC اليوم. "
+                "افتح قسم المكافآت لمعرفة رصيدك الحالي واستخدام نقاطك.\n\n"
+                f"Rappel : les points de la période {cycle_month} expirent aujourd'hui à 23:59 UTC. "
+                "Ouvrez Récompenses pour consulter votre solde actuel et utiliser vos points."
             )
             try:
                 await bot.send_message(chat_id=telegram_id, text=message)
@@ -193,12 +193,12 @@ async def retry_monthly_points_notice(
     await session.commit()
 
     message = (
-        f"Reminder: {points} loyalty point(s) expire at 23:59 UTC today. "
-        "Redeem eligible points before the monthly reset.\\n\\n"
-        f"تذكير: تنتهي صلاحية {points} نقطة عند نهاية اليوم بتوقيت UTC. "
-        "استخدم نقاطك قبل إعادة الضبط الشهرية.\\n\\n"
-        f"Rappel : vos {points} point(s) expirent aujourd'hui à 23:59 UTC. "
-        "Utilisez vos points avant la réinitialisation mensuelle."
+        f"Reminder: loyalty points from {cycle_month} expire at 23:59 UTC today. "
+        "Open Rewards to check your latest balance and redeem eligible points.\\n\\n"
+        f"تذكير: تنتهي صلاحية نقاط دورة {cycle_month} عند الساعة 23:59 بتوقيت UTC اليوم. "
+        "افتح قسم المكافآت لمعرفة رصيدك الحالي واستخدام نقاطك.\\n\\n"
+        f"Rappel : les points de la période {cycle_month} expirent aujourd'hui à 23:59 UTC. "
+        "Ouvrez Récompenses pour consulter votre solde actuel et utiliser vos points."
     )
     bot = Bot(token=settings.telegram_bot_token)
     try:
