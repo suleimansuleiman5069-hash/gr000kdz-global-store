@@ -43,6 +43,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
           printf '%s' "$STAGING_ACCESS_KEY" | npx wrangler secret put STAGING_ACCESS_KEY
           printf '%s' "$DATABASE_URL" | npx wrangler secret put DATABASE_URL
           printf '%s' "$ADMIN_API_KEY" | npx wrangler secret put ADMIN_API_KEY
