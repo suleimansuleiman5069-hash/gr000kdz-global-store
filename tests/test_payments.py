@@ -12,6 +12,23 @@ from app.modules.payments import service
 from app.modules.payments.router import CreateInvoiceRequest
 
 
+def test_checkout_stays_disabled_until_double_entry_posting_is_enabled(monkeypatch):
+    monkeypatch.setattr(settings, "payments_enabled", True)
+    monkeypatch.setattr(settings, "payment_ledger_posting_enabled", False)
+    monkeypatch.setattr(settings, "nowpayments_api_key", "test-api-key")
+    monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-ipn-secret")
+    monkeypatch.setattr(
+        settings,
+        "nowpayments_ipn_callback_url",
+        "https://store.example/payments/ipn",
+    )
+
+    assert settings.payments_ready is False
+
+    monkeypatch.setattr(settings, "payment_ledger_posting_enabled", True)
+    assert settings.payments_ready is True
+
+
 def test_nowpayments_signature_uses_recursively_sorted_json(monkeypatch):
     monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-ipn-secret")
     first = {
