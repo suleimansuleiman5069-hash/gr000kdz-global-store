@@ -54,6 +54,12 @@ _MESSAGES = {
         "order_status": "Status",
         "order_payment": "Payment",
         "order_delivery": "Digital delivery",
+        "delivery_awaiting_payment": "Awaiting payment",
+        "delivery_pending": "Queued",
+        "delivery_sending": "Sending",
+        "delivery_sent": "Delivered",
+        "delivery_failed": "Needs support",
+        "delivery_manual_review": "Manual review",
         "order_timeline": "Status history",
         "order_event_line": "• {status} — {timestamp}",
         "order_back": "Back to my orders",
@@ -146,6 +152,12 @@ _MESSAGES = {
         "order_status": "الحالة",
         "order_payment": "الدفع",
         "order_delivery": "التسليم الرقمي",
+        "delivery_awaiting_payment": "بانتظار الدفع",
+        "delivery_pending": "في قائمة التسليم",
+        "delivery_sending": "جارٍ الإرسال",
+        "delivery_sent": "تم التسليم",
+        "delivery_failed": "يتطلب الدعم",
+        "delivery_manual_review": "مراجعة يدوية",
         "order_timeline": "سجل الحالات",
         "order_event_line": "• {status} — {timestamp}",
         "order_back": "العودة إلى طلباتي",
@@ -238,6 +250,12 @@ _MESSAGES = {
         "order_status": "Statut",
         "order_payment": "Paiement",
         "order_delivery": "Livraison numérique",
+        "delivery_awaiting_payment": "En attente du paiement",
+        "delivery_pending": "En file d'attente",
+        "delivery_sending": "Envoi en cours",
+        "delivery_sent": "Livré",
+        "delivery_failed": "Assistance requise",
+        "delivery_manual_review": "Vérification manuelle",
         "order_timeline": "Historique des statuts",
         "order_event_line": "• {status} — {timestamp}",
         "order_back": "Retour à mes commandes",
@@ -664,6 +682,8 @@ def order_detail_keyboard(
 def order_detail_text(order: dict[str, Any], language: str) -> str:
     order_id = str(order["id"])
     destination = "Worldwide" if order["destination_country"] == "WW" else order["destination_country"]
+    delivery_status = order.get("delivery_status", "manual_review")
+    delivery_label = tr(language, f"delivery_{delivery_status}")
     lines = [
         tr(language, "order_detail_header").format(order_id=order_id[:8]),
         f'{tr(language, "order_sku")}: {order["product_sku"]}',
@@ -671,7 +691,7 @@ def order_detail_text(order: dict[str, Any], language: str) -> str:
         f'{tr(language, "order_total")}: {format_minor_units(order["amount_minor"])} {order["currency"]}',
         f'{tr(language, "order_status")}: {order["status"]}',
         f'{tr(language, "order_payment")}: {order["payment_status"]}',
-        f'{tr(language, "order_delivery")}: {order.get("delivery_status", "—")}',
+        f'{tr(language, "order_delivery")}: {delivery_label}',
         "",
         tr(language, "order_timeline"),
     ]
