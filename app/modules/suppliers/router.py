@@ -48,17 +48,12 @@ class SupplierOfferCreate(BaseModel):
     supplier_cost_minor: int = Field(gt=0, le=9_223_372_036_854_775_807)
     shipping_cost_minor: int = Field(default=0, ge=0, le=9_223_372_036_854_775_807)
     mandatory_fees_minor: int = Field(default=0, ge=0, le=9_223_372_036_854_775_807)
-    currency: str = Field(pattern="^[A-Za-z]{3}$")
+    currency: Literal["USD"] = "USD"
     availability_scope: Literal["worldwide", "countries"]
     available_countries: list[str] = Field(default_factory=list, max_length=250)
     excluded_countries: list[str] = Field(default_factory=list, max_length=250)
     lead_time_seconds: int | None = Field(default=None, ge=0, le=2_147_483_647)
     expires_at: datetime | None = None
-
-    @field_validator("currency")
-    @classmethod
-    def normalize_currency(cls, value: str) -> str:
-        return value.upper()
 
     @field_validator("available_countries", "excluded_countries")
     @classmethod
