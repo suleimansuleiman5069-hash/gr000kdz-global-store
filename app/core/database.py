@@ -123,7 +123,20 @@ async def database_schema_is_ready() -> bool:
               AND a.quality_passed = true
               AND a.rights_cleared = true
               AND a.storage_path LIKE 'app/assets/digital/%'
-          ) AS ready
+          )
+          AND NOT has_table_privilege(current_user, 'public.audit_events', 'UPDATE')
+          AND NOT has_table_privilege(current_user, 'public.audit_events', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.ledger_entries', 'UPDATE')
+          AND NOT has_table_privilege(current_user, 'public.ledger_entries', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.ledger_transactions', 'UPDATE')
+          AND NOT has_table_privilege(current_user, 'public.ledger_transactions', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.loyalty_ledger_entries', 'UPDATE')
+          AND NOT has_table_privilege(current_user, 'public.loyalty_ledger_entries', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.orders', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.products', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.digital_assets', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.digital_delivery_outbox', 'DELETE')
+          AS ready
         """
     )
     try:
