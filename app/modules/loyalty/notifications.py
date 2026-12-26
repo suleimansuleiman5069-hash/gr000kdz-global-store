@@ -132,7 +132,7 @@ async def notify_monthly_points_expiry(
                     actor_id="loyalty",
                     action="loyalty.monthly_expiry_notice_sent",
                     resource_type="loyalty_monthly_notice",
-                    resource_id=str(notice.id),
+                    resource_id=str(notice_id),
                     event_metadata={"cycle_month": cycle_month, "points": points},
                 ))
                 notified += 1
