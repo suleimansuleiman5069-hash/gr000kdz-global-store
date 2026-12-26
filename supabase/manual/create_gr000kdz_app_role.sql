@@ -5,7 +5,7 @@ DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gr000kdz_app') THEN
     EXECUTE format(
-      'CREATE ROLE gr000kdz_app LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS',
+      'CREATE ROLE gr000kdz_app LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS',
       'REPLACE_WITH_LOCALLY_GENERATED_32_PLUS_CHARACTER_PASSWORD'
     );
   END IF;
@@ -13,7 +13,22 @@ END $$;
 
 -- Normalize an existing role too; never allow the application login to bypass RLS.
 ALTER ROLE gr000kdz_app
-  WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+  WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+
+DO $app_role_memberships$
+DECLARE
+  membership record;
+BEGIN
+  FOR membership IN
+    SELECT granted_role.rolname
+    FROM pg_auth_members m
+    JOIN pg_roles granted_role ON granted_role.oid = m.roleid
+    JOIN pg_roles member_role ON member_role.oid = m.member
+    WHERE member_role.rolname = 'gr000kdz_app'
+  LOOP
+    EXECUTE format('REVOKE %I FROM gr000kdz_app', membership.rolname);
+  END LOOP;
+END $app_role_memberships$;
 
 DO $grant_app_database_connect$
 BEGIN
