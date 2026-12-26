@@ -22,7 +22,9 @@
 - Each journal has an immutable header and immutable lines. The header stores the expected total, currency, and a hashed idempotency key.
 - PostgreSQL deferred constraint triggers verify the complete journal at commit; row-level and truncate guards prevent mutation after posting.
 - A separate PostgreSQL integration job applies Alembic migrations to an isolated CI database and tests idempotency, rollback, balance enforcement, and immutability.
-- The production Supabase database has not been changed by this feature branch. Review and authorize the migration separately before enabling ledger posting against production.
+- The production Supabase database has not been changed by this feature branch. The production SQL migration is `supabase/migrations/20261226140000_ledger_posting_guards.sql`; review and authorize it separately before enabling ledger posting.
+- Production migration history is tracked by `supabase_migrations.schema_migrations` (existing versions: `20261225143534` and `20261226125258`). No `public.alembic_version` table exists. Do not run `alembic upgrade head` against production; the Alembic revision is for isolated/self-hosted databases and CI only.
+- Before applying the Supabase SQL migration, re-check that `ledger_entries` contains no orphan transaction IDs, confirm the current table definitions and RLS/grants, then apply it through the Supabase migration workflow so the Supabase history is recorded. Verify the new header table, FK, constraints, triggers, RLS, and service-role grants afterward.
 
 ## Local run
 
