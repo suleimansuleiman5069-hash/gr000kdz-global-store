@@ -18,9 +18,42 @@ _MESSAGES = {
         "worldwide": "Worldwide products",
         "account": "My account",
         "my_orders": "My orders",
+        "rewards": "Rewards & VIP",
+        "rewards_header": "Your rewards",
+        "points_balance": "Points balance: {points}",
+        "qualified_referrals": "Qualified referrals: {count}",
+        "pending_referrals": "Pending referrals: {count}",
+        "vip_level": "VIP level: {level}",
+        "vip_expiry": "VIP expires: {expiry}",
+        "agent_status": "Agent status: {status}",
+        "referral_link": "Your referral link:\n{link}",
+        "referral_rules": "Normal referral: 1 point. Approved agent referral: 10 points. Both X and Facebook follow verification plus a successful first purchase are required.",
+        "redeem_credit": "Redeem programming credit",
+        "redeem_usdt": "Redeem USDT",
+        "apply_agent": "Apply as an agent",
+        "agent_submitted": "Your agent application is pending review.",
+        "redemption_submitted": "Your redemption request was recorded for review.",
+        "redemption_failed": "Redemption could not be completed. Check your points and eligibility.",
+        "discount_applied": "Points discount applied. Your updated order total is {amount} {currency}.",
+        "pay_now": "Pay now",
+        "open_invoice": "Open secure payment page",
+        "invoice_error": "Invoice could not be created. Please try again later or contact support.",
+        "discount_points": "Apply maximum eligible points discount",
+        "back_home": "Back to main menu",
         "orders_empty": "You have no orders yet.",
         "orders_header": "Your latest orders (up to 10):",
         "order_line": "#{order_id} · {status}\n{sku} · {amount} {currency}\n{country} · payment: {payment_status}",
+        "view_order": "View #{order_id} · {status}",
+        "order_detail_header": "Order #{order_id}",
+        "order_sku": "Product",
+        "order_destination": "Destination",
+        "order_total": "Order total",
+        "order_status": "Status",
+        "order_payment": "Payment",
+        "order_timeline": "Status history",
+        "order_event_line": "• {status} — {timestamp}",
+        "order_back": "Back to my orders",
+        "order_not_found": "Order not found or it does not belong to your account.",
         "account_unavailable": "Your account profile is not available yet. Send /start to initialize it.",
         "account_profile": "Your Telegram profile\nTelegram ID: {telegram_id}\nUsername: {username}",
         "username_not_set": "Not set",
@@ -73,9 +106,42 @@ _MESSAGES = {
         "worldwide": "المنتجات المتاحة عالمياً",
         "account": "حسابي",
         "my_orders": "طلباتي",
+        "rewards": "النقاط وVIP",
+        "rewards_header": "مكافآتك",
+        "points_balance": "رصيد النقاط: {points}",
+        "qualified_referrals": "الإحالات المؤهلة: {count}",
+        "pending_referrals": "الإحالات قيد المراجعة: {count}",
+        "vip_level": "مستوى VIP: {level}",
+        "vip_expiry": "انتهاء VIP: {expiry}",
+        "agent_status": "حالة الوكيل: {status}",
+        "referral_link": "رابط الإحالة الخاص بك:\n{link}",
+        "referral_rules": "الإحالة العادية: نقطة واحدة. إحالة وكيل معتمد: 10 نقاط. يشترط توثيق متابعة X وFacebook ونجاح أول عملية شراء.",
+        "redeem_credit": "استبدال رصيد برمجة",
+        "redeem_usdt": "استبدال USDT",
+        "apply_agent": "التقدم لتصبح وكيلاً",
+        "agent_submitted": "تم تسجيل طلب الوكالة وهو قيد المراجعة.",
+        "redemption_submitted": "تم تسجيل طلب الاستبدال للمراجعة.",
+        "redemption_failed": "تعذر تنفيذ الاستبدال. تحقق من رصيدك وشروط الاستحقاق.",
+        "discount_applied": "تم تطبيق خصم النقاط. إجمالي الطلب الجديد {amount} {currency}.",
+        "pay_now": "ادفع الآن",
+        "open_invoice": "فتح صفحة الدفع الآمنة",
+        "invoice_error": "تعذر إنشاء الفاتورة حالياً. حاول لاحقاً أو تواصل مع الدعم.",
+        "discount_points": "تطبيق أكبر خصم مؤهل بالنقاط",
+        "back_home": "العودة للقائمة الرئيسية",
         "orders_empty": "ليس لديك طلبات حتى الآن.",
         "orders_header": "أحدث طلباتك (حتى 10):",
         "order_line": "#{order_id} · {status}\n{sku} · {amount} {currency}\n{country} · الدفع: {payment_status}",
+        "view_order": "عرض الطلب #{order_id} · {status}",
+        "order_detail_header": "الطلب #{order_id}",
+        "order_sku": "المنتج",
+        "order_destination": "بلد الوجهة",
+        "order_total": "إجمالي الطلب",
+        "order_status": "الحالة",
+        "order_payment": "الدفع",
+        "order_timeline": "سجل الحالات",
+        "order_event_line": "• {status} — {timestamp}",
+        "order_back": "العودة إلى طلباتي",
+        "order_not_found": "الطلب غير موجود أو لا يتبع حسابك.",
         "account_unavailable": "ملف حسابك غير متاح حالياً. أرسل /start لتهيئته.",
         "account_profile": "ملفك على Telegram\nمعرّف Telegram: {telegram_id}\nاسم المستخدم: {username}",
         "username_not_set": "غير محدد",
@@ -128,9 +194,42 @@ _MESSAGES = {
         "worldwide": "Produits disponibles dans le monde entier",
         "account": "Mon compte",
         "my_orders": "Mes commandes",
+        "rewards": "Récompenses et VIP",
+        "rewards_header": "Vos récompenses",
+        "points_balance": "Solde de points : {points}",
+        "qualified_referrals": "Parrainages qualifiés : {count}",
+        "pending_referrals": "Parrainages en attente : {count}",
+        "vip_level": "Niveau VIP : {level}",
+        "vip_expiry": "Expiration VIP : {expiry}",
+        "agent_status": "Statut agent : {status}",
+        "referral_link": "Votre lien de parrainage :\n{link}",
+        "referral_rules": "Parrainage normal : 1 point. Agent approuvé : 10 points. La vérification des abonnements X et Facebook et un premier achat réussi sont requis.",
+        "redeem_credit": "Échanger contre du crédit programmation",
+        "redeem_usdt": "Échanger contre USDT",
+        "apply_agent": "Devenir agent",
+        "agent_submitted": "Votre demande d'agent est en attente de validation.",
+        "redemption_submitted": "Votre demande d'échange a été enregistrée pour examen.",
+        "redemption_failed": "Échange impossible. Vérifiez vos points et les conditions.",
+        "discount_applied": "Réduction appliquée. Nouveau total : {amount} {currency}.",
+        "pay_now": "Payer maintenant",
+        "open_invoice": "Ouvrir la page de paiement sécurisée",
+        "invoice_error": "Impossible de créer la facture. Réessayez plus tard ou contactez le support.",
+        "discount_points": "Appliquer la réduction maximale en points",
+        "back_home": "Retour au menu principal",
         "orders_empty": "Vous n'avez pas encore de commande.",
         "orders_header": "Vos dernières commandes (10 maximum) :",
         "order_line": "#{order_id} · {status}\n{sku} · {amount} {currency}\n{country} · paiement : {payment_status}",
+        "view_order": "Voir la commande #{order_id} · {status}",
+        "order_detail_header": "Commande #{order_id}",
+        "order_sku": "Produit",
+        "order_destination": "Destination",
+        "order_total": "Total de la commande",
+        "order_status": "Statut",
+        "order_payment": "Paiement",
+        "order_timeline": "Historique des statuts",
+        "order_event_line": "• {status} — {timestamp}",
+        "order_back": "Retour à mes commandes",
+        "order_not_found": "Commande introuvable ou non associée à votre compte.",
         "account_unavailable": "Votre profil n’est pas encore disponible. Envoyez /start pour l’initialiser.",
         "account_profile": "Votre profil Telegram\nID Telegram : {telegram_id}\nNom d’utilisateur : {username}",
         "username_not_set": "Non défini",
@@ -296,6 +395,7 @@ def main_menu_keyboard(language: str) -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text=tr(language, "destination"), callback_data="menu:destination")],
         [InlineKeyboardButton(text=tr(language, "account"), callback_data="menu:account")],
         [InlineKeyboardButton(text=tr(language, "my_orders"), callback_data="menu:orders")],
+        [InlineKeyboardButton(text=tr(language, "rewards"), callback_data="menu:rewards")],
         [
             InlineKeyboardButton(text=tr(language, "status"), callback_data="menu:status"),
             InlineKeyboardButton(text=tr(language, "support"), callback_data="menu:support"),
@@ -429,3 +529,48 @@ def order_history_text(orders: Sequence[Any], language: str) -> str:
             payment_status=order.payment_status,
         ))
     return "\n\n".join(lines)
+
+
+
+def rewards_text(summary: dict[str, Any], language: str) -> str:
+    level = f"VIP {summary['vip_level']}" if summary["vip_level"] else "None"
+    expiry = summary["vip_expires_at"] or "—"
+    return "\n".join([
+        tr(language, "rewards_header"),
+        tr(language, "points_balance").format(points=summary["points"]),
+        tr(language, "qualified_referrals").format(count=summary["qualified_referrals"]),
+        tr(language, "pending_referrals").format(count=summary["pending_referrals"]),
+        tr(language, "vip_level").format(level=level),
+        tr(language, "vip_expiry").format(expiry=expiry),
+        tr(language, "agent_status").format(status=summary["agent_status"]),
+        "",
+        tr(language, "referral_link").format(link=summary["referral_link"]),
+        "",
+        tr(language, "referral_rules"),
+    ])
+
+
+def rewards_keyboard(language: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=tr(language, "redeem_credit"), callback_data="reward:credit")],
+        [InlineKeyboardButton(text=tr(language, "redeem_usdt"), callback_data="reward:usdt")],
+        [InlineKeyboardButton(text=tr(language, "apply_agent"), callback_data="agent:apply")],
+        [InlineKeyboardButton(text=tr(language, "back_home"), callback_data="menu:home")],
+    ])
+
+
+def pay_order_keyboard(order_id: str, language: str) -> InlineKeyboardMarkup:
+    callback_data = f"payorder:{order_id}"
+    if len(callback_data.encode("utf-8")) > 64:
+        raise ValueError("Telegram payment callback exceeds 64 bytes")
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text=tr(language, "pay_now"), callback_data=callback_data)
+    ]])
+
+
+def invoice_link_keyboard(invoice_url: str, language: str) -> InlineKeyboardMarkup:
+    if not invoice_url.startswith("https://"):
+        raise ValueError("Payment invoice URL must use HTTPS")
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text=tr(language, "open_invoice"), url=invoice_url)
+    ]])
