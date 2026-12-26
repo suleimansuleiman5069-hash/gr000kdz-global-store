@@ -100,3 +100,12 @@ def test_minor_unit_formatting_avoids_float_rounding() -> None:
 def test_category_page_title_is_localized_and_identifies_page() -> None:
     assert category_page_title("all", 0, "en") == "All products — 1"
     assert category_page_title("digital", 1, "ar") == "رقمي — 2"
+
+
+
+def test_telegram_bot_dispatcher_imports_without_starting_polling() -> None:
+    from app.telegram_bot import dp
+
+    assert dp is not None
+    assert len(dp.message.handlers) >= 4
+    assert len(dp.callback_query.handlers) >= 4
