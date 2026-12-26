@@ -17,6 +17,7 @@ class Settings(BaseSettings):
 
     # Payments (NOWPayments)
     payments_enabled: bool = False
+    payment_ledger_posting_enabled: bool = False
     supplier_dispatch_enabled: bool = False
     nowpayments_api_key: str | None = None
     nowpayments_ipn_secret: str | None = None
@@ -34,9 +35,10 @@ class Settings(BaseSettings):
 
     @property
     def payments_ready(self) -> bool:
-        """True only when payments are explicitly enabled and required secrets exist."""
+        """Fail closed until payment capture is wired to the double-entry ledger."""
         return bool(
             self.payments_enabled
+            and self.payment_ledger_posting_enabled
             and self.nowpayments_api_key
             and self.nowpayments_ipn_secret
             and self.nowpayments_ipn_callback_url
