@@ -19,6 +19,7 @@ from app.modules.products.service import (
     list_customer_products,
     normalize_country_code,
     PRODUCT_TYPES,
+    product_publication_error,
 )
 
 router = APIRouter(prefix="/products", tags=["products"])
@@ -46,6 +47,10 @@ class ProductPriceUpdate(BaseModel):
 
     supplier_offer_id: UUID
     pricing_review_reference: str = Field(min_length=3, max_length=120)
+
+
+class ProductPublishRequest(BaseModel):
+    publish_confirmed: Literal[True]
 
 
 class ProductAvailabilityUpdate(BaseModel):
@@ -207,6 +212,42 @@ async def update_product_price(
         "supplier_offer_id": str(offer.id),
         "pricing_verified": True,
     }
+
+
+@router.post("/{sku}/publish", dependencies=[Depends(require_admin)])
+async def publish_product(
+    sku: str,
+    payload: ProductPublishRequest,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    product = await session.scalar(
+        select(Product).where(Product.sku == sku).with_for_update()
+    )
+    if product is None:
+        raise HTTPException(status_code=404, detail="Product not found")
+    if product.status not in {"draft", "review"}:
+        raise HTTPException(status_code=409, detail="Only draft or review products can be published")
+    publication_error = await product_publication_error(session, product)
+    if publication_error:
+        raise HTTPException(status_code=422, detail=publication_error)
+
+    metadata = product.product_metadata if isinstance(product.product_metadata, dict) else {}
+    product.status = "published"
+    session.add(AuditEvent(
+        actor_id="admin_api",
+        action="product.published",
+        resource_type="product",
+        resource_id=product.sku,
+        event_metadata={
+            "product_type": product.product_type,
+            "pricing_source_offer_id": metadata.get("pricing_source_offer_id"),
+            "availability_scope": metadata.get("availability_scope"),
+            "availability_verification_reference": metadata.get("availability_verification_reference"),
+        },
+    ))
+    await session.commit()
+    await session.refresh(product)
+    return {"published": _product_view(product)}
 
 
 
