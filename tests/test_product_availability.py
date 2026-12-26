@@ -192,6 +192,11 @@ def test_canonical_product_taxonomy_covers_global_store_verticals() -> None:
         ProductCreate(
             sku="SKU-INVALID", title="Invalid", product_type="unlisted", base_price_minor=0
         )
+    with pytest.raises(ValidationError):
+        ProductCreate(
+            sku="SKU-EUR", title="Non-USD", product_type="digital",
+            base_price_minor=100, currency="EUR",
+        )
 
 
 def test_legacy_digital_guide_uses_guide_category() -> None:
