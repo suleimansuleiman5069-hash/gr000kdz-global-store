@@ -372,6 +372,17 @@ async def menu_orders(callback: CallbackQuery) -> None:
     await callback.answer()
 
 
+@dp.callback_query(F.data == "menu:home")
+async def menu_home(callback: CallbackQuery) -> None:
+    language = language_for(callback.from_user.language_code)
+    if callback.message is not None:
+        await callback.message.edit_text(
+            tr(language, "welcome"),
+            reply_markup=main_menu_keyboard(language),
+        )
+    await callback.answer()
+
+
 @dp.callback_query(F.data.startswith("orderview:"))
 async def order_detail(callback: CallbackQuery) -> None:
     language = language_for(callback.from_user.language_code)
@@ -577,7 +588,9 @@ async def menu_status(callback: CallbackQuery) -> None:
     language = language_for(callback.from_user.language_code)
     if callback.message is not None:
         await callback.message.edit_text(
-            tr(language, "status_text"),
+            tr(language, "status_text").format(
+                payments="configured" if settings.payments_ready else "disabled"
+            ),
             reply_markup=main_menu_keyboard(language),
         )
     await callback.answer()
@@ -598,7 +611,9 @@ async def menu_support(callback: CallbackQuery) -> None:
 async def status(message: Message) -> None:
     language = language_for(message.from_user.language_code if message.from_user else None)
     await message.answer(
-        tr(language, "status_text"),
+        tr(language, "status_text").format(
+            payments="configured" if settings.payments_ready else "disabled"
+        ),
         reply_markup=main_menu_keyboard(language),
     )
 
