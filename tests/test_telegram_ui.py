@@ -64,7 +64,7 @@ def test_product_list_keyboard_uses_stable_product_ids_and_pagination() -> None:
         for button in row
         if button.callback_data
     ]
-    assert f"product:{products[0].id}:0" in callbacks
+    assert f"product:{products[0].id}:digital:0" in callbacks
     assert "category:digital:1" in callbacks
     assert all(len(value.encode("utf-8")) <= 64 for value in callbacks)
 
