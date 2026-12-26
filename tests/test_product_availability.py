@@ -33,6 +33,8 @@ def test_verified_worldwide_product_is_visible_without_country() -> None:
         "availability_verified": True,
         "availability_verification_reference": "market-check-2026-001",
         "pricing_verified": True,
+        "pricing_source_offer_id": "offer-verified-001",
+        "pricing_verified_cost_reference": "supplier-check-001",
         "availability_scope": "worldwide",
         "available_countries": [],
         "excluded_countries": [],
@@ -59,6 +61,8 @@ def test_country_limited_product_requires_matching_country() -> None:
         "availability_verified": True,
         "availability_verification_reference": "market-check-2026-001",
         "pricing_verified": True,
+        "pricing_source_offer_id": "offer-verified-001",
+        "pricing_verified_cost_reference": "supplier-check-001",
         "availability_scope": "countries",
         "available_countries": ["DZ", "FR"],
     })
@@ -88,6 +92,7 @@ def test_verified_country_scope_requires_a_nonempty_allow_list() -> None:
 def test_availability_update_normalizes_country_codes() -> None:
     payload = ProductAvailabilityUpdate(
         availability_verified=True,
+        availability_verification_reference="market-check-2026-001",
         availability_scope="countries",
         available_countries=["dz", "fr"],
     )
@@ -168,6 +173,8 @@ async def test_destination_picker_lists_only_verified_priced_markets() -> None:
             "availability_verified": True,
         "availability_verification_reference": "market-check-2026-001",
             "pricing_verified": True,
+            "pricing_source_offer_id": "offer-verified-001",
+            "pricing_verified_cost_reference": "supplier-check-001",
             "availability_scope": "countries",
             "available_countries": ["DZ", "FR"],
             "excluded_countries": ["FR"],
@@ -244,12 +251,12 @@ def test_public_product_view_exposes_only_the_final_price_contract() -> None:
     assert "base_price_minor" not in view
 
 
-def test_price_update_requires_explicit_cost_review_attestation() -> None:
+def test_price_update_rejects_client_supplied_cost_components() -> None:
     with pytest.raises(ValidationError):
         ProductPriceUpdate(
+            supplier_offer_id=uuid4(),
+            pricing_review_reference="price-review-001",
             supplier_cost_minor=1000,
             shipping_cost_minor=0,
             fees_minor=0,
-            costs_reviewed=False,
-            cost_review_reference="quote-001",
         )
