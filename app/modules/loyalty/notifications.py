@@ -100,6 +100,7 @@ async def notify_monthly_points_expiry(
                 status="sending",
             )
             session.add(notice)
+            notice_id = notice.id
             await session.commit()
 
             message = (
@@ -119,7 +120,7 @@ async def notify_monthly_points_expiry(
                     actor_id="loyalty",
                     action="loyalty.monthly_expiry_notice_failed",
                     resource_type="loyalty_monthly_notice",
-                    resource_id=str(notice.id),
+                    resource_id=str(notice_id),
                     event_metadata={"cycle_month": cycle_month, "error_type": type(exc).__name__},
                 ))
                 failed += 1
