@@ -65,7 +65,18 @@ The production workflow deploys the bot/API with checkout disabled by default. I
 
 Do not use the Supabase `postgres` owner connection as the production API `DATABASE_URL`. The API readiness gate rejects a database role that can update/delete audit or ledger rows, or delete orders/products/assets/delivery records.
 
-1. Provision `gr000kdz_app` separately through a trusted PostgreSQL session using a unique password generated in a secret manager. The hardening script deliberately refuses to create a login or set a password. For interactive `psql`, use `\\prompt -s app_role_password 'New application role password: '` followed by `CREATE ROLE gr000kdz_app LOGIN PASSWORD :'app_role_password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;` and `\\unset app_role_password`. Never commit or share the password.\n2. Run `supabase/manual/create_gr000kdz_app_role.sql` in the Supabase SQL editor to apply RLS policies and least-privilege grants.
-2. If the role already exists, rotate its password in the Supabase SQL editor before using it.
-4. Set the GitHub production environment secret `DATABASE_URL` to the async PostgreSQL connection string for `gr000kdz_app` (not `postgres`).
-4. The app role has explicit SELECT/INSERT/UPDATE grants only where required; audit events and ledgers are append-only. It cannot run migrations; schema changes remain an administrative operation.
+1. Provision `gr000kdz_app` separately through a trusted PostgreSQL session using a unique password generated in a secret manager. The hardening script deliberately refuses to create a login or set a password.
+2. For interactive `psql`, securely prompt for the password and create the login:
+
+   ```sql
+   \\prompt -s app_role_password 'New application role password: '
+   CREATE ROLE gr000kdz_app LOGIN PASSWORD :'app_role_password'
+     NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+   \\unset app_role_password
+   ```
+
+   If the role already exists, rotate its password through the trusted PostgreSQL session. Never commit or share the password.
+3. Run `supabase/manual/create_gr000kdz_app_role.sql` in the Supabase SQL editor to apply RLS policies and least-privilege grants. The script fails closed if the login has not been provisioned.
+4. Verify the script output: `bypass_rls=false`, `policy_count=16`, and all privilege flags false.
+5. Set the GitHub production environment secret `DATABASE_URL` to the async PostgreSQL connection string for `gr000kdz_app` (not `postgres`).
+6. The app role has explicit SELECT/INSERT/UPDATE grants only where required; audit events and ledgers are append-only. It cannot run migrations; schema changes remain an administrative operation.
