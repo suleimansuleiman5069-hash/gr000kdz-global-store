@@ -40,7 +40,9 @@ async def test_referral_qualification_agent_rewards_and_redemptions():
     agent_referrer = 8_200_000_000_000_000_000 + (uuid4().int % 100_000_000_000_000_000)
     agent_referred = 8_300_000_000_000_000_000 + (uuid4().int % 100_000_000_000_000_000)
     sku = f"LOYALTY-{uuid4().hex[:10].upper()}"
-    normal_order_id, agent_order_id, discount_order_id = uuid4(), uuid4(), uuid4()
+    normal_order_id, agent_order_id, agent_wholesale_order_id, discount_order_id = (
+        uuid4(), uuid4(), uuid4(), uuid4()
+    )
     normal_referral_id, agent_referral_id = uuid4(), uuid4()
     try:
         async with factory() as session:
@@ -48,12 +50,13 @@ async def test_referral_qualification_agent_rewards_and_redemptions():
                 session.add_all([
                     TelegramUser(telegram_id=normal_referrer, username="normal_referrer", referral_code=f"N{uuid4().hex[:12]}"),
                     TelegramUser(telegram_id=normal_referred, username="normal_referred"),
-                    TelegramUser(telegram_id=agent_referrer, username="agent_referrer", referral_code=f"A{uuid4().hex[:12]}"),
                     TelegramUser(
-                        telegram_id=agent_referred,
-                        username="agent_referred",
+                        telegram_id=agent_referrer,
+                        username="agent_referrer",
+                        referral_code=f"A{uuid4().hex[:12]}",
                         agent_status="pending",
                     ),
+                    TelegramUser(telegram_id=agent_referred, username="agent_referred"),
                     Product(
                         sku=sku,
                         title="Loyalty integration test product",
@@ -65,7 +68,7 @@ async def test_referral_qualification_agent_rewards_and_redemptions():
                     ),
                     AgentApplication(
                         id=uuid4(),
-                        telegram_id=agent_referred,
+                        telegram_id=agent_referrer,
                         application_note="Integration test",
                         status="pending",
                     ),
@@ -109,7 +112,19 @@ async def test_referral_qualification_agent_rewards_and_redemptions():
                     ),
                     Order(
                         id=agent_order_id,
-                        idempotency_key=f"loyalty-agent-{uuid4().hex}",
+                        idempotency_key=f"loyalty-agent-first-{uuid4().hex}",
+                        telegram_id=agent_referred,
+                        product_sku=sku,
+                        destination_country="DZ",
+                        status="PAYMENT_CONFIRMED",
+                        amount_minor=10_000,
+                        currency="USD",
+                        payment_status="confirmed",
+                        order_metadata={},
+                    ),
+                    Order(
+                        id=agent_wholesale_order_id,
+                        idempotency_key=f"loyalty-agent-wholesale-{uuid4().hex}",
                         telegram_id=agent_referred,
                         product_sku=sku,
                         destination_country="DZ",
@@ -149,6 +164,12 @@ async def test_referral_qualification_agent_rewards_and_redemptions():
                     session,
                     referred_telegram_id=agent_referred,
                     order_id=agent_order_id,
+                    wholesale=False,
+                )
+                await record_successful_purchase(
+                    session,
+                    referred_telegram_id=agent_referred,
+                    order_id=agent_wholesale_order_id,
                     wholesale=True,
                 )
 
@@ -159,7 +180,7 @@ async def test_referral_qualification_agent_rewards_and_redemptions():
                 )
                 assert agent_referral.status == "pending"
                 await apply_agent_review(
-                    session, telegram_id=agent_referred, approved=True
+                    session, telegram_id=agent_referrer, approved=True
                 )
 
         async with factory() as session:
