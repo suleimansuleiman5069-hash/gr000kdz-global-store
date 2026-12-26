@@ -222,7 +222,7 @@ jobs:
             echo "Potential live secret material found in application paths"
             exit 1
           fi
-          if grep -RInE 'REPLACE_WITH_LOCALLY_GENERATED_32_PLUS_CHARACTER_PASSWORD|PASSWORD[[:space:]]+['"'"'"][A-Za-z0-9_-]{24,}['"'"'"]' supabase .github; then
+          if grep -RInE "REPLACE_WITH_LOCALLY_GENERATED_32_PLUS_CHARACTER_PASSWORD|PASSWORD[[:space:]]+['\\\"][A-Za-z0-9_-]{24,}['\\\"]" supabase .github; then
             echo "Potential hard-coded database credential found"
             exit 1
           fi
