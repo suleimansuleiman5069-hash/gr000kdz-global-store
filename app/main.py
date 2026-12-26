@@ -1,8 +1,9 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.database import database_is_ready
+from app.core.database import database_is_ready, get_session
 from app.modules.accounting.router import router as accounting_router
 from app.modules.analytics.router import router as analytics_router
 from app.modules.countries.router import router as countries_router
@@ -42,9 +43,9 @@ async def ready() -> dict[str, str | bool]:
 
 
 @app.get("/catalog")
-async def catalog_root():
+async def catalog_root(session: AsyncSession = Depends(get_session)):
     from app.modules.products.router import get_catalog
-    return await get_catalog()
+    return await get_catalog(session)
 
 
 for router in (
