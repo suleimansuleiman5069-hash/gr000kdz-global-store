@@ -326,10 +326,7 @@ class LoyaltyLedgerEntry(Base):
     __tablename__ = "loyalty_ledger_entries"
     __table_args__ = (
         CheckConstraint("points_delta <> 0", name="loyalty_points_nonzero_ck"),
-        CheckConstraint(
-            "status IN ('posted','reserved','released')",
-            name="loyalty_entry_status_ck",
-        ),
+        CheckConstraint("status = 'posted'", name="loyalty_entry_posted_only_ck"),
         UniqueConstraint("idempotency_key", name="uq_loyalty_entry_idempotency"),
         Index("ix_loyalty_entries_user_created", "telegram_id", "created_at"),
     )
