@@ -298,6 +298,10 @@ class Referral(Base):
             "status IN ('pending','qualified','rejected')",
             name="referrals_status_ck",
         ),
+        CheckConstraint(
+            "referrer_telegram_id <> referred_telegram_id",
+            name="referrals_not_self_ck",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -349,6 +353,7 @@ class RewardRedemption(Base):
     __tablename__ = "reward_redemptions"
     __table_args__ = (
         CheckConstraint("points > 0", name="reward_redemptions_positive_points_ck"),
+        CheckConstraint("amount_minor > 0", name="reward_redemptions_positive_amount_ck"),
         CheckConstraint(
             "reward_type IN ('discount','programming_credit','usdt')",
             name="reward_redemptions_type_ck",
