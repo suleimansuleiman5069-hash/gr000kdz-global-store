@@ -3,6 +3,8 @@ import uuid
 from dataclasses import dataclass
 from decimal import Decimal
 
+MAX_LEDGER_MINOR = 9_223_372_036_854_775_807
+
 
 class LedgerBalanceError(ValueError):
     pass
@@ -23,8 +25,20 @@ def balanced_transaction(lines: list[LedgerLine]) -> uuid.UUID:
     for line in lines:
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9:_-]{1,63}", line.account_code):
             raise LedgerBalanceError("invalid ledger account code")
-        if line.debit_minor < 0 or line.credit_minor < 0:
-            raise LedgerBalanceError("negative ledger amounts are forbidden")
+        if (
+            isinstance(line.debit_minor, bool)
+            or isinstance(line.credit_minor, bool)
+            or not isinstance(line.debit_minor, int)
+            or not isinstance(line.credit_minor, int)
+        ):
+            raise LedgerBalanceError("ledger amounts must be integer minor units")
+        if (
+            line.debit_minor < 0
+            or line.credit_minor < 0
+            or line.debit_minor > MAX_LEDGER_MINOR
+            or line.credit_minor > MAX_LEDGER_MINOR
+        ):
+            raise LedgerBalanceError("ledger amounts are outside the supported range")
         if (line.debit_minor > 0) == (line.credit_minor > 0):
             raise LedgerBalanceError("each ledger line must contain exactly one positive side")
         if not re.fullmatch(r"[A-Z]{3}", line.currency):
@@ -35,9 +49,10 @@ def balanced_transaction(lines: list[LedgerLine]) -> uuid.UUID:
 
     debit = sum(line.debit_minor for line in lines)
     credit = sum(line.credit_minor for line in lines)
-    if debit <= 0 or debit != credit:
+    if debit <= 0 or debit > MAX_LEDGER_MINOR or debit != credit:
         raise LedgerBalanceError(
-            f"ledger transaction is unbalanced: debit={debit}, credit={credit}"
+            f"ledger transaction is unbalanced or exceeds the supported range: "
+            f"debit={debit}, credit={credit}"
         )
     return uuid.uuid4()
 
