@@ -10,13 +10,12 @@ def test_health() -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert body["version"] == "0.3.0"
+    assert body["version"] == "0.5.0"
 
 
-def test_ready() -> None:
+def test_ready_fails_closed_without_database() -> None:
     response = client.get("/ready")
-    assert response.status_code == 200
-    assert response.json()["payments"] == "disabled"
+    assert response.status_code == 503
 
 
 def test_pricing_endpoint() -> None:
@@ -36,8 +35,26 @@ def test_pricing_endpoint() -> None:
 def test_payment_is_not_activated() -> None:
     response = client.post("/payments/checkout")
     assert response.status_code == 501
+    assert response.json()["detail"]
 
 
 def test_shipping_is_not_activated() -> None:
     response = client.post("/shipping/shipments")
     assert response.status_code == 501
+
+
+def test_supplier_admin_api_fails_closed_without_admin_secret() -> None:
+    response = client.get("/suppliers")
+    assert response.status_code == 503
+
+
+def test_order_creation_requires_admin_authentication() -> None:
+    response = client.post(
+        "/orders",
+        json={
+            "idempotency_key": "test-idempotency-key-0001",
+            "product_sku": "EDU-BINANCE-101",
+            "destination_country": "DZ",
+        },
+    )
+    assert response.status_code == 503
