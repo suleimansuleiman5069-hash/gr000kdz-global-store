@@ -68,15 +68,23 @@ async def get_telegram_order_detail(
         .order_by(AuditEvent.created_at.asc(), AuditEvent.id.asc())
         .limit(20)
     )).all()
+    status_order = {
+        "CREATED": 0, "PRICE_VALIDATED": 1, "PAYMENT_PENDING": 2,
+        "PAYMENT_CONFIRMED": 3, "SUPPLIER_SUBMITTED": 4, "PROCESSING": 5,
+        "COMPLETED": 6, "FAILED": 7, "REFUND_PENDING": 8, "REFUNDED": 9,
+    }
     timeline = []
     for event in events:
         metadata = event.event_metadata if isinstance(event.event_metadata, dict) else {}
         status = metadata.get("to_status") or metadata.get("status")
         if isinstance(status, str):
+            sequence = metadata.get("sequence")
+            if not isinstance(sequence, int):
+                sequence = status_order.get(status, 1_000_000)
             timeline.append({
                 "status": status,
                 "created_at": event.created_at.isoformat() if event.created_at else None,
-                "sequence": metadata.get("sequence", 1_000_000),
+                "sequence": sequence,
             })
     timeline.sort(key=lambda item: (item["created_at"] or "", item["sequence"]))
     for item in timeline:
