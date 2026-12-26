@@ -83,7 +83,7 @@ async def category_page(callback: CallbackQuery) -> None:
     try:
         _, category, raw_page = (callback.data or "").split(":", maxsplit=2)
         requested_page = int(raw_page)
-        if requested_page < 0 or (category != "all" and not category.isalnum()):
+        if requested_page < 0 or requested_page > 1_000_000 or (category != "all" and not category.isalnum()):
             raise ValueError("invalid category or page")
     except ValueError:
         await callback.answer("Invalid catalog navigation.", show_alert=True)
@@ -119,9 +119,13 @@ async def category_page(callback: CallbackQuery) -> None:
 async def product_detail(callback: CallbackQuery) -> None:
     language = language_for(callback.from_user.language_code)
     try:
-        _, raw_product_id, raw_page = (callback.data or "").split(":", maxsplit=2)
+        _, raw_product_id, return_category, raw_page = (callback.data or "").split(":", maxsplit=3)
         product_id = UUID(raw_product_id)
-        return_page = max(0, int(raw_page))
+        return_page = int(raw_page)
+        if return_page < 0 or return_page > 1_000_000:
+            raise ValueError("invalid return page")
+        if return_category != "all" and not return_category.isalnum():
+            raise ValueError("invalid return category")
     except (ValueError, IndexError):
         await callback.answer("Invalid product reference.", show_alert=True)
         return
@@ -136,12 +140,10 @@ async def product_detail(callback: CallbackQuery) -> None:
         await callback.answer(tr(language, "product_missing"), show_alert=True)
         return
 
-    category = product.product_type
-    # Return to the category's first page; the catalog list is title-sorted.
     if callback.message is not None:
         await callback.message.edit_text(
             product_detail_text(product, language),
-            reply_markup=product_detail_keyboard(language, category, return_page),
+            reply_markup=product_detail_keyboard(language, return_category, return_page),
         )
     await callback.answer()
 
