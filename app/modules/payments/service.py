@@ -272,6 +272,48 @@ async def process_nowpayments_ipn(
         await session.commit()
         raise HTTPException(status_code=409, detail="Payment amount or currency mismatch")
 
+    # A provider refund after capture is a new financial event, not a duplicate
+    # payment callback. Record it for accounting reconciliation; do not mark the
+    # order fully refunded until its reversing journal has been posted.
+    if payment_status == "refunded" and order.payment_status == "confirmed":
+        if str(metadata.get("nowpayments_payment_id") or "") != str(payment_id):
+            raise HTTPException(status_code=409, detail="Refund payment reference mismatch")
+        if metadata.get("nowpayments_refund_reconciliation_required") is True:
+            return {"status": "duplicate"}
+        try:
+            next_status = validate_order_transition(
+                order.status,
+                OrderStatus.REFUND_PENDING,
+                refund_authorized=True,
+            )
+        except (ValueError, PermissionError):
+            raise HTTPException(status_code=409, detail="Order cannot accept provider refund evidence") from None
+        previous_status = order.status
+        order.status = next_status.value
+        order.payment_status = "refunded"
+        metadata["nowpayments_ipn_status"] = payment_status
+        metadata["nowpayments_refund_reconciliation_required"] = True
+        metadata["nowpayments_refund_payment_id"] = str(payment_id)
+        order.order_metadata = metadata
+        session.add(AuditEvent(
+            actor_id="nowpayments_ipn",
+            action="payment.refund_reconciliation_required",
+            resource_type="order",
+            resource_id=str(order.id),
+            event_metadata={
+                "provider": "nowpayments",
+                "payment_id": str(payment_id),
+                "amount_minor": order.amount_minor,
+                "currency": order.currency,
+                "provider_refund_verified": True,
+                "reversing_journal_posted": False,
+                "previous_order_status": previous_status,
+                "order_status": next_status.value,
+            },
+        ))
+        await session.commit()
+        return {"status": "refund_reconciliation_required"}
+
     # Validate the full signed payment evidence before accepting an IPN retry.
     # Repeated callbacks must not re-run payment transitions or bypass amount checks.
     if metadata.get("nowpayments_payment_id"):
