@@ -167,6 +167,39 @@ def clamp_page(page: int, total: int, page_size: int = PAGE_SIZE) -> int:
     return min(max(page, 0), last_page)
 
 
+_PRODUCT_TYPE_TOKENS = {
+    "digital": "d",
+    "physical": "p",
+    "service": "sv",
+    "course": "c",
+    "script": "sc",
+    "guide": "g",
+    "telegram_account": "ta",
+    "game_card": "gc",
+    "connectivity": "cn",
+    "mobile_topup": "mt",
+    "internet_topup": "it",
+    "chat_service": "cs",
+    "binance_service": "bs",
+    "subscription": "su",
+    "software": "sw",
+    "other": "o",
+}
+_TOKEN_PRODUCT_TYPES = {token: product_type for product_type, token in _PRODUCT_TYPE_TOKENS.items()}
+
+
+def category_token(category: str) -> str:
+    if category == "all":
+        return "a"
+    return _PRODUCT_TYPE_TOKENS[category]
+
+
+def category_from_token(token: str) -> str | None:
+    if token == "a":
+        return "all"
+    return _TOKEN_PRODUCT_TYPES.get(token)
+
+
 def _country_token(destination_country: str | None) -> str:
     return destination_country.upper() if destination_country else "WW"
 
@@ -211,12 +244,12 @@ def category_keyboard(
     rows = [
         [InlineKeyboardButton(
             text=tr(language, category) if category in _MESSAGES["en"] else category.title(),
-            callback_data=f"category:{category}:0:{country}",
+            callback_data=f"category:{category_token(category)}:0:{country}",
         )]
         for category in categories
     ]
     rows.insert(0, [InlineKeyboardButton(
-        text=tr(language, "all_products"), callback_data=f"category:all:0:{country}"
+        text=tr(language, "all_products"), callback_data=f"category:a:0:{country}"
     )])
     rows.append([InlineKeyboardButton(
         text=tr(language, "destination"), callback_data="menu:destination"
@@ -267,19 +300,19 @@ def product_list_keyboard(
         label = f"{product.title[:38]} — {format_minor_units(product.base_price_minor)} {product.currency}"
         rows.append([InlineKeyboardButton(
             text=label[:60],
-            callback_data=f"product:{product.id}:{category}:{page}:{country}",
+            callback_data=f"product:{product.id}:{category_token(category)}:{page}:{country}",
         )])
 
     navigation = []
     if page > 0:
         navigation.append(InlineKeyboardButton(
             text=tr(language, "previous"),
-            callback_data=f"category:{category}:{page - 1}:{country}",
+            callback_data=f"category:{category_token(category)}:{page - 1}:{country}",
         ))
     if (page + 1) * PAGE_SIZE < total:
         navigation.append(InlineKeyboardButton(
             text=tr(language, "next"),
-            callback_data=f"category:{category}:{page + 1}:{country}",
+            callback_data=f"category:{category_token(category)}:{page + 1}:{country}",
         ))
     if navigation:
         rows.append(navigation)
@@ -299,7 +332,7 @@ def product_detail_keyboard(
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(
             text=tr(language, "back_products"),
-            callback_data=f"category:{category}:{page}:{country}",
+            callback_data=f"category:{category_token(category)}:{page}:{country}",
         )],
         [InlineKeyboardButton(
             text=tr(language, "back_categories"), callback_data=f"catalog:home:{country}"
