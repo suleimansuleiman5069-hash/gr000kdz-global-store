@@ -120,6 +120,8 @@ async def test_telegram_order_is_unpaid_and_idempotent() -> None:
                 )
         assert other_customer_order["id"] != first["id"]
 
+        concurrent_token = uuid4().hex[:18]
+
         async def create_concurrent_request() -> dict:
             async with factory() as session:
                 async with session.begin():
@@ -129,13 +131,13 @@ async def test_telegram_order_is_unpaid_and_idempotent() -> None:
                         username="buyer",
                         product_id=product_id,
                         destination_country="DZ",
-                        request_token=uuid4().hex[:18],
+                        request_token=concurrent_token,
                     )
 
         concurrent_results = await asyncio.gather(
             create_concurrent_request(), create_concurrent_request()
         )
-        assert concurrent_results[0]["id"] != concurrent_results[1]["id"]
+        assert concurrent_results[0]["id"] == concurrent_results[1]["id"]
 
         unavailable_token = uuid4().hex[:18]
         async with factory() as session:
