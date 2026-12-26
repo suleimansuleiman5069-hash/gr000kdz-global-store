@@ -276,7 +276,7 @@ async def test_referral_qualification_agent_rewards_and_redemptions():
                     Referral.id.in_([normal_referral_id, agent_referral_id])
                 ))
                 await session.execute(delete(AgentApplication).where(
-                    AgentApplication.telegram_id == agent_referred
+                    AgentApplication.telegram_id == agent_referrer
                 ))
                 await session.execute(delete(Order).where(
                     Order.id.in_([normal_order_id, agent_order_id, discount_order_id])
