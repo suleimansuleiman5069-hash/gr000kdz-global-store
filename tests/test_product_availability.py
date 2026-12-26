@@ -3,7 +3,8 @@ from types import SimpleNamespace
 import pytest
 from pydantic import ValidationError
 
-from app.modules.products.router import ProductAvailabilityUpdate, ProductPriceUpdate
+from app.modules.products.router import ProductAvailabilityUpdate, ProductCreate, ProductPriceUpdate
+from app.modules.products.service import PRODUCT_TYPES
 from app.modules.products.service import (
     is_product_available,
     list_customer_countries,
@@ -170,3 +171,24 @@ async def test_destination_picker_lists_only_verified_priced_markets() -> None:
         }),
     ]
     assert await list_customer_countries(_FakeSession(products)) == ["DZ"]
+
+
+def test_canonical_product_taxonomy_covers_global_store_verticals() -> None:
+    expected = {
+        "digital", "physical", "service", "course", "script", "guide",
+        "telegram_account", "game_card", "connectivity", "mobile_topup",
+        "internet_topup", "chat_service", "binance_service", "subscription",
+        "software", "other",
+    }
+    assert PRODUCT_TYPES == expected
+    for product_type in expected:
+        assert ProductCreate(
+            sku=f"SKU-{product_type}",
+            title="Catalog item",
+            product_type=product_type,
+            base_price_minor=0,
+        ).product_type == product_type
+    with pytest.raises(ValidationError):
+        ProductCreate(
+            sku="SKU-INVALID", title="Invalid", product_type="unlisted", base_price_minor=0
+        )
