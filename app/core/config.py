@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     app_env: str = "development"
     database_url: str = ""
     telegram_bot_token: str | None = None
+    telegram_webhook_secret: str | None = None
     admin_api_key: str | None = None
     jwt_signing_key: str | None = None
     cors_allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
