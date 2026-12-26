@@ -111,7 +111,9 @@ def supplier_offer_is_current(
         return False
     supplier_metadata = supplier.supplier_metadata or {}
     if (
-        source_offer_id != offer.id
+        metadata.get("pricing_verified") is not True
+        or not metadata.get("pricing_review_reference")
+        or source_offer_id != offer.id
         or offer.product_id != product.id
         or offer.status != "verified"
         or offer.verified_at is None
@@ -147,6 +149,8 @@ def supplier_offer_is_current(
         return False
 
     if destination_country is None:
+        if metadata.get("availability_scope") == "countries":
+            return True
         return (
             metadata.get("availability_scope") == "worldwide"
             and offer.availability_scope == "worldwide"
