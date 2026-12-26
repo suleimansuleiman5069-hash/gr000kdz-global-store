@@ -78,6 +78,183 @@ CREATE TABLE IF NOT EXISTS public.loyalty_ledger_entries (
   id uuid PRIMARY KEY,
   telegram_id bigint NOT NULL REFERENCES public.telegram_users(telegram_id) ON DELETE RESTRICT,
   points_delta integer NOT NULL CHECK (points_delta <> 0),
+  cycle_month varchar(7) NOT NULL DEFAULT to_char(now() AT TIME ZONE 'utc', 'YYYY-MM')
+    CHECK (cycle_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])  status varchar(16) NOT NULL DEFAULT 'posted' CHECK (status = 'posted'),
+  idempotency_key varchar(160) NOT NULL UNIQUE,
+  reference_type varchar(32),
+  reference_id varchar(128),
+  metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_loyalty_entries_user_created
+  ON public.loyalty_ledger_entries(telegram_id,created_at);
+
+CREATE TABLE IF NOT EXISTS public.loyalty_monthly_notices (
+  id uuid PRIMARY KEY,
+  telegram_id bigint NOT NULL REFERENCES public.telegram_users(telegram_id) ON DELETE RESTRICT,
+  cycle_month varchar(7) NOT NULL CHECK (cycle_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])  id uuid PRIMARY KEY,
+  telegram_id bigint NOT NULL REFERENCES public.telegram_users(telegram_id) ON DELETE RESTRICT,
+  order_id uuid REFERENCES public.orders(id) ON DELETE RESTRICT,
+  reward_type varchar(24) NOT NULL CHECK (reward_type IN ('discount','programming_credit','usdt')),
+  points integer NOT NULL CHECK (points > 0),
+  amount_minor bigint NOT NULL CHECK (amount_minor > 0),
+  currency varchar(4) NOT NULL DEFAULT 'USD',
+  status varchar(16) NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending','approved','rejected','fulfilled','cancelled')),
+  idempotency_key varchar(160) NOT NULL UNIQUE,
+  metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  reviewed_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS ix_reward_redemptions_user_created
+  ON public.reward_redemptions(telegram_id,created_at);
+
+CREATE TABLE IF NOT EXISTS public.agent_applications (
+  id uuid PRIMARY KEY,
+  telegram_id bigint NOT NULL UNIQUE REFERENCES public.telegram_users(telegram_id) ON DELETE RESTRICT,
+  application_note text,
+  status varchar(16) NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending','approved','rejected')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  reviewed_at timestamptz
+);
+
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['referrals','loyalty_ledger_entries','reward_redemptions','agent_applications','digital_delivery_outbox','loyalty_monthly_notices'] LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY',t);
+    EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM PUBLIC',t);
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN
+      EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM anon',t);
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN
+      EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM authenticated',t);
+    END IF;
+  END LOOP;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN
+    GRANT SELECT,INSERT,UPDATE ON public.referrals,public.reward_redemptions,public.agent_applications,public.digital_delivery_outbox,public.loyalty_monthly_notices TO service_role;
+    GRANT SELECT,INSERT ON public.loyalty_ledger_entries TO service_role;
+    GRANT SELECT,INSERT,UPDATE ON public.telegram_users TO service_role;
+  END IF;
+END $$;
+),
+  entry_type varchar(32) NOT NULL,
+  status varchar(16) NOT NULL DEFAULT 'posted' CHECK (status = 'posted'),
+  idempotency_key varchar(160) NOT NULL UNIQUE,
+  reference_type varchar(32),
+  reference_id varchar(128),
+  metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_loyalty_entries_user_created
+  ON public.loyalty_ledger_entries(telegram_id,created_at);
+
+CREATE TABLE IF NOT EXISTS public.reward_redemptions (
+  id uuid PRIMARY KEY,
+  telegram_id bigint NOT NULL REFERENCES public.telegram_users(telegram_id) ON DELETE RESTRICT,
+  order_id uuid REFERENCES public.orders(id) ON DELETE RESTRICT,
+  reward_type varchar(24) NOT NULL CHECK (reward_type IN ('discount','programming_credit','usdt')),
+  points integer NOT NULL CHECK (points > 0),
+  amount_minor bigint NOT NULL CHECK (amount_minor > 0),
+  currency varchar(4) NOT NULL DEFAULT 'USD',
+  status varchar(16) NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending','approved','rejected','fulfilled','cancelled')),
+  idempotency_key varchar(160) NOT NULL UNIQUE,
+  metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  reviewed_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS ix_reward_redemptions_user_created
+  ON public.reward_redemptions(telegram_id,created_at);
+
+CREATE TABLE IF NOT EXISTS public.agent_applications (
+  id uuid PRIMARY KEY,
+  telegram_id bigint NOT NULL UNIQUE REFERENCES public.telegram_users(telegram_id) ON DELETE RESTRICT,
+  application_note text,
+  status varchar(16) NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending','approved','rejected')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  reviewed_at timestamptz
+);
+
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['referrals','loyalty_ledger_entries','reward_redemptions','agent_applications','digital_delivery_outbox'] LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY',t);
+    EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM PUBLIC',t);
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN
+      EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM anon',t);
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN
+      EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM authenticated',t);
+    END IF;
+  END LOOP;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN
+    GRANT SELECT,INSERT,UPDATE ON public.referrals,public.reward_redemptions,public.agent_applications,public.digital_delivery_outbox TO service_role;
+    GRANT SELECT,INSERT ON public.loyalty_ledger_entries TO service_role;
+    GRANT SELECT,INSERT,UPDATE ON public.telegram_users TO service_role;
+  END IF;
+END $$;
+),
+  points_snapshot integer NOT NULL CHECK (points_snapshot > 0),
+  status varchar(16) NOT NULL DEFAULT 'sending'
+    CHECK (status IN ('sending','sent','failed')),
+  last_error varchar(255),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  sent_at timestamptz,
+  UNIQUE (telegram_id, cycle_month)
+);
+
+CREATE TABLE IF NOT EXISTS public.reward_redemptions (
+  id uuid PRIMARY KEY,
+  telegram_id bigint NOT NULL REFERENCES public.telegram_users(telegram_id) ON DELETE RESTRICT,
+  order_id uuid REFERENCES public.orders(id) ON DELETE RESTRICT,
+  reward_type varchar(24) NOT NULL CHECK (reward_type IN ('discount','programming_credit','usdt')),
+  points integer NOT NULL CHECK (points > 0),
+  amount_minor bigint NOT NULL CHECK (amount_minor > 0),
+  currency varchar(4) NOT NULL DEFAULT 'USD',
+  status varchar(16) NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending','approved','rejected','fulfilled','cancelled')),
+  idempotency_key varchar(160) NOT NULL UNIQUE,
+  metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  reviewed_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS ix_reward_redemptions_user_created
+  ON public.reward_redemptions(telegram_id,created_at);
+
+CREATE TABLE IF NOT EXISTS public.agent_applications (
+  id uuid PRIMARY KEY,
+  telegram_id bigint NOT NULL UNIQUE REFERENCES public.telegram_users(telegram_id) ON DELETE RESTRICT,
+  application_note text,
+  status varchar(16) NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending','approved','rejected')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  reviewed_at timestamptz
+);
+
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['referrals','loyalty_ledger_entries','reward_redemptions','agent_applications','digital_delivery_outbox'] LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY',t);
+    EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM PUBLIC',t);
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN
+      EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM anon',t);
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN
+      EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM authenticated',t);
+    END IF;
+  END LOOP;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN
+    GRANT SELECT,INSERT,UPDATE ON public.referrals,public.reward_redemptions,public.agent_applications,public.digital_delivery_outbox TO service_role;
+    GRANT SELECT,INSERT ON public.loyalty_ledger_entries TO service_role;
+    GRANT SELECT,INSERT,UPDATE ON public.telegram_users TO service_role;
+  END IF;
+END $$;
+),
   entry_type varchar(32) NOT NULL,
   status varchar(16) NOT NULL DEFAULT 'posted' CHECK (status = 'posted'),
   idempotency_key varchar(160) NOT NULL UNIQUE,
