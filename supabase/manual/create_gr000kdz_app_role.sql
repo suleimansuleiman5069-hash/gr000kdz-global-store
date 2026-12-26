@@ -15,7 +15,13 @@ END $$;
 ALTER ROLE gr000kdz_app
   WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
 
-GRANT CONNECT ON DATABASE postgres TO gr000kdz_app;
+DO $grant_app_database_connect$
+BEGIN
+  EXECUTE format(
+    'GRANT CONNECT ON DATABASE %I TO gr000kdz_app',
+    current_database()
+  );
+END $grant_app_database_connect$;
 REVOKE ALL PRIVILEGES ON SCHEMA public FROM gr000kdz_app;
 GRANT USAGE ON SCHEMA public TO gr000kdz_app;
 
