@@ -7,9 +7,9 @@ Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 
 ## Current implementation status
 
-- PostgreSQL-backed product catalog with one shared eligibility service for REST and Telegram.
+- PostgreSQL-backed global product catalog with one shared eligibility service and category taxonomy for REST and Telegram.
 - Customer-facing products require explicit final-price and destination verification; unverified products remain hidden.
-- Verified worldwide and country-scoped product availability, including exclusions.
+- Verified worldwide and country-scoped product availability, including exclusions; supported categories include Telegram accounts, game cards, connectivity/top-ups, chat services, Binance services, subscriptions, software, digital products, physical goods, and other services.
 - Final-price and product-availability changes require administrative authentication, reviewed cost inputs, a cost-review reference, and audit events.
 - Product detail and unpaid order creation apply the same destination-country eligibility rule.
 - Telegram supports an ephemeral destination-country choice; the selected country is carried in callback navigation and is not stored in the customer profile.
@@ -47,7 +47,7 @@ Availability is stored in the product's internal metadata and is never exposed a
 - The same rules apply to catalog listing, product detail, and unpaid order creation.
 - Telegram destination selection is session-navigation data only; it is not persisted as a customer attribute.
 
-Administrative final-price update: `PUT /products/{sku}/price` (requires `X-Admin-Key`; supplier cost, delivery cost, mandatory fees, margin floor, and cost-review reference are required). Administrative availability update: `PUT /products/{sku}/availability` (requires `X-Admin-Key`). Customer catalog: `GET /products/catalog?destination_country=DZ`. No pricing or availability verification activates payment or supplier fulfillment.
+Administrative final-price update: `PUT /products/{sku}/price` (requires `X-Admin-Key`; supplier cost, delivery cost, mandatory fees, configured margin floor, explicit cost-review attestation, and cost-review reference are required). Administrative availability update: `PUT /products/{sku}/availability` (requires `X-Admin-Key`). Customer catalog: `GET /products/catalog?destination_country=DZ`. No pricing or availability verification activates payment or supplier fulfillment.
 
 ## Runtime configuration
 
