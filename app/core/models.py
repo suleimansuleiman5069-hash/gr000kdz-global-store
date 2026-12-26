@@ -145,6 +145,7 @@ class Supplier(Base):
 class Order(Base):
     __tablename__ = "orders"
     __table_args__ = (
+        Index("ix_orders_telegram_id_created_at", "telegram_id", "created_at"),
         CheckConstraint("amount_minor >= 0", name="orders_nonnegative_amount_ck"),
         CheckConstraint("currency ~ '^[A-Z]{3}$'", name="orders_currency_ck"),
         CheckConstraint("destination_country ~ '^[A-Z]{2}$'", name="orders_country_ck"),
@@ -160,6 +161,9 @@ class Order(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     idempotency_key: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    telegram_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("telegram_users.telegram_id", ondelete="RESTRICT")
+    )
     product_sku: Mapped[str] = mapped_column(
         String(64), ForeignKey("products.sku", ondelete="RESTRICT"), nullable=False
     )
