@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_session
 from app.core.models import AgentApplication, Referral, RewardRedemption
 from app.core.security import require_admin
+from app.modules.loyalty.notifications import notify_monthly_points_expiry
 from app.modules.loyalty.service import (
     apply_agent_review,
     fulfill_redemption,
@@ -195,3 +196,11 @@ async def fulfill_reward_redemption(
         raise HTTPException(status_code=404, detail="Redemption not found")
     await session.commit()
     return {"id": str(redemption.id), "status": redemption.status}
+
+
+
+@router.post("/admin/notify-monthly-expiry", dependencies=[Depends(require_admin)])
+async def notify_points_expiring_this_month(
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    return await notify_monthly_points_expiry(session, limit=500)
