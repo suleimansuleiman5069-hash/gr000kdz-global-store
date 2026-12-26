@@ -2,6 +2,7 @@ import os
 import uuid
 
 import pytest
+from fastapi import HTTPException
 import pytest_asyncio
 from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -15,6 +16,7 @@ from app.core.ledger_service import (
     post_ledger_transaction,
 )
 from app.core.models import AuditEvent, LedgerAccount, LedgerEntry, LedgerTransaction
+from app.modules.accounting.router import LedgerAccountInput, create_ledger_account
 
 
 @pytest_asyncio.fixture
@@ -266,3 +268,30 @@ async def test_database_rejects_mutation_of_chart_of_accounts(db_session):
     account = await db_session.get(LedgerAccount, "cash")
     assert account is not None
     assert account.account_name == "Cash"
+
+
+@pytest.mark.asyncio
+async def test_chart_account_registration_is_idempotent_and_immutable(db_session):
+    before_audits = await _count(db_session, AuditEvent)
+    account = LedgerAccountInput(
+        account_code="clearing",
+        account_name="  Clearing Account  ",
+        account_type="asset",
+        normal_balance="debit",
+    )
+    first = await create_ledger_account(account, db_session)
+    replay = await create_ledger_account(account, db_session)
+
+    assert first == replay
+    assert first["account_name"] == "Clearing Account"
+    assert await _count(db_session, AuditEvent) == before_audits + 1
+
+    changed = LedgerAccountInput(
+        account_code="clearing",
+        account_name="Different Account",
+        account_type="asset",
+        normal_balance="debit",
+    )
+    with pytest.raises(HTTPException) as error:
+        await create_ledger_account(changed, db_session)
+    assert error.value.status_code == 409
