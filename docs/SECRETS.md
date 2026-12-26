@@ -43,3 +43,18 @@ Payment provider secrets must **not** be added until explicit authorization and 
 ## How to set (operator)
 
 Repository → Settings → Secrets and variables → Actions → New repository secret.
+
+
+## Cloudflare production deployment
+
+| Name | Type | Purpose |
+|------|------|---------|
+| `CLOUDFLARE_API_TOKEN` | GitHub secret | Deploy Worker and Container, manage Durable Object binding |
+| `CLOUDFLARE_ACCOUNT_ID` | GitHub secret | Target Cloudflare account |
+| `DATABASE_URL` | GitHub secret | PostgreSQL async connection string |
+| `ADMIN_API_KEY` | GitHub secret | Internal admin API and scheduled maintenance authentication |
+| `PRODUCTION_API_BASE_URL` | GitHub environment variable (optional) | Override the workers.dev URL discovered from the deployment output |
+| `CORS_ALLOWED_ORIGINS` | GitHub environment variable (optional) | Exact trusted browser origins; leave empty for Telegram-only API |
+| `PAYMENTS_ENABLED` | GitHub environment variable | Defaults to `false`; set to `true` only after payment and price verification |
+
+The production workflow deploys the bot/API with checkout disabled by default. When `PAYMENTS_ENABLED=true`, it additionally requires `NOWPAYMENTS_API_KEY` and `NOWPAYMENTS_IPN_SECRET`, configures the HTTPS IPN callback, and verifies the payment-status endpoint before registering the Telegram webhook. A webhook secret is generated at deployment time if none is supplied.
