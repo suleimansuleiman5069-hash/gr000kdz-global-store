@@ -5,7 +5,7 @@
 Official repository: `suleimansuleiman5069-hash/gr000kdz-global-store`  
 Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 
-**Current version: 0.6.0**
+**Current version: 0.7.0 (launch foundation; deployment not yet verified)**
 
 ## Current implementation status
 
@@ -18,25 +18,25 @@ Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 - Pricing enforces minimum gross margin on the final sell price (gross profit divided by sell price), not markup on cost; prices are rounded upward to cents.
 - PostgreSQL-backed supplier records and a verified supplier-offer registry, restricted to administrative access. New suppliers remain inactive until explicitly activated against a documented settlement-terms reference; offers remain drafts until independently verified.
 - PostgreSQL-backed unpaid order creation with idempotency and audit event.
-- Telegram customers can view their latest 10 orders; the history is scoped to the authenticated Telegram numeric ID and exposes no supplier data.
+- Telegram customers can view their latest 10 orders and owner-scoped status timelines; supplier identifiers and internal audit metadata are not exposed.\n- Telegram webhook endpoint authenticates updates with `X-Telegram-Bot-Api-Secret-Token`.
 - PostgreSQL-backed digital product drafts with quality and rights gates.
 - Telegram identity stores only Telegram numeric ID, public username, and system timestamps.
 - Digital products require quality, commercial-rights, verified final-price, and verified destination-availability gates before publication. Non-digital supplier offers are now matched through the same product identity and destination scope; taxonomy support alone never makes an offer sellable.
 - New unpaid orders pass through CREATED → PRICE_VALIDATED → PAYMENT_PENDING using Order Guardian validation; the resulting PAYMENT_PENDING state and initial transitions are recorded with audit events.
-- **Payments (v0.6.0)**: NOWPayments invoice creation + IPN webhook are implemented and feature-flagged. Set `PAYMENTS_ENABLED=true` + API key + IPN secret to activate. Signature-verified IPN moves orders to `PAYMENT_CONFIRMED`. Shipping remains disabled.
+- **Payments (v0.7.0)**: NOWPayments invoices derive amount/currency from the persisted order; duplicate invoice creation is blocked while an ambiguous provider response is reconciled. IPN uses recursively sorted JSON + HMAC-SHA512 and only `finished` with exact order amount/currency confirms payment. Partial, failed, expired, mismatched, and duplicate callbacks cannot falsely confirm an order. Shipping and supplier dispatch remain paused.
 - Persistent double-entry ledger with immutable transaction headers, chart-of-accounts registry, and journal lines.
 - Ledger posting, idempotency, and audit logging execute in one database transaction.
 - PostgreSQL deferred constraint triggers verify every journal against its header at commit.
 - Ledger headers and entries are append-only; corrections must use reversing journal entries.
 - Fail-closed administrative API authentication.
 - CORS restricted to configured origins.
-- Database-backed readiness check.
+- Database-backed readiness check.\n- Referral attribution via Telegram deep links, manual X/Facebook verification, first-purchase qualification, immutable points ledger, reward redemption requests, agent application/review, and VIP levels (200/350/500 qualified referrals, 60-day validity).\n- Customer points: $1.50 order discount per point (minimum $5 cash balance), $1 programming credit per point, and $0.90 USDT per point (minimum 30 points). Credit and USDT fulfilment remain admin-reviewed/manual; no automatic payouts.
 
 ## Payments API (feature-flagged)
 
 - `GET /payments/status` — reports whether payments are ready.
-- `POST /payments/invoice` — creates a NOWPayments invoice linked to an existing order. Requires `PAYMENTS_ENABLED=true` and secrets.
-- `POST /payments/ipn` — NOWPayments IPN endpoint. Verifies `x-nowpayments-sig` (HMAC-SHA512) before any state change.
+- `POST /payments/invoice` — creates a NOWPayments invoice from the stored order amount and currency; administrative authentication is required. Telegram checkout uses the same service with Telegram order ownership enforced.
+- `POST /payments/ipn` — NOWPayments IPN endpoint. Verifies the recursively sorted JSON payload signature (`x-nowpayments-sig`, HMAC-SHA512), exact order amount/currency, and the stored invoice state before any state change.
 
 Activation requires:
 
@@ -47,7 +47,7 @@ NOWPAYMENTS_IPN_SECRET=...
 NOWPAYMENTS_IPN_CALLBACK_URL=https://your-domain/payments/ipn
 ```
 
-## Product availability contract
+## Referral and loyalty contract\n\n- Telegram deep link format: `https://t.me/GR000KDZ_GLOBAL_STORE_BOT?start=ref_CODE`. Attribution is immutable after the first assignment; self-referrals are rejected.\n- Normal referral qualification: verified X follow + verified Facebook follow + first fully confirmed purchase; reward is 1 point.\n- Agent referral qualification: both social checks + approved agent status + first wholesale-eligible purchase; reward is 10 points. Social evidence is currently administrator-reviewed, not OAuth-verified.\n- VIP thresholds: VIP1 200, VIP2 350, VIP3 500 qualified referrals; each activation lasts 60 days. VIP discount rates are not hard-coded because no approved percentages exist.\n- Points: 1 point = $1.50 order discount while preserving at least $5 cash due; 1 point = $1 programming credit; 1 point = $0.90 USDT with a 30-point minimum. Credit/USDT redemptions are queued for admin review and manual fulfillment.\n\n## Product availability contract
 
 Availability is stored in the product's internal metadata and is never exposed as supplier infrastructure:
 
