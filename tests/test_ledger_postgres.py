@@ -1,0 +1,126 @@
+import os
+
+import pytest
+import pytest_asyncio
+from sqlalchemy import func, select, text, update
+from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.core.ledger import LedgerLine
+from app.core.ledger_service import LedgerIdempotencyConflict, post_ledger_transaction
+from app.core.models import AuditEvent, IdempotencyRecord, LedgerEntry
+
+
+@pytest_asyncio.fixture
+async def db_session():
+    database_url = os.getenv("TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("TEST_DATABASE_URL is not configured")
+
+    engine = create_async_engine(database_url, pool_pre_ping=True)
+    async with engine.begin() as connection:
+        await connection.execute(
+            text("TRUNCATE TABLE ledger_entries, idempotency_records, audit_events")
+        )
+
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with factory() as session:
+        yield session
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_ledger_posting_is_atomic_and_idempotent(db_session):
+    lines = [
+        LedgerLine("cash", debit_minor=1250, currency="USD"),
+        LedgerLine("sales", credit_minor=1250, currency="USD"),
+    ]
+    first = await post_ledger_transaction(
+        db_session,
+        idempotency_key="ledger-test-key-0001",
+        lines=lines,
+        description="Integration test posting",
+    )
+    replay = await post_ledger_transaction(
+        db_session,
+        idempotency_key="ledger-test-key-0001",
+        lines=lines,
+        description="Integration test posting",
+    )
+
+    assert first == replay
+    assert first["status"] == "posted"
+    assert first["total_minor"] == 1250
+    assert await db_session.scalar(select(func.count()).select_from(LedgerEntry)) == 2
+    assert await db_session.scalar(select(func.count()).select_from(AuditEvent)) == 1
+    assert await db_session.scalar(select(func.count()).select_from(IdempotencyRecord)) == 1
+
+
+@pytest.mark.asyncio
+async def test_idempotency_key_cannot_be_reused_for_different_ledger_input(db_session):
+    await post_ledger_transaction(
+        db_session,
+        idempotency_key="ledger-test-key-0002",
+        lines=[
+            LedgerLine("cash", debit_minor=500),
+            LedgerLine("sales", credit_minor=500),
+        ],
+    )
+
+    with pytest.raises(LedgerIdempotencyConflict):
+        await post_ledger_transaction(
+            db_session,
+            idempotency_key="ledger-test-key-0002",
+            lines=[
+                LedgerLine("cash", debit_minor=700),
+                LedgerLine("sales", credit_minor=700),
+            ],
+        )
+
+    assert await db_session.scalar(select(func.count()).select_from(LedgerEntry)) == 2
+
+
+@pytest.mark.asyncio
+async def test_database_rejects_unbalanced_direct_ledger_insert(db_session):
+    with pytest.raises(IntegrityError):
+        async with db_session.begin():
+            db_session.add(
+                LedgerEntry(
+                    transaction_id=__import__("uuid").uuid4(),
+                    account_code="cash",
+                    debit_minor=900,
+                    credit_minor=0,
+                    currency="USD",
+                )
+            )
+            await db_session.flush()
+
+    await db_session.rollback()
+    assert await db_session.scalar(select(func.count()).select_from(LedgerEntry)) == 0
+
+
+@pytest.mark.asyncio
+async def test_database_rejects_mutation_of_posted_ledger_entries(db_session):
+    posted = await post_ledger_transaction(
+        db_session,
+        idempotency_key="ledger-test-key-0003",
+        lines=[
+            LedgerLine("cash", debit_minor=1000),
+            LedgerLine("sales", credit_minor=1000),
+        ],
+    )
+    transaction_id = posted["transaction_id"]
+
+    with pytest.raises(DBAPIError):
+        async with db_session.begin():
+            await db_session.execute(
+                update(LedgerEntry)
+                .where(LedgerEntry.transaction_id == transaction_id)
+                .values(debit_minor=0)
+            )
+
+    await db_session.rollback()
+    entries = await db_session.scalars(
+        select(LedgerEntry).where(LedgerEntry.transaction_id == transaction_id)
+    )
+    assert sum(entry.debit_minor for entry in entries.all()) == 1000
