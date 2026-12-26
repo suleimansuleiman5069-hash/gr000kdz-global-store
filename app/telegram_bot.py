@@ -9,7 +9,11 @@ from sqlalchemy import func, select
 
 from app.core.config import settings
 from app.core.database import get_session_factory
-from app.core.models import Product, TelegramUser
+from app.core.models import TelegramUser
+from app.modules.products.service import (
+    get_customer_product_by_id,
+    list_customer_products,
+)
 from app.modules.users.service import upsert_telegram_user
 from app.telegram_ui import (
     PAGE_SIZE,
@@ -31,20 +35,13 @@ dp = Dispatcher()
 async def _published_categories() -> list[str]:
     factory = get_session_factory()
     async with factory() as session:
-        result = await session.scalars(
-            select(Product.product_type)
-            .where(Product.status == "published")
-            .distinct()
-            .order_by(Product.product_type.asc())
-        )
-        return list(result.all())
+        products = await list_customer_products(session)
+        return sorted({product.product_type for product in products})
 
 
 async def _show_categories(target: Message | CallbackQuery, language: str) -> None:
     categories = await _published_categories()
-    message = (
-        target.message if isinstance(target, CallbackQuery) else target
-    )
+    message = target.message if isinstance(target, CallbackQuery) else target
     if message is None:
         return
     await message.answer(
@@ -104,26 +101,17 @@ async def category_page(callback: CallbackQuery) -> None:
 
     factory = get_session_factory()
     async with factory() as session:
-        filters = [Product.status == "published"]
-        if category != "all":
-            filters.append(Product.product_type == category)
-        total = await session.scalar(
-            select(func.count()).select_from(Product).where(*filters)
-        ) or 0
-        page = clamp_page(requested_page, total)
-        result = await session.scalars(
-            select(Product)
-            .where(*filters)
-            .order_by(Product.title.asc())
-            .offset(page * PAGE_SIZE)
-            .limit(PAGE_SIZE)
+        products = await list_customer_products(
+            session, product_type=None if category == "all" else category
         )
-        products = result.all()
+        total = len(products)
+        page = clamp_page(requested_page, total)
+        selected_products = products[page * PAGE_SIZE:(page + 1) * PAGE_SIZE]
 
     if callback.message is not None:
         await callback.message.edit_text(
-            tr(language, "empty") if not products else category_page_title(category, page, language),
-            reply_markup=product_list_keyboard(products, language, category, page, total),
+            tr(language, "empty") if not selected_products else category_page_title(category, page, language),
+            reply_markup=product_list_keyboard(selected_products, language, category, page, total),
         )
     await callback.answer()
 
@@ -145,9 +133,7 @@ async def product_detail(callback: CallbackQuery) -> None:
 
     factory = get_session_factory()
     async with factory() as session:
-        product = await session.scalar(
-            select(Product).where(Product.id == product_id, Product.status == "published")
-        )
+        product = await get_customer_product_by_id(session, product_id)
 
     if product is None:
         await callback.answer(tr(language, "product_missing"), show_alert=True)
