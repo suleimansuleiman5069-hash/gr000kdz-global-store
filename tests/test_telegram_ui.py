@@ -13,6 +13,9 @@ from app.telegram_ui import (
     language_for,
     main_menu_keyboard,
     order_history_text,
+    order_history_keyboard,
+    order_detail_keyboard,
+    order_detail_text,
     product_detail_keyboard,
     product_detail_text,
     product_list_keyboard,
@@ -293,3 +296,48 @@ def test_main_menu_exposes_order_history_in_all_supported_languages() -> None:
             if button.callback_data
         ]
         assert "menu:orders" in callbacks
+
+
+def test_order_history_keyboard_uses_stable_order_ids_and_callback_limit() -> None:
+    orders = [SimpleNamespace(id=uuid4(), status="PAYMENT_PENDING") for _ in range(10)]
+    keyboard = order_history_keyboard(orders, "ar")
+    callbacks = [
+        button.callback_data
+        for row in keyboard.inline_keyboard
+        for button in row
+        if button.callback_data
+    ]
+    assert len([value for value in callbacks if value.startswith("orderview:")]) == 10
+    assert "menu:home" in callbacks
+    assert all(len(value.encode("utf-8")) <= 64 for value in callbacks)
+
+
+def test_order_detail_text_shows_status_timeline_without_internal_metadata() -> None:
+    order = {
+        "id": str(uuid4()),
+        "product_sku": "SKU-PRIVATE",
+        "destination_country": "DZ",
+        "status": "PAYMENT_PENDING",
+        "payment_status": "unpaid",
+        "amount_minor": 1234,
+        "currency": "USD",
+        "supplier_id": "must-not-appear",
+        "timeline": [
+            {"status": "CREATED", "created_at": "2026-12-26T10:00:00+00:00"},
+            {"status": "PRICE_VALIDATED", "created_at": "2026-12-26T10:00:01+00:00"},
+            {"status": "PAYMENT_PENDING", "created_at": "2026-12-26T10:00:02+00:00"},
+        ],
+    }
+    arabic = order_detail_text(order, "ar")
+    english = order_detail_text(order, "en")
+    assert "SKU-PRIVATE" in arabic
+    assert "بلد الوجهة: DZ" in arabic
+    assert "CREATED" in english and "PRICE_VALIDATED" in english
+    assert "must-not-appear" not in english
+    assert "supplier" not in english.lower()
+    callbacks = [
+        button.callback_data
+        for row in order_detail_keyboard("en").inline_keyboard
+        for button in row
+    ]
+    assert callbacks == ["menu:orders"]
