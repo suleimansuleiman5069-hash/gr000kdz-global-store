@@ -18,7 +18,8 @@ Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 - Pricing enforces minimum gross margin on the final sell price (gross profit divided by sell price), not markup on cost; prices are rounded upward to cents.
 - PostgreSQL-backed supplier records and a verified supplier-offer registry, restricted to administrative access. New suppliers remain inactive until explicitly activated against a documented settlement-terms reference; offers remain drafts until independently verified.
 - PostgreSQL-backed unpaid order creation with idempotency and audit event.
-- Telegram customers can view their latest 10 orders and owner-scoped status timelines; supplier identifiers and internal audit metadata are not exposed.\n- Telegram webhook endpoint authenticates updates with `X-Telegram-Bot-Api-Secret-Token`.
+- Telegram customers can view their latest 10 orders and owner-scoped status timelines; supplier identifiers and internal audit metadata are not exposed.
+- Telegram webhook endpoint authenticates updates with `X-Telegram-Bot-Api-Secret-Token`.
 - PostgreSQL-backed digital product drafts with quality and rights gates.
 - Telegram identity stores only Telegram numeric ID, public username, and system timestamps.
 - Digital products require quality, commercial-rights, verified final-price, and verified destination-availability gates before publication. Non-digital supplier offers are now matched through the same product identity and destination scope; taxonomy support alone never makes an offer sellable.
@@ -30,7 +31,9 @@ Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 - Ledger headers and entries are append-only; corrections must use reversing journal entries.
 - Fail-closed administrative API authentication.
 - CORS restricted to configured origins.
-- Database-backed readiness check.\n- Referral attribution via Telegram deep links, manual X/Facebook verification, first-purchase qualification, immutable points ledger, reward redemption requests, agent application/review, and VIP levels (200/350/500 qualified referrals, 60-day validity).\n- Customer points: $1.50 order discount per point (minimum $5 cash balance), $1 programming credit per point, and $0.90 USDT per point (minimum 30 points). Credit and USDT fulfilment remain admin-reviewed/manual; no automatic payouts.
+- Database-backed readiness check.
+- Referral attribution via Telegram deep links, manual X/Facebook verification, first-purchase qualification, immutable points ledger, reward redemption requests, agent application/review, and VIP levels (200/350/500 qualified referrals, 60-day validity).
+- Customer points: $1.50 order discount per point (minimum $5 cash balance), $1 programming credit per point, and $0.90 USDT per point (minimum 30 points). Credit and USDT fulfilment remain admin-reviewed/manual; no automatic payouts.
 
 ## Payments API (feature-flagged)
 
@@ -47,7 +50,21 @@ NOWPAYMENTS_IPN_SECRET=...
 NOWPAYMENTS_IPN_CALLBACK_URL=https://your-domain/payments/ipn
 ```
 
-## Internal digital fulfilment\n\n- Original digital files are packaged under `app/assets/digital/` and sent to the owning Telegram account only after verified settlement.\n- SHA-256 content integrity is recorded before delivery. A durable outbox tracks `pending → sending → sent/failed`; ambiguous sends require administrator reconciliation to avoid duplicate delivery.\n- Cloudflare scheduled maintenance retries only pending deliveries. External supplier dispatch remains paused.\n\n## Referral and loyalty contract\n\n- Telegram deep link format: `https://t.me/GR000KDZ_GLOBAL_STORE_BOT?start=ref_CODE`. Attribution is immutable after the first assignment; self-referrals are rejected.\n- Normal referral qualification: verified X follow + verified Facebook follow + first fully confirmed purchase; reward is 1 point.\n- Agent referral qualification: both social checks + approved agent status + first wholesale-eligible purchase; reward is 10 points. Social evidence is currently administrator-reviewed, not OAuth-verified.\n- VIP thresholds: VIP1 200, VIP2 350, VIP3 500 qualified referrals; each activation lasts 60 days. VIP discount rates are not hard-coded because no approved percentages exist.\n- Points: 1 point = $1.50 order discount while preserving at least $5 cash due; 1 point = $1 programming credit; 1 point = $0.90 USDT with a 30-point minimum. Credit/USDT redemptions are queued for admin review and manual fulfillment.\n\n## Product availability contract
+## Internal digital fulfilment
+
+- Original digital files are packaged under `app/assets/digital/` and sent to the owning Telegram account only after verified settlement.
+- SHA-256 content integrity is recorded before delivery. A durable outbox tracks `pending → sending → sent/failed`; ambiguous sends require administrator reconciliation to avoid duplicate delivery.
+- Cloudflare scheduled maintenance retries only pending deliveries. External supplier dispatch remains paused.
+
+## Referral and loyalty contract
+
+- Telegram deep link format: `https://t.me/GR000KDZ_GLOBAL_STORE_BOT?start=ref_CODE`. Attribution is immutable after the first assignment; self-referrals are rejected.
+- Normal referral qualification: verified X follow + verified Facebook follow + first fully confirmed purchase; reward is 1 point.
+- Agent referral qualification: both social checks + approved agent status + first wholesale-eligible purchase; reward is 10 points. Social evidence is currently administrator-reviewed, not OAuth-verified.
+- VIP thresholds: VIP1 200, VIP2 350, VIP3 500 qualified referrals; each activation lasts 60 days. VIP discount rates are not hard-coded because no approved percentages exist.
+- Points: 1 point = $1.50 order discount while preserving at least $5 cash due; 1 point = $1 programming credit; 1 point = $0.90 USDT with a 30-point minimum. Credit/USDT redemptions are queued for admin review and manual fulfillment.
+
+## Product availability contract
 
 Availability is stored in the product's internal metadata and is never exposed as supplier infrastructure:
 
