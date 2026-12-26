@@ -17,7 +17,6 @@ from app.modules.pricing.router import router as pricing_router
 from app.modules.products.router import router as products_router
 from app.modules.shipping.router import router as shipping_router
 from app.modules.telegram.router import router as telegram_router
-from app.modules.suppliers.router import router as suppliers_router
 from app.modules.users.router import router as users_router
 
 APP_VERSION = "0.7.0"
@@ -47,6 +46,8 @@ async def ready() -> dict[str, str | bool]:
         "database": "connected",
         "payments": "ready" if settings.payments_ready else "disabled",
         "shipping": "disabled",
+        "supplier_dispatch": "paused",
+        "digital_delivery": "enabled",
         "version": APP_VERSION,
     }
 
@@ -61,7 +62,7 @@ async def catalog_root(
 
 
 for router in (
-    users_router, products_router, suppliers_router, countries_router, coverage_router,
+    users_router, products_router, countries_router, coverage_router,
     pricing_router, orders_router, payments_router, shipping_router, accounting_router, loyalty_router, telegram_router, digital_delivery_router,
     analytics_router, digital_factory_router,
 ):
