@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -218,7 +219,7 @@ async def test_destination_picker_lists_only_live_verified_supplier_markets() ->
         id=offer_id,
         product_id=first.id,
         status="verified",
-        verified_at=__import__("datetime").datetime.now(__import__("datetime").UTC),
+        verified_at=datetime.now(UTC),
         expires_at=None,
         verification_reference="supplier-check-001",
         currency="USD",
