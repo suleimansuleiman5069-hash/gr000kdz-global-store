@@ -109,3 +109,8 @@ def test_supplier_offer_disable_is_admin_only() -> None:
         json={"disable_confirmed": True, "reason": "supplier quality issue"},
     )
     assert response.status_code == 404
+
+
+def test_refund_reconciliation_queue_requires_admin_authentication() -> None:
+    response = client.get("/payments/admin/refunds")
+    assert response.status_code == 503
