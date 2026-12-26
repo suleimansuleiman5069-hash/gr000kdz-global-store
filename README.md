@@ -12,7 +12,7 @@ Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 - Verified worldwide and country-scoped product availability, including exclusions.
 - Product availability changes require administrative authentication and create audit events.
 - Product detail and unpaid order creation apply the same destination-country eligibility rule.
-- Telegram displays verified worldwide products only; destination-country selection in the Telegram journey is not implemented yet.
+- Telegram supports an ephemeral destination-country choice; the selected country is carried in callback navigation and is not stored in the customer profile.
 - PostgreSQL-backed supplier records, restricted to administrative access.
 - PostgreSQL-backed unpaid order creation with idempotency and audit event.
 - PostgreSQL-backed digital product drafts with quality and rights gates.
@@ -43,6 +43,7 @@ Availability is stored in the product's internal metadata and is never exposed a
 - With no destination country, only verified worldwide products with no exclusions are shown.
 - With a destination country, the product must be verified and match the selected scope.
 - The same rule applies to catalog listing, product detail, and unpaid order creation.
+- Telegram destination selection is session-navigation data only; it is not persisted as a customer attribute.
 
 Administrative availability update: `PUT /products/{sku}/availability` (requires `X-Admin-Key`). Customer catalog: `GET /products/catalog?destination_country=DZ`. No availability verification activates payment or supplier fulfillment.
 
