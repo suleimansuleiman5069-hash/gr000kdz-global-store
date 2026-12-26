@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_session
 from app.core.models import AuditEvent, DigitalAsset, Product
 from app.core.security import require_admin
+from app.modules.products.service import product_publication_error
 
 router = APIRouter(
     prefix="/digital-factory",
@@ -119,9 +120,10 @@ async def create_draft(
         )
     )
     await session.commit()
-    return {"draft": _asset_view(product, await session.scalar(
-        select(DigitalAsset).where(DigitalAsset.product_id == product.id)
-    ))}
+    asset = await session.scalar(select(DigitalAsset).where(DigitalAsset.product_id == product.id))
+    view = _asset_view(product, asset)
+    view["publishable"] = await product_publication_error(session, product) is None
+    return {"draft": view}
 
 
 @router.post("/drafts/{sku}/publish")
@@ -130,11 +132,9 @@ async def publish_draft(sku: str, session: AsyncSession = Depends(get_session)) 
     if product is None:
         raise HTTPException(status_code=404, detail="Draft not found")
     asset = await session.scalar(select(DigitalAsset).where(DigitalAsset.product_id == product.id))
-    if not _is_publishable(product, asset):
-        raise HTTPException(
-            status_code=422,
-            detail="Quality, rights, verified all-in price, and verified market availability are required before publishing",
-        )
+    publication_error = await product_publication_error(session, product)
+    if publication_error:
+        raise HTTPException(status_code=422, detail=publication_error)
     metadata = product.product_metadata or {}
     if not isinstance(metadata, dict):
         metadata = {}
@@ -162,7 +162,11 @@ async def list_drafts(session: AsyncSession = Depends(get_session)) -> dict:
         .where(Product.status.in_(["draft", "review"]))
         .order_by(Product.created_at.desc())
     )
-    drafts = [_asset_view(product, asset) for product, asset in result.all()]
+    drafts = []
+    for product, asset in result.all():
+        view = _asset_view(product, asset)
+        view["publishable"] = await product_publication_error(session, product) is None
+        drafts.append(view)
     return {"drafts": drafts, "count": len(drafts)}
 
 
