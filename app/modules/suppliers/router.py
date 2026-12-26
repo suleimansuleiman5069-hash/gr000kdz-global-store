@@ -85,6 +85,16 @@ class SupplierOfferVerification(BaseModel):
     verification_reference: str = Field(min_length=3, max_length=128)
 
 
+def _supplier_terms_valid(supplier: Supplier) -> bool:
+    metadata = supplier.supplier_metadata or {}
+    return bool(
+        supplier.active
+        and supplier.settlement_terms_documented
+        and isinstance(metadata, dict)
+        and metadata.get("settlement_terms_reference")
+    )
+
+
 def _offer_available(offer: SupplierOffer, country: str) -> bool:
     if offer.availability_scope == "worldwide":
         return country not in set(offer.excluded_countries or [])
@@ -169,7 +179,7 @@ async def create_supplier_offer(
     supplier = await session.scalar(select(Supplier).where(Supplier.supplier_code == payload.supplier_code))
     if supplier is None:
         raise HTTPException(status_code=404, detail="Supplier not found")
-    if not supplier.active or not supplier.settlement_terms_documented:
+    if not _supplier_terms_valid(supplier):
         raise HTTPException(status_code=409, detail="Supplier must be explicitly activated with documented settlement terms")
     product = await session.scalar(select(Product).where(Product.sku == payload.product_sku))
     if product is None:
@@ -230,7 +240,7 @@ async def verify_supplier_offer(
     if offer is None:
         raise HTTPException(status_code=404, detail="Supplier offer not found")
     supplier = await session.scalar(select(Supplier).where(Supplier.id == offer.supplier_id))
-    if supplier is None or not supplier.active or not supplier.settlement_terms_documented:
+    if supplier is None or not _supplier_terms_valid(supplier):
         raise HTTPException(status_code=409, detail="Supplier is not active under documented terms")
     if offer.expires_at is not None and offer.expires_at <= datetime.now(UTC):
         raise HTTPException(status_code=422, detail="Expired supplier offers cannot be verified")
@@ -277,6 +287,7 @@ async def ranked_product_offers(
         (offer, supplier)
         for offer, supplier in result.all()
         if (offer.expires_at is None or offer.expires_at > now)
+        and _supplier_terms_valid(supplier)
         and offer.verified_at is not None
         and offer.verification_reference
         and _offer_available(offer, country)
