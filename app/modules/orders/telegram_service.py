@@ -85,8 +85,16 @@ async def get_telegram_order_detail(
                 "sequence": sequence,
             })
     timeline.sort(key=lambda item: (item["created_at"] or "", item["sequence"]))
+    deduplicated = []
+    seen_events = set()
     for item in timeline:
+        fingerprint = (item["status"], item["created_at"])
+        if fingerprint in seen_events:
+            continue
+        seen_events.add(fingerprint)
         item.pop("sequence", None)
+        deduplicated.append(item)
+    timeline = deduplicated
     metadata = dict(order.order_metadata or {})
     return {
         **_order_view(order),
