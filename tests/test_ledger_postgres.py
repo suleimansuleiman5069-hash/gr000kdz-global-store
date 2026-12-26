@@ -4,12 +4,17 @@ import uuid
 import pytest
 import pytest_asyncio
 from sqlalchemy import func, select, text, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.ledger import LedgerLine
-from app.core.ledger_service import LedgerIdempotencyConflict, post_ledger_transaction
-from app.core.models import AuditEvent, LedgerEntry, LedgerTransaction
+from app.core.ledger_service import (
+    LedgerAccountNotFound,
+    LedgerIdempotencyConflict,
+    post_ledger_transaction,
+)
+from app.core.models import AuditEvent, LedgerAccount, LedgerEntry, LedgerTransaction
 
 
 @pytest_asyncio.fixture
@@ -20,6 +25,29 @@ async def db_session():
 
     engine = create_async_engine(database_url, pool_pre_ping=True)
     factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with factory() as setup_session:
+        await setup_session.execute(
+            pg_insert(LedgerAccount)
+            .values(
+                [
+                    {
+                        "account_code": "cash",
+                        "account_name": "Cash",
+                        "account_type": "asset",
+                        "normal_balance": "debit",
+                    },
+                    {
+                        "account_code": "sales",
+                        "account_name": "Sales Revenue",
+                        "account_type": "revenue",
+                        "normal_balance": "credit",
+                    },
+                ]
+            )
+            .on_conflict_do_nothing(index_elements=[LedgerAccount.account_code])
+        )
+        await setup_session.commit()
+
     async with factory() as session:
         yield session
     await engine.dispose()
@@ -191,14 +219,50 @@ async def test_ledger_transaction_headers_are_private_by_default(db_session):
               FROM pg_class c
               JOIN pg_namespace n ON n.oid = c.relnamespace
              WHERE n.nspname = 'public'
-               AND c.relname IN ('ledger_transactions', 'ledger_entries')
+               AND c.relname IN ('ledger_transactions', 'ledger_entries', 'ledger_accounts')
             """
         )
     )
     rows = result.mappings().all()
-    assert {row["table_name"] for row in rows} == {"ledger_transactions", "ledger_entries"}
+    assert {row["table_name"] for row in rows} == {
+        "ledger_transactions",
+        "ledger_entries",
+        "ledger_accounts",
+    }
     for row in rows:
         assert row["rls_enabled"] is True
         assert row["anon_select"] is False
         assert row["authenticated_select"] is False
     await db_session.rollback()
+
+
+@pytest.mark.asyncio
+async def test_ledger_posting_rejects_unregistered_account_codes(db_session):
+    with pytest.raises(LedgerAccountNotFound):
+        await post_ledger_transaction(
+            db_session,
+            idempotency_key="ledger-test-key-0005",
+            lines=[
+                LedgerLine("cash", debit_minor=250),
+                LedgerLine("unknown", credit_minor=250),
+            ],
+        )
+
+    assert await _count(db_session, LedgerEntry) == 0
+    assert await _count(db_session, LedgerTransaction) == 0
+
+
+@pytest.mark.asyncio
+async def test_database_rejects_mutation_of_chart_of_accounts(db_session):
+    with pytest.raises(DBAPIError):
+        async with db_session.begin():
+            await db_session.execute(
+                update(LedgerAccount)
+                .where(LedgerAccount.account_code == "cash")
+                .values(account_name="Altered Cash")
+            )
+
+    await db_session.rollback()
+    account = await db_session.get(LedgerAccount, "cash")
+    assert account is not None
+    assert account.account_name == "Cash"
