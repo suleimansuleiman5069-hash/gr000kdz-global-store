@@ -8,8 +8,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
-from app.core.models import AuditEvent, Order, Product
+from app.core.models import AuditEvent, Order
 from app.core.security import require_admin
+from app.modules.products.service import get_customer_product_by_sku, normalize_country_code
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 
@@ -32,7 +33,12 @@ def _order_view(order: Order) -> dict:
 
 @router.post("", status_code=201, dependencies=[Depends(require_admin)])
 async def create_order(payload: OrderCreate, session: AsyncSession = Depends(get_session)) -> dict:
-    request_data = payload.model_dump()
+    country = normalize_country_code(payload.destination_country)
+    request_data = {
+        "idempotency_key": payload.idempotency_key,
+        "product_sku": payload.product_sku,
+        "destination_country": country,
+    }
     request_hash = hashlib.sha256(
         json.dumps(request_data, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
@@ -44,15 +50,18 @@ async def create_order(payload: OrderCreate, session: AsyncSession = Depends(get
             raise HTTPException(status_code=409, detail="Idempotency key reused with different input")
         return _order_view(existing)
 
-    product = await session.scalar(
-        select(Product).where(Product.sku == payload.product_sku, Product.status == "published")
+    product = await get_customer_product_by_sku(
+        session, payload.product_sku, destination_country=country
     )
     if product is None:
-        raise HTTPException(status_code=404, detail="Published product not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Product not found or not verified for the destination country",
+        )
 
     order = Order(
         idempotency_key=payload.idempotency_key, product_sku=product.sku,
-        supplier_id=None, destination_country=payload.destination_country.upper(),
+        supplier_id=None, destination_country=country,
         status="pending_payment", amount_minor=product.base_price_minor,
         currency=product.currency, payment_status="unpaid",
         order_metadata={"request_hash": request_hash, "payment_provider": None},
@@ -61,7 +70,11 @@ async def create_order(payload: OrderCreate, session: AsyncSession = Depends(get
     session.add(AuditEvent(
         actor_id="admin_api", action="order.created_unpaid", resource_type="order",
         resource_id=payload.idempotency_key,
-        event_metadata={"product_sku": product.sku, "payment_status": "unpaid"},
+        event_metadata={
+            "product_sku": product.sku,
+            "destination_country": country,
+            "payment_status": "unpaid",
+        },
     ))
     try:
         await session.commit()
