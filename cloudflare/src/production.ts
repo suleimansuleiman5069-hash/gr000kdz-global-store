@@ -139,15 +139,21 @@ export default {
     }
     try {
       const id = env.API_CONTAINER.idFromName(WORKER_ID);
-      const response = await env.API_CONTAINER.get(id).fetch(
-        new Request("http://container/fulfillment/admin/retry-digital-deliveries", {
-          method: "POST",
-          headers: { "X-Admin-Key": env.ADMIN_API_KEY },
-        }),
-      );
-      if (!response.ok) {
-        console.error("Scheduled digital delivery retry returned a non-success status.");
-      } else {
+      const stub = env.API_CONTAINER.get(id);
+      const jobs = [
+        "/fulfillment/admin/retry-digital-deliveries",
+        "/loyalty/admin/notify-monthly-expiry",
+      ];
+      for (const path of jobs) {
+        const response = await stub.fetch(
+          new Request(`http://container${path}`, {
+            method: "POST",
+            headers: { "X-Admin-Key": env.ADMIN_API_KEY },
+          }),
+        );
+        if (!response.ok) {
+          console.error("A scheduled marketplace maintenance job returned a non-success status.");
+        }
         await response.body?.cancel();
       }
     } catch {
