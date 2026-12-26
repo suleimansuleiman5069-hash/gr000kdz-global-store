@@ -66,6 +66,19 @@ jobs:
         run: |
           DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/gr000kdz_supabase_test \
             alembic upgrade 20261224_0001
+      - name: Create Supabase roles in isolated PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 <<'SQL'
+          DO $
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN CREATE ROLE service_role; END IF;
+          END
+          $;
+          SQL
       - name: Test production Supabase SQL migration on isolated PostgreSQL
         run: |
           PGPASSWORD=postgres psql \
@@ -78,10 +91,27 @@ jobs:
             "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
             -v ON_ERROR_STOP=1 \
             -f supabase/migrations/20261226150000_ledger_accounts.sql
+      - name: Seed excessive service-role privileges to test revocation
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 -c "GRANT ALL PRIVILEGES ON TABLE public.ledger_transactions, public.ledger_entries, public.ledger_accounts TO service_role"
+      - name: Apply service-role least-privilege migration
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261226160000_ledger_service_role_least_privilege.sql
+      - name: Apply ledger account-code index migration
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261226170000_ledger_entries_account_code_index.sql
       - name: Verify production SQL migration behavior
         env:
           TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/gr000kdz_supabase_test
-        run: pytest -q tests/test_ledger_postgres.py
+        run: pytest -q tests/test_ledger_postgres.py tests/test_supabase_migrations.py
 
   security-hygiene:
     runs-on: ubuntu-latest
