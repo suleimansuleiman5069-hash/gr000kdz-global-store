@@ -7,6 +7,7 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
+from app.core import config
 from app.core.config import settings
 from app.modules.payments import service
 from app.modules.payments.router import CreateInvoiceRequest
@@ -14,7 +15,7 @@ from app.modules.payments.router import CreateInvoiceRequest
 
 def test_checkout_stays_disabled_until_double_entry_posting_is_enabled(monkeypatch):
     monkeypatch.setattr(settings, "payments_enabled", True)
-    monkeypatch.setattr(settings, "payment_ledger_posting_enabled", False)
+    monkeypatch.setattr(config, "PAYMENT_LEDGER_POSTING_IMPLEMENTED", False)
     monkeypatch.setattr(settings, "nowpayments_api_key", "test-api-key")
     monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-ipn-secret")
     monkeypatch.setattr(
@@ -25,7 +26,7 @@ def test_checkout_stays_disabled_until_double_entry_posting_is_enabled(monkeypat
 
     assert settings.payments_ready is False
 
-    monkeypatch.setattr(settings, "payment_ledger_posting_enabled", True)
+    monkeypatch.setattr(config, "PAYMENT_LEDGER_POSTING_IMPLEMENTED", True)
     assert settings.payments_ready is True
 
 
