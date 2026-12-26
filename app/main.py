@@ -1,7 +1,8 @@
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 
+from app.core.config import settings
+from app.core.database import database_is_ready
 from app.modules.accounting.router import router as accounting_router
 from app.modules.analytics.router import router as analytics_router
 from app.modules.countries.router import router as countries_router
@@ -15,33 +16,29 @@ from app.modules.shipping.router import router as shipping_router
 from app.modules.suppliers.router import router as suppliers_router
 from app.modules.users.router import router as users_router
 
+APP_VERSION = "0.5.0"
+
 app = FastAPI(
-    title="GR000KdZ Global Marketplace",
-    version="0.4.0",
-    docs_url="/docs",
+    title="GR000KdZ Global Marketplace", version=APP_VERSION,
+    docs_url="/docs" if settings.app_env != "production" else None, redoc_url=None,
 )
-
 app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "X-Admin-Key", "Idempotency-Key"],
 )
-
-
-@app.exception_handler(ValueError)
-async def value_error_handler(_: Request, exc: ValueError) -> JSONResponse:
-    return JSONResponse(status_code=422, content={"detail": str(exc)})
 
 
 @app.get("/health")
 async def health() -> dict[str, str]:
-    return {"status": "ok", "service": "gr000kdz-global-marketplace", "version": "0.4.0"}
+    return {"status": "ok", "service": "gr000kdz-global-marketplace", "version": APP_VERSION}
 
 
 @app.get("/ready")
-async def ready() -> dict[str, str]:
-    return {"status": "ready", "payments": "disabled", "shipping": "disabled"}
+async def ready() -> dict[str, str | bool]:
+    if not await database_is_ready():
+        raise HTTPException(status_code=503, detail="Database is not reachable")
+    return {"status": "ready", "database": "connected", "payments": "disabled", "shipping": "disabled"}
 
 
 @app.get("/catalog")
@@ -51,17 +48,8 @@ async def catalog_root():
 
 
 for router in (
-    users_router,
-    products_router,
-    suppliers_router,
-    countries_router,
-    coverage_router,
-    pricing_router,
-    orders_router,
-    payments_router,
-    shipping_router,
-    accounting_router,
-    analytics_router,
-    digital_factory_router,
+    users_router, products_router, suppliers_router, countries_router, coverage_router,
+    pricing_router, orders_router, payments_router, shipping_router, accounting_router,
+    analytics_router, digital_factory_router,
 ):
     app.include_router(router)
