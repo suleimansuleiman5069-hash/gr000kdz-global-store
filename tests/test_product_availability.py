@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from app.modules.products.router import ProductAvailabilityUpdate, ProductPriceUpdate
 from app.modules.products.service import (
     is_product_available,
+    list_customer_countries,
     normalize_country_code,
 )
 
@@ -132,3 +133,40 @@ def test_price_update_requires_reviewed_costs_and_reference() -> None:
             costs_reviewed=True,
             cost_review_reference="quote-001",
         )
+
+
+
+class _ScalarResult:
+    def __init__(self, values):
+        self.values = values
+
+    def all(self):
+        return self.values
+
+
+class _FakeSession:
+    def __init__(self, products):
+        self.products = products
+
+    async def scalars(self, statement):
+        return _ScalarResult(self.products)
+
+
+@pytest.mark.asyncio
+async def test_destination_picker_lists_only_verified_priced_markets() -> None:
+    products = [
+        product({
+            "availability_verified": True,
+            "pricing_verified": True,
+            "availability_scope": "countries",
+            "available_countries": ["DZ", "FR"],
+            "excluded_countries": ["FR"],
+        }),
+        product({
+            "availability_verified": True,
+            "pricing_verified": False,
+            "availability_scope": "countries",
+            "available_countries": ["US"],
+        }),
+    ]
+    assert await list_customer_countries(_FakeSession(products)) == ["DZ"]
