@@ -1,82 +1,190 @@
 import asyncio
 import logging
+from uuid import UUID
 
-from aiogram import Bot, Dispatcher
+from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
-from aiogram.types import Message
-from sqlalchemy import select
+from aiogram.types import CallbackQuery, Message
+from sqlalchemy import func, select
 
 from app.core.config import settings
 from app.core.database import get_session_factory
 from app.core.models import Product
+from app.telegram_ui import (
+    PAGE_SIZE,
+    category_keyboard,
+    category_page_title,
+    clamp_page,
+    language_for,
+    main_menu_keyboard,
+    product_detail_keyboard,
+    product_detail_text,
+    product_list_keyboard,
+    tr,
+)
 
 dp = Dispatcher()
-logger = logging.getLogger(__name__)
 
 
-async def build_catalog_note() -> str:
-    try:
-        factory = get_session_factory()
-        async with factory() as session:
-            result = await session.scalars(
-                select(Product)
-                .where(Product.status == "published")
-                .order_by(Product.title.asc())
-            )
-            products = result.all()
-    except Exception:
-        logger.exception("Telegram catalog database read failed")
-        return "The catalog is temporarily unavailable. Please try again later."
+async def _published_categories() -> list[str]:
+    factory = get_session_factory()
+    async with factory() as session:
+        result = await session.scalars(
+            select(Product.product_type)
+            .where(Product.status == "published")
+            .distinct()
+            .order_by(Product.product_type.asc())
+        )
+        return list(result.all())
 
-    lines = ["GR000KdZ Global Marketplace"]
-    if not products:
-        lines.append("No products are currently available.")
-    for product in products:
-        price = product.base_price_minor / 100
-        lines.append(f"• {product.title} — {price:.2f} {product.currency}")
-    lines.extend(
-        [
-            "",
-            "Checkout and payment collection are currently disabled.",
-            "Official channel: https://t.me/GR000KdZ_GLOBAL_STORE",
-            "Support: @GR000KDZ_SUPPORT",
-        ]
+
+async def _show_categories(target: Message | CallbackQuery, language: str) -> None:
+    categories = await _published_categories()
+    message = (
+        target.message if isinstance(target, CallbackQuery) else target
     )
-    return "\n".join(lines)
+    if message is None:
+        return
+    await message.answer(
+        tr(language, "categories"),
+        reply_markup=category_keyboard(categories, language),
+    )
 
 
 @dp.message(CommandStart())
 async def start(message: Message) -> None:
+    language = language_for(message.from_user.language_code if message.from_user else None)
     await message.answer(
-        "Welcome to GR000KdZ Global Marketplace.\n\n"
-        "Commands:\n"
-        "/catalog — browse published products\n"
-        "/status — service availability\n"
-        "/support — contact support\n\n"
-        "Payments are currently disabled."
+        tr(language, "welcome"),
+        reply_markup=main_menu_keyboard(language),
     )
 
 
 @dp.message(Command("catalog"))
 async def catalog(message: Message) -> None:
-    await message.answer(await build_catalog_note())
+    language = language_for(message.from_user.language_code if message.from_user else None)
+    await _show_categories(message, language)
+
+
+@dp.callback_query(F.data == "catalog:home")
+async def catalog_home(callback: CallbackQuery) -> None:
+    language = language_for(callback.from_user.language_code)
+    if callback.message is not None:
+        await callback.message.edit_text(
+            tr(language, "categories"),
+            reply_markup=category_keyboard(await _published_categories(), language),
+        )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("category:"))
+async def category_page(callback: CallbackQuery) -> None:
+    language = language_for(callback.from_user.language_code)
+    try:
+        _, category, raw_page = (callback.data or "").split(":", maxsplit=2)
+        requested_page = int(raw_page)
+        if requested_page < 0 or requested_page > 100_000 or (category != "all" and not category.isalnum()):
+            raise ValueError("invalid category or page")
+    except ValueError:
+        await callback.answer("Invalid catalog navigation.", show_alert=True)
+        return
+
+    factory = get_session_factory()
+    async with factory() as session:
+        filters = [Product.status == "published"]
+        if category != "all":
+            filters.append(Product.product_type == category)
+        total = await session.scalar(
+            select(func.count()).select_from(Product).where(*filters)
+        ) or 0
+        page = clamp_page(requested_page, total)
+        result = await session.scalars(
+            select(Product)
+            .where(*filters)
+            .order_by(Product.title.asc())
+            .offset(page * PAGE_SIZE)
+            .limit(PAGE_SIZE)
+        )
+        products = result.all()
+
+    if callback.message is not None:
+        await callback.message.edit_text(
+            tr(language, "empty") if not products else category_page_title(category, page, language),
+            reply_markup=product_list_keyboard(products, language, category, page, total),
+        )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("product:"))
+async def product_detail(callback: CallbackQuery) -> None:
+    language = language_for(callback.from_user.language_code)
+    try:
+        _, raw_product_id, return_category, raw_page = (callback.data or "").split(":", maxsplit=3)
+        product_id = UUID(raw_product_id)
+        return_page = int(raw_page)
+        if return_page < 0 or return_page > 100_000:
+            raise ValueError("invalid return page")
+        if return_category != "all" and not return_category.isalnum():
+            raise ValueError("invalid return category")
+    except (ValueError, IndexError):
+        await callback.answer("Invalid product reference.", show_alert=True)
+        return
+
+    factory = get_session_factory()
+    async with factory() as session:
+        product = await session.scalar(
+            select(Product).where(Product.id == product_id, Product.status == "published")
+        )
+
+    if product is None:
+        await callback.answer(tr(language, "product_missing"), show_alert=True)
+        return
+
+    if callback.message is not None:
+        await callback.message.edit_text(
+            product_detail_text(product, language),
+            reply_markup=product_detail_keyboard(language, return_category, return_page),
+        )
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "menu:status")
+async def menu_status(callback: CallbackQuery) -> None:
+    language = language_for(callback.from_user.language_code)
+    if callback.message is not None:
+        await callback.message.edit_text(
+            tr(language, "status_text"),
+            reply_markup=main_menu_keyboard(language),
+        )
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "menu:support")
+async def menu_support(callback: CallbackQuery) -> None:
+    language = language_for(callback.from_user.language_code)
+    if callback.message is not None:
+        await callback.message.edit_text(
+            tr(language, "support_text"),
+            reply_markup=main_menu_keyboard(language),
+        )
+    await callback.answer()
 
 
 @dp.message(Command("status"))
 async def status(message: Message) -> None:
+    language = language_for(message.from_user.language_code if message.from_user else None)
     await message.answer(
-        "Marketplace API: availability must be checked through the live health endpoint.\n"
-        "Payments: disabled.\n"
-        "Supplier fulfillment: not enabled.\n"
-        "Support: @GR000KDZ_SUPPORT"
+        tr(language, "status_text"),
+        reply_markup=main_menu_keyboard(language),
     )
 
 
 @dp.message(Command("support"))
 async def support(message: Message) -> None:
+    language = language_for(message.from_user.language_code if message.from_user else None)
     await message.answer(
-        "Support: @GR000KDZ_SUPPORT\n"
-        "Official channel: https://t.me/GR000KdZ_GLOBAL_STORE"
+        tr(language, "support_text"),
+        reply_markup=main_menu_keyboard(language),
     )
 
 

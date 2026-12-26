@@ -1,0 +1,111 @@
+from types import SimpleNamespace
+from uuid import uuid4
+
+from app.telegram_ui import (
+    PAGE_SIZE,
+    category_keyboard,
+    category_page_title,
+    clamp_page,
+    format_minor_units,
+    language_for,
+    main_menu_keyboard,
+    product_detail_text,
+    product_list_keyboard,
+    tr,
+)
+
+
+def test_language_detection_supports_arabic_french_and_english_fallback() -> None:
+    assert language_for("ar-DZ") == "ar"
+    assert language_for("fr-FR") == "fr"
+    assert language_for("en-US") == "en"
+    assert language_for("de-DE") == "en"
+    assert language_for(None) == "en"
+
+
+def test_page_clamping_handles_empty_and_out_of_range_catalogs() -> None:
+    assert clamp_page(0, 0) == 0
+    assert clamp_page(-3, 20) == 0
+    assert clamp_page(99, 20) == 3
+    assert clamp_page(2, PAGE_SIZE * 2) == 1
+
+
+def test_page_clamping_rejects_invalid_page_size() -> None:
+    try:
+        clamp_page(0, 10, page_size=0)
+    except ValueError as exc:
+        assert "positive" in str(exc)
+    else:
+        raise AssertionError("Expected invalid page size to be rejected")
+
+
+def test_category_and_main_menu_keyboards_use_valid_callback_lengths() -> None:
+    categories = category_keyboard(["digital", "course"], "ar")
+    menu = main_menu_keyboard("en")
+    callbacks = [
+        button.callback_data
+        for row in categories.inline_keyboard + menu.inline_keyboard
+        for button in row
+        if button.callback_data
+    ]
+    assert callbacks
+    assert all(len(value.encode("utf-8")) <= 64 for value in callbacks)
+
+
+def test_product_list_keyboard_uses_stable_product_ids_and_pagination() -> None:
+    products = [
+        SimpleNamespace(
+            id=uuid4(), title="A" * 70, base_price_minor=1234, currency="USD"
+        )
+    ]
+    keyboard = product_list_keyboard(products, "en", "digital", 0, PAGE_SIZE + 1)
+    callbacks = [
+        button.callback_data
+        for row in keyboard.inline_keyboard
+        for button in row
+        if button.callback_data
+    ]
+    assert f"product:{products[0].id}:digital:0" in callbacks
+    assert "category:digital:1" in callbacks
+    assert all(len(value.encode("utf-8")) <= 64 for value in callbacks)
+
+
+def test_product_detail_text_never_claims_checkout_is_available() -> None:
+    product = SimpleNamespace(
+        title="Example digital guide",
+        product_type="digital",
+        description="A public product description.",
+        base_price_minor=999,
+        currency="USD",
+    )
+    text = product_detail_text(product, "fr")
+    assert "9.99 USD" in text
+    assert "désactivés" in text
+    assert "A public product description." in text
+
+
+def test_translation_falls_back_to_english() -> None:
+    assert tr("unknown", "catalog") == "Browse the catalog"
+
+
+
+def test_minor_unit_formatting_avoids_float_rounding() -> None:
+    assert format_minor_units(0) == "0.00"
+    assert format_minor_units(1) == "0.01"
+    assert format_minor_units(10925) == "109.25"
+    assert format_minor_units(123456789) == "1234567.89"
+
+
+
+def test_category_page_title_is_localized_and_identifies_page() -> None:
+    assert category_page_title("all", 0, "en") == "All products — 1"
+    assert category_page_title("digital", 1, "ar") == "رقمي — 2"
+
+
+
+def test_telegram_bot_dispatcher_imports_without_starting_polling() -> None:
+    from app.telegram_bot import dp
+
+    assert dp is not None
+    assert len(dp.message.handlers) >= 4
+    assert len(dp.callback_query.handlers) >= 4

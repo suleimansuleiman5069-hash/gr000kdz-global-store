@@ -1,0 +1,214 @@
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Any
+
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+
+PAGE_SIZE = 6
+SUPPORTED_LANGUAGES = {"en", "ar", "fr"}
+
+_MESSAGES = {
+    "en": {
+        "welcome": "Welcome to GR000KdZ Global Marketplace.\nBrowse the published catalog below.",
+        "catalog": "Browse the catalog",
+        "categories": "Choose a category:",
+        "all_products": "All products",
+        "empty": "No published products are available in this category yet.",
+        "product_missing": "This product is no longer available.",
+        "product_type": "Category",
+        "price": "Price",
+        "description": "Description",
+        "no_description": "No description provided.",
+        "checkout_disabled": "Checkout and payment collection are currently disabled. Viewing this product does not create an order.",
+        "back_categories": "Back to categories",
+        "back_products": "Back to products",
+        "previous": "Previous",
+        "next": "Next",
+        "status": "Service status",
+        "status_text": "Catalog: available when products are published.\nPayments: disabled.\nSupplier fulfillment: disabled.",
+        "support": "Support",
+        "support_text": "Contact official support: @GR000KDZ_SUPPORT",
+        "official_channel": "Official channel",
+        "digital": "Digital",
+        "physical": "Physical",
+        "service": "Services",
+        "course": "Courses",
+        "script": "Scripts",
+        "guide": "Guides",
+        "other": "Other",
+    },
+    "ar": {
+        "welcome": "مرحباً بك في GR000KdZ Global Marketplace.\nتصفح المنتجات المنشورة أدناه.",
+        "catalog": "تصفح الكتالوج",
+        "categories": "اختر القسم:",
+        "all_products": "جميع المنتجات",
+        "empty": "لا توجد منتجات منشورة في هذا القسم حالياً.",
+        "product_missing": "هذا المنتج لم يعد متاحاً.",
+        "product_type": "القسم",
+        "price": "السعر",
+        "description": "الوصف",
+        "no_description": "لا يوجد وصف متاح.",
+        "checkout_disabled": "الطلب والدفع معطلان حالياً. استعراض المنتج لا ينشئ طلباً.",
+        "back_categories": "العودة إلى الأقسام",
+        "back_products": "العودة إلى المنتجات",
+        "previous": "السابق",
+        "next": "التالي",
+        "status": "حالة الخدمة",
+        "status_text": "الكتالوج: متاح عند نشر المنتجات.\nالدفع: معطل.\nتنفيذ الموردين: معطل.",
+        "support": "الدعم",
+        "support_text": "تواصل مع الدعم الرسمي: @GR000KDZ_SUPPORT",
+        "official_channel": "القناة الرسمية",
+        "digital": "رقمي",
+        "physical": "منتجات مادية",
+        "service": "خدمات",
+        "course": "دورات",
+        "script": "برمجيات",
+        "guide": "أدلة",
+        "other": "أخرى",
+    },
+    "fr": {
+        "welcome": "Bienvenue sur GR000KdZ Global Marketplace.\nConsultez le catalogue publié ci-dessous.",
+        "catalog": "Parcourir le catalogue",
+        "categories": "Choisissez une catégorie :",
+        "all_products": "Tous les produits",
+        "empty": "Aucun produit publié dans cette catégorie pour le moment.",
+        "product_missing": "Ce produit n'est plus disponible.",
+        "product_type": "Catégorie",
+        "price": "Prix",
+        "description": "Description",
+        "no_description": "Aucune description disponible.",
+        "checkout_disabled": "Les commandes et paiements sont actuellement désactivés. Consulter ce produit ne crée aucune commande.",
+        "back_categories": "Retour aux catégories",
+        "back_products": "Retour aux produits",
+        "previous": "Précédent",
+        "next": "Suivant",
+        "status": "État du service",
+        "status_text": "Catalogue : disponible lorsque des produits sont publiés.\nPaiements : désactivés.\nExécution fournisseur : désactivée.",
+        "support": "Assistance",
+        "support_text": "Contacter l'assistance officielle : @GR000KDZ_SUPPORT",
+        "official_channel": "Canal officiel",
+        "digital": "Numérique",
+        "physical": "Physique",
+        "service": "Services",
+        "course": "Formations",
+        "script": "Scripts",
+        "guide": "Guides",
+        "other": "Autre",
+    },
+}
+
+
+def language_for(language_code: str | None) -> str:
+    if not language_code:
+        return "en"
+    language = language_code.lower().replace("_", "-").split("-", maxsplit=1)[0]
+    return language if language in SUPPORTED_LANGUAGES else "en"
+
+
+def tr(language: str, key: str) -> str:
+    selected = language if language in SUPPORTED_LANGUAGES else "en"
+    return _MESSAGES[selected].get(key, _MESSAGES["en"].get(key, key))
+
+
+def clamp_page(page: int, total: int, page_size: int = PAGE_SIZE) -> int:
+    if page_size < 1:
+        raise ValueError("page_size must be positive")
+    last_page = max(0, (max(total, 0) - 1) // page_size)
+    return min(max(page, 0), last_page)
+
+
+def category_keyboard(categories: Sequence[str], language: str) -> InlineKeyboardMarkup:
+    rows = [
+        [InlineKeyboardButton(
+            text=tr(language, category) if category in _MESSAGES["en"] else category.title(),
+            callback_data=f"category:{category}:0",
+        )]
+        for category in categories
+    ]
+    rows.insert(0, [InlineKeyboardButton(
+        text=tr(language, "all_products"), callback_data="category:all:0"
+    )])
+    rows.append([InlineKeyboardButton(
+        text=tr(language, "official_channel"), url="https://t.me/GR000KdZ_GLOBAL_STORE"
+    )])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def main_menu_keyboard(language: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=tr(language, "catalog"), callback_data="catalog:home")],
+        [
+            InlineKeyboardButton(text=tr(language, "status"), callback_data="menu:status"),
+            InlineKeyboardButton(text=tr(language, "support"), callback_data="menu:support"),
+        ],
+        [InlineKeyboardButton(
+            text=tr(language, "official_channel"), url="https://t.me/GR000KdZ_GLOBAL_STORE"
+        )],
+    ])
+
+
+def category_page_title(category: str, page: int, language: str) -> str:
+    label = tr(language, "all_products") if category == "all" else tr(language, category)
+    if label == category:
+        label = category.replace("_", " ").title()
+    return f"{label} — {page + 1}"
+
+
+def format_minor_units(amount_minor: int) -> str:
+    return f"{amount_minor // 100}.{amount_minor % 100:02d}"
+
+
+def product_list_keyboard(
+    products: Sequence[Any], language: str, category: str, page: int, total: int
+) -> InlineKeyboardMarkup:
+    rows = []
+    for product in products:
+        label = f"{product.title[:38]} — {format_minor_units(product.base_price_minor)} {product.currency}"
+        rows.append([InlineKeyboardButton(
+            text=label[:60], callback_data=f"product:{product.id}:{category}:{page}"
+        )])
+
+    navigation = []
+    if page > 0:
+        navigation.append(InlineKeyboardButton(
+            text=tr(language, "previous"),
+            callback_data=f"category:{category}:{page - 1}",
+        ))
+    if (page + 1) * PAGE_SIZE < total:
+        navigation.append(InlineKeyboardButton(
+            text=tr(language, "next"),
+            callback_data=f"category:{category}:{page + 1}",
+        ))
+    if navigation:
+        rows.append(navigation)
+    rows.append([InlineKeyboardButton(
+        text=tr(language, "back_categories"), callback_data="catalog:home"
+    )])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def product_detail_keyboard(language: str, category: str, page: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(
+            text=tr(language, "back_products"),
+            callback_data=f"category:{category}:{page}",
+        )],
+        [InlineKeyboardButton(
+            text=tr(language, "back_categories"), callback_data="catalog:home"
+        )],
+    ])
+
+
+def product_detail_text(product: Any, language: str) -> str:
+    description = (product.description or "").strip() or tr(language, "no_description")
+    description = description[:900]
+    category = tr(language, product.product_type) if product.product_type in _MESSAGES["en"] else product.product_type
+    price = f"{format_minor_units(product.base_price_minor)} {product.currency}"
+    return (
+        f"{product.title}\n\n"
+        f"{tr(language, 'product_type')}: {category}\n"
+        f"{tr(language, 'price')}: {price}\n\n"
+        f"{tr(language, 'description')}:\n{description}\n\n"
+        f"{tr(language, 'checkout_disabled')}"
+    )
