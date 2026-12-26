@@ -106,7 +106,7 @@ _MESSAGES = {
         "status": "Service status",
         "status_text": "Catalog: verified products only.\nPayments: {payments}.\nSupplier fulfillment: paused.",
         "support": "Support",
-        "support_text": "Contact official support: @GR000KDZ_SUPPORT",
+        "support_text": "Official support contact will be published here shortly.",
         "official_channel": "Official channel",
         "digital": "Digital",
         "physical": "Physical",
