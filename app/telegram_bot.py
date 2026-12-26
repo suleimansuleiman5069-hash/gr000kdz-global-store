@@ -1,6 +1,7 @@
 import asyncio
 import logging
-from uuid import UUID, uuid4
+from uuid import UUID
+import secrets
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
@@ -260,7 +261,7 @@ async def product_detail(callback: CallbackQuery) -> None:
                 return_page,
                 country,
                 product_id=str(product.id),
-                request_token=uuid4().hex[:12] if country is not None else None,
+                request_token=secrets.token_urlsafe(13) if country is not None else None,
             ),
         )
     await callback.answer()
