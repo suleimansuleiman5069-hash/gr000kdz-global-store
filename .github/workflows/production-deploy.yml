@@ -1,6 +1,8 @@
 name: Deploy GR000KdZ production to Cloudflare
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -41,11 +43,14 @@ jobs:
           ruff check app tests migrations --output-format=concise
           pytest -q
           pip-audit --skip-editable
+          docker build --pull -t gr000kdz-global-store-api:release-gate .
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
       - name: Install Cloudflare deployment toolchain
-        run: npm install --no-audit --no-fund
+        run: |
+          npm install --no-audit --no-fund
+          npm audit --audit-level=high
       - name: Validate production secrets and release configuration
         shell: bash
         run: |
