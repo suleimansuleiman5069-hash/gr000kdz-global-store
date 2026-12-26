@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.ledger import LedgerLine
 from app.core.ledger_service import LedgerIdempotencyConflict, post_ledger_transaction
-from app.core.models import AuditEvent, IdempotencyRecord, LedgerEntry
+from app.core.models import AuditEvent, LedgerEntry, LedgerTransaction
 
 
 @pytest_asyncio.fixture
@@ -21,7 +21,10 @@ async def db_session():
     engine = create_async_engine(database_url, pool_pre_ping=True)
     async with engine.begin() as connection:
         await connection.execute(
-            text("TRUNCATE TABLE ledger_entries, idempotency_records, audit_events")
+            text(
+                "TRUNCATE TABLE ledger_entries, ledger_transactions, "
+                "idempotency_records, audit_events"
+            )
         )
 
     factory = async_sessionmaker(engine, expire_on_commit=False)
@@ -53,8 +56,8 @@ async def test_ledger_posting_is_atomic_and_idempotent(db_session):
     assert first["status"] == "posted"
     assert first["total_minor"] == 1250
     assert await db_session.scalar(select(func.count()).select_from(LedgerEntry)) == 2
+    assert await db_session.scalar(select(func.count()).select_from(LedgerTransaction)) == 1
     assert await db_session.scalar(select(func.count()).select_from(AuditEvent)) == 1
-    assert await db_session.scalar(select(func.count()).select_from(IdempotencyRecord)) == 1
 
 
 @pytest.mark.asyncio
@@ -79,15 +82,26 @@ async def test_idempotency_key_cannot_be_reused_for_different_ledger_input(db_se
         )
 
     assert await db_session.scalar(select(func.count()).select_from(LedgerEntry)) == 2
+    assert await db_session.scalar(select(func.count()).select_from(LedgerTransaction)) == 1
 
 
 @pytest.mark.asyncio
 async def test_database_rejects_unbalanced_direct_ledger_insert(db_session):
+    transaction_id = uuid.uuid4()
     with pytest.raises(IntegrityError):
         async with db_session.begin():
             db_session.add(
+                LedgerTransaction(
+                    id=transaction_id,
+                    idempotency_key="ledger-direct-invalid-001",
+                    request_hash="0" * 64,
+                    currency="USD",
+                    total_minor=900,
+                )
+            )
+            db_session.add(
                 LedgerEntry(
-                    transaction_id=uuid.uuid4(),
+                    transaction_id=transaction_id,
                     account_code="cash",
                     debit_minor=900,
                     credit_minor=0,
@@ -98,6 +112,7 @@ async def test_database_rejects_unbalanced_direct_ledger_insert(db_session):
 
     await db_session.rollback()
     assert await db_session.scalar(select(func.count()).select_from(LedgerEntry)) == 0
+    assert await db_session.scalar(select(func.count()).select_from(LedgerTransaction)) == 0
 
 
 @pytest.mark.asyncio
