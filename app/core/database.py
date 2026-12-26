@@ -179,6 +179,8 @@ async def database_schema_is_ready() -> bool:
           )
           AND NOT has_table_privilege(current_user, 'public.audit_events', 'UPDATE')
           AND NOT has_table_privilege(current_user, 'public.audit_events', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.ledger_accounts', 'UPDATE')
+          AND NOT has_table_privilege(current_user, 'public.ledger_accounts', 'DELETE')
           AND NOT has_table_privilege(current_user, 'public.ledger_entries', 'UPDATE')
           AND NOT has_table_privilege(current_user, 'public.ledger_entries', 'DELETE')
           AND NOT has_table_privilege(current_user, 'public.ledger_transactions', 'UPDATE')
