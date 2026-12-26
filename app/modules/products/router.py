@@ -28,6 +28,8 @@ class ProductCreate(BaseModel):
     title: str = Field(min_length=3, max_length=255)
     description: str | None = None
     product_type: str = Field(min_length=3, max_length=32)
+    base_price_minor: int = Field(ge=0, le=MAX_MINOR_UNITS)
+    currency: str = Field(default="USD", min_length=3, max_length=3)
 
     @field_validator("product_type")
     @classmethod
@@ -35,8 +37,6 @@ class ProductCreate(BaseModel):
         if value not in PRODUCT_TYPES:
             raise ValueError("Unsupported product type")
         return value
-    base_price_minor: int = Field(ge=0, le=MAX_MINOR_UNITS)
-    currency: str = Field(default="USD", min_length=3, max_length=3)
 
 
 class ProductPriceUpdate(BaseModel):
@@ -71,6 +71,8 @@ class ProductAvailabilityUpdate(BaseModel):
             raise ValueError("A country cannot be both available and excluded")
         if self.availability_scope == "worldwide" and self.available_countries:
             raise ValueError("Worldwide products must not declare a country allow-list")
+        if self.availability_scope == "worldwide" and self.excluded_countries:
+            raise ValueError("Use an explicit country allow-list when a worldwide offer has exclusions")
         return self
 
 
