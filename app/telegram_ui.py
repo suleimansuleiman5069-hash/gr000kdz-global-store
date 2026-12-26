@@ -17,6 +17,10 @@ _MESSAGES = {
         "destination_prompt": "Choose the destination country for product availability:",
         "worldwide": "Worldwide products",
         "account": "My account",
+        "my_orders": "My orders",
+        "orders_empty": "You have no orders yet.",
+        "orders_header": "Your latest orders (up to 10):",
+        "order_line": "#{order_id} · {status}\n{sku} · {amount} {currency}\n{country} · payment: {payment_status}",
         "account_unavailable": "Your account profile is not available yet. Send /start to initialize it.",
         "account_profile": "Your Telegram profile\nTelegram ID: {telegram_id}\nUsername: {username}",
         "username_not_set": "Not set",
@@ -68,6 +72,10 @@ _MESSAGES = {
         "destination_prompt": "اختر بلد الوجهة لعرض المنتجات المتاحة فيه:",
         "worldwide": "المنتجات المتاحة عالمياً",
         "account": "حسابي",
+        "my_orders": "طلباتي",
+        "orders_empty": "ليس لديك طلبات حتى الآن.",
+        "orders_header": "أحدث طلباتك (حتى 10):",
+        "order_line": "#{order_id} · {status}\n{sku} · {amount} {currency}\n{country} · الدفع: {payment_status}",
         "account_unavailable": "ملف حسابك غير متاح حالياً. أرسل /start لتهيئته.",
         "account_profile": "ملفك على Telegram\nمعرّف Telegram: {telegram_id}\nاسم المستخدم: {username}",
         "username_not_set": "غير محدد",
@@ -119,6 +127,10 @@ _MESSAGES = {
         "destination_prompt": "Choisissez le pays de destination pour afficher les produits disponibles :",
         "worldwide": "Produits disponibles dans le monde entier",
         "account": "Mon compte",
+        "my_orders": "Mes commandes",
+        "orders_empty": "Vous n'avez pas encore de commande.",
+        "orders_header": "Vos dernières commandes (10 maximum) :",
+        "order_line": "#{order_id} · {status}\n{sku} · {amount} {currency}\n{country} · paiement : {payment_status}",
         "account_unavailable": "Votre profil n’est pas encore disponible. Envoyez /start pour l’initialiser.",
         "account_profile": "Votre profil Telegram\nID Telegram : {telegram_id}\nNom d’utilisateur : {username}",
         "username_not_set": "Non défini",
@@ -283,6 +295,7 @@ def main_menu_keyboard(language: str) -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text=tr(language, "catalog"), callback_data="catalog:home")],
         [InlineKeyboardButton(text=tr(language, "destination"), callback_data="menu:destination")],
         [InlineKeyboardButton(text=tr(language, "account"), callback_data="menu:account")],
+        [InlineKeyboardButton(text=tr(language, "my_orders"), callback_data="menu:orders")],
         [
             InlineKeyboardButton(text=tr(language, "status"), callback_data="menu:status"),
             InlineKeyboardButton(text=tr(language, "support"), callback_data="menu:support"),
@@ -399,3 +412,20 @@ def account_profile_text(telegram_id: int, username: str | None, language: str) 
         telegram_id=telegram_id,
         username=display_username,
     )
+
+
+def order_history_text(orders: Sequence[Any], language: str) -> str:
+    if not orders:
+        return tr(language, "orders_empty")
+    lines = [tr(language, "orders_header")]
+    for order in orders[:10]:
+        lines.append(tr(language, "order_line").format(
+            order_id=str(order.id)[:8],
+            status=order.status,
+            sku=order.product_sku,
+            amount=format_minor_units(order.amount_minor),
+            currency=order.currency,
+            country=order.destination_country,
+            payment_status=order.payment_status,
+        ))
+    return "\n\n".join(lines)
