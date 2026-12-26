@@ -1,6 +1,7 @@
 from collections.abc import AsyncGenerator
 
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -70,5 +71,5 @@ async def database_is_ready() -> bool:
         async with get_engine().connect() as connection:
             await connection.execute(text("SELECT 1"))
         return True
-    except Exception:
+    except (SQLAlchemyError, RuntimeError):
         return False
