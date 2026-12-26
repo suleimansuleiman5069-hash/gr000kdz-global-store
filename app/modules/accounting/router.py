@@ -13,7 +13,7 @@ from app.core.ledger import (
     balanced_transaction,
 )
 from app.core.ledger_service import LedgerIdempotencyConflict, post_ledger_transaction
-from app.core.models import LedgerEntry
+from app.core.models import LedgerEntry, LedgerTransaction
 from app.core.security import require_admin
 
 router = APIRouter(
@@ -97,29 +97,34 @@ async def get_ledger_transaction(
     transaction_id: UUID,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    header = await session.get(LedgerTransaction, transaction_id)
+    if header is None:
+        raise HTTPException(status_code=404, detail="Ledger transaction not found")
+
     result = await session.scalars(
         select(LedgerEntry)
         .where(LedgerEntry.transaction_id == transaction_id)
         .order_by(LedgerEntry.created_at.asc(), LedgerEntry.id.asc())
     )
     entries = result.all()
-    if not entries:
-        raise HTTPException(status_code=404, detail="Ledger transaction not found")
-
     debit_total = sum(entry.debit_minor for entry in entries)
     credit_total = sum(entry.credit_minor for entry in entries)
     if (
-        debit_total != credit_total
+        len(entries) < 2
+        or debit_total != credit_total
+        or debit_total != header.total_minor
         or debit_total <= 0
-        or len({entry.currency for entry in entries}) != 1
+        or {entry.currency for entry in entries} != {header.currency}
     ):
         raise HTTPException(status_code=500, detail="Stored ledger transaction failed integrity checks")
 
     return {
         "transaction_id": str(transaction_id),
         "status": "posted",
-        "currency": entries[0].currency,
+        "description": header.description,
+        "currency": header.currency,
         "total_minor": debit_total,
+        "created_at": header.created_at.isoformat() if header.created_at else None,
         "entries": [
             {
                 "account_code": entry.account_code,
