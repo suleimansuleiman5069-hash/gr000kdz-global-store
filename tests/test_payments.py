@@ -1,0 +1,215 @@
+from __future__ import annotations
+
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+from uuid import uuid4
+
+import pytest
+from fastapi import HTTPException
+
+from app.core.config import settings
+from app.modules.payments import service
+from app.modules.payments.router import CreateInvoiceRequest
+
+
+def test_nowpayments_signature_uses_recursively_sorted_json(monkeypatch):
+    monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-ipn-secret")
+    first = {
+        "payment_status": "finished",
+        "nested": {"z": 1, "a": "é"},
+        "payment_id": 123,
+    }
+    reordered = {
+        "payment_id": 123,
+        "nested": {"a": "é", "z": 1},
+        "payment_status": "finished",
+    }
+    signature = service.nowpayments_signature(first)
+    assert signature == service.nowpayments_signature(reordered)
+    assert service.verify_nowpayments_signature(reordered, signature)
+    assert not service.verify_nowpayments_signature(
+        {**reordered, "payment_status": "waiting"}, signature
+    )
+
+
+def test_signature_fails_closed_without_secret_or_header(monkeypatch):
+    monkeypatch.setattr(settings, "nowpayments_ipn_secret", None)
+    assert service.nowpayments_signature({"payment_status": "finished"}) == ""
+    assert not service.verify_nowpayments_signature({"payment_status": "finished"}, "abc")
+
+
+def test_invoice_request_does_not_accept_client_supplied_amount():
+    assert set(CreateInvoiceRequest.model_fields) == {"order_id"}
+
+
+@pytest.mark.asyncio
+async def test_ipn_rejects_invalid_signature_before_database_access(monkeypatch):
+    monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-secret")
+    session = AsyncMock()
+    with pytest.raises(HTTPException) as exc:
+        await service.process_nowpayments_ipn(
+            session,
+            payload={"payment_status": "finished"},
+            signature="invalid",
+        )
+    assert exc.value.status_code == 401
+    session.scalar.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_ipn_confirms_only_finished_exact_amount_and_currency(monkeypatch):
+    monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-secret")
+    order = SimpleNamespace(
+        id=uuid4(),
+        telegram_id=None,
+        product_sku="SKU-1",
+        amount_minor=1234,
+        currency="USD",
+        status="PAYMENT_PENDING",
+        payment_status="pending",
+        order_metadata={
+            "invoice_creation_state": "ready",
+            "nowpayments_invoice_id": "invoice-1",
+        },
+    )
+    session = AsyncMock()
+    session.scalar.return_value = order
+    payload = {
+        "order_id": str(order.id),
+        "invoice_id": "invoice-1",
+        "payment_id": "payment-1",
+        "payment_status": "finished",
+        "price_amount": "12.34",
+        "price_currency": "usd",
+    }
+    result = await service.process_nowpayments_ipn(
+        session,
+        payload=payload,
+        signature=service.nowpayments_signature(payload),
+    )
+    assert result == {"status": "confirmed"}
+    assert order.payment_status == "confirmed"
+    assert order.status == "PAYMENT_CONFIRMED"
+    assert order.order_metadata["payment_verified"] is True
+    session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_ipn_does_not_confirm_partial_payment(monkeypatch):
+    monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-secret")
+    order = SimpleNamespace(
+        id=uuid4(),
+        telegram_id=None,
+        product_sku="SKU-1",
+        amount_minor=1234,
+        currency="USD",
+        status="PAYMENT_PENDING",
+        payment_status="pending",
+        order_metadata={"invoice_creation_state": "ready"},
+    )
+    session = AsyncMock()
+    session.scalar.return_value = order
+    payload = {
+        "order_id": str(order.id),
+        "payment_id": "payment-1",
+        "payment_status": "partially_paid",
+        "price_amount": "12.34",
+        "price_currency": "USD",
+    }
+    result = await service.process_nowpayments_ipn(
+        session,
+        payload=payload,
+        signature=service.nowpayments_signature(payload),
+    )
+    assert result == {"status": "pending"}
+    assert order.payment_status == "pending"
+    assert order.status == "PAYMENT_PENDING"
+
+
+@pytest.mark.asyncio
+async def test_ipn_rejects_amount_mismatch(monkeypatch):
+    monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-secret")
+    order = SimpleNamespace(
+        id=uuid4(),
+        telegram_id=None,
+        product_sku="SKU-1",
+        amount_minor=1234,
+        currency="USD",
+        status="PAYMENT_PENDING",
+        payment_status="pending",
+        order_metadata={"invoice_creation_state": "ready"},
+    )
+    session = AsyncMock()
+    session.scalar.return_value = order
+    payload = {
+        "order_id": str(order.id),
+        "payment_id": "payment-1",
+        "payment_status": "finished",
+        "price_amount": "1.00",
+        "price_currency": "USD",
+    }
+    with pytest.raises(HTTPException) as exc:
+        await service.process_nowpayments_ipn(
+            session,
+            payload=payload,
+            signature=service.nowpayments_signature(payload),
+        )
+    assert exc.value.status_code == 409
+    assert order.payment_status == "pending"
+    session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_invoice_amount_is_derived_from_persisted_order(monkeypatch):
+    monkeypatch.setattr(settings, "payments_enabled", True)
+    monkeypatch.setattr(settings, "nowpayments_api_key", "test-api-key")
+    monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-ipn-secret")
+    monkeypatch.setattr(
+        settings, "nowpayments_ipn_callback_url", "https://api.example.com/payments/ipn"
+    )
+    order = SimpleNamespace(
+        id=uuid4(),
+        telegram_id=123,
+        product_sku="SKU-1",
+        amount_minor=1234,
+        currency="USD",
+        payment_status="unpaid",
+        status="PAYMENT_PENDING",
+        order_metadata={},
+    )
+    session = AsyncMock()
+    session.scalar.return_value = order
+    posted = {}
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"id": "invoice-1", "invoice_url": "https://pay.example/invoice-1"}
+
+    class FakeClient:
+        def __init__(self, timeout):
+            self.timeout = timeout
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def post(self, url, *, headers, json):
+            posted.update(json)
+            return FakeResponse()
+
+    monkeypatch.setattr(service.httpx, "AsyncClient", FakeClient)
+    result = await service.create_invoice_for_order(
+        session, order_id=order.id, telegram_id=123
+    )
+    assert posted["price_amount"] == 12.34
+    assert posted["price_currency"] == "usd"
+    assert posted["order_id"] == str(order.id)
+    assert result["invoice_id"] == "invoice-1"
+    assert order.payment_status == "pending"
+    assert order.order_metadata["invoice_creation_state"] == "ready"
+    assert session.commit.await_count == 2
