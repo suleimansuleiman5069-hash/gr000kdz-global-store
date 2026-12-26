@@ -40,7 +40,9 @@ def upgrade() -> None:
         ["created_at"],
     )
     op.execute("ALTER TABLE public.ledger_transactions ENABLE ROW LEVEL SECURITY")
+    op.execute("ALTER TABLE public.ledger_entries ENABLE ROW LEVEL SECURITY")
     op.execute("REVOKE ALL PRIVILEGES ON TABLE public.ledger_transactions FROM PUBLIC")
+    op.execute("REVOKE ALL PRIVILEGES ON TABLE public.ledger_entries FROM PUBLIC")
     op.execute(
         """
         DO $
