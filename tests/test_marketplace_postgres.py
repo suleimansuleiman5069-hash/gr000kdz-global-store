@@ -78,6 +78,28 @@ async def test_marketplace_migrations_create_core_tables_and_supplier_constraint
             )
             assert rls.scalar_one() is True
 
+            indexes = await connection.execute(
+                text(
+                    """
+                    SELECT indexname
+                    FROM pg_indexes
+                    WHERE schemaname = 'public'
+                      AND indexname IN (
+                        'ix_digital_delivery_telegram_id',
+                        'ix_referrals_first_purchase_order_id',
+                        'ix_reward_redemptions_order_id'
+                      )
+                    """
+                )
+            )
+            assert {
+                row[0] for row in indexes.all()
+            } == {
+                "ix_digital_delivery_telegram_id",
+                "ix_referrals_first_purchase_order_id",
+                "ix_reward_redemptions_order_id",
+            }
+
             order_rls = await connection.execute(
                 text(
                     """
