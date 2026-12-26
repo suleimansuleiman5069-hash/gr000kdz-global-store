@@ -28,6 +28,8 @@ _MESSAGES = {
         "agent_status": "Agent status: {status}",
         "referral_link": "Your referral link:\n{link}",
         "referral_rules": "Normal referral: 1 point. Approved agent referral: 10 points. Both X and Facebook follow verification plus a successful first purchase are required.",
+        "reward_rates": "1 point = $1.50 order discount (keep at least $5 cash due), $1 programming credit, or $0.90 USDT (minimum 30 points).",
+        "vip_rules": "VIP thresholds: 200 / 350 / 500 qualified referrals for VIP 1 / 2 / 3. Each VIP activation lasts 60 days.",
         "redeem_credit": "Redeem programming credit",
         "redeem_usdt": "Redeem USDT",
         "apply_agent": "Apply as an agent",
@@ -116,6 +118,8 @@ _MESSAGES = {
         "agent_status": "حالة الوكيل: {status}",
         "referral_link": "رابط الإحالة الخاص بك:\n{link}",
         "referral_rules": "الإحالة العادية: نقطة واحدة. إحالة وكيل معتمد: 10 نقاط. يشترط توثيق متابعة X وFacebook ونجاح أول عملية شراء.",
+        "reward_rates": "كل نقطة = خصم 1.50$ على الطلب مع إبقاء 5$ على الأقل للدفع النقدي، أو 1$ رصيد برمجة، أو 0.90 USDT (الحد الأدنى 30 نقطة).",
+        "vip_rules": "حدود VIP: ‏200 / 350 / 500 إحالة مؤهلة للمستويات 1 / 2 / 3. مدة كل تفعيل 60 يوماً.",
         "redeem_credit": "استبدال رصيد برمجة",
         "redeem_usdt": "استبدال USDT",
         "apply_agent": "التقدم لتصبح وكيلاً",
@@ -204,6 +208,8 @@ _MESSAGES = {
         "agent_status": "Statut agent : {status}",
         "referral_link": "Votre lien de parrainage :\n{link}",
         "referral_rules": "Parrainage normal : 1 point. Agent approuvé : 10 points. La vérification des abonnements X et Facebook et un premier achat réussi sont requis.",
+        "reward_rates": "1 point = 1,50 $ de réduction (au moins 5 $ restent à payer), 1 $ de crédit programmation ou 0,90 USDT (minimum 30 points).",
+        "vip_rules": "Seuils VIP : 200 / 350 / 500 parrainages qualifiés pour les niveaux 1 / 2 / 3. Chaque activation dure 60 jours.",
         "redeem_credit": "Échanger contre du crédit programmation",
         "redeem_usdt": "Échanger contre USDT",
         "apply_agent": "Devenir agent",
@@ -547,6 +553,9 @@ def rewards_text(summary: dict[str, Any], language: str) -> str:
         tr(language, "referral_link").format(link=summary["referral_link"]),
         "",
         tr(language, "referral_rules"),
+        "",
+        tr(language, "reward_rates"),
+        tr(language, "vip_rules"),
     ])
 
 
