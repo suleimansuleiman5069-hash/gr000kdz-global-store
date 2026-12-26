@@ -39,11 +39,12 @@ async def ensure_referral_code(session: AsyncSession, telegram_id: int) -> str:
         return user.referral_code
 
     for _ in range(5):
-        user.referral_code = _new_referral_code()
+        candidate = _new_referral_code()
         try:
             async with session.begin_nested():
+                user.referral_code = candidate
                 await session.flush()
-            return user.referral_code
+            return candidate
         except IntegrityError:
             user.referral_code = None
     raise RuntimeError("Could not allocate a unique referral code")
@@ -394,7 +395,7 @@ async def request_redemption(
         if (
             order is None
             or order.payment_status not in ("unpaid", "pending")
-            or order.order_metadata.get("invoice_creation_state") in ("creating", "unknown", "ready")
+            or (order.order_metadata or {}).get("invoice_creation_state") in ("creating", "unknown", "ready")
         ):
             raise ValueError("Order is not eligible for points discount")
         max_points = max(0, (order.amount_minor - 500) // 150)
