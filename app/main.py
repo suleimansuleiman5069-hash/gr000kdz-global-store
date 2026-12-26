@@ -17,7 +17,7 @@ from app.modules.shipping.router import router as shipping_router
 from app.modules.suppliers.router import router as suppliers_router
 from app.modules.users.router import router as users_router
 
-APP_VERSION = "0.5.0"
+APP_VERSION = "0.6.0"
 
 app = FastAPI(
     title="GR000KdZ Global Marketplace", version=APP_VERSION,
@@ -26,7 +26,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "OPTIONS"],
-    allow_headers=["Content-Type", "X-Admin-Key", "Idempotency-Key"],
+    allow_headers=["Content-Type", "X-Admin-Key", "Idempotency-Key", "x-nowpayments-sig"],
 )
 
 
@@ -39,7 +39,13 @@ async def health() -> dict[str, str]:
 async def ready() -> dict[str, str | bool]:
     if not await database_is_ready():
         raise HTTPException(status_code=503, detail="Database is not reachable")
-    return {"status": "ready", "database": "connected", "payments": "disabled", "shipping": "disabled"}
+    return {
+        "status": "ready",
+        "database": "connected",
+        "payments": "ready" if settings.payments_ready else "disabled",
+        "shipping": "disabled",
+        "version": APP_VERSION,
+    }
 
 
 @app.get("/catalog")
