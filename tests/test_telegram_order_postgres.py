@@ -113,6 +113,10 @@ async def test_telegram_order_is_unpaid_and_idempotent() -> None:
             assert order.order_metadata["supplier_submission_enabled"] is False
             assert order.order_metadata["fulfillment_enabled"] is False
             assert order.supplier_id is None
+            audit_actions = set((await session.scalars(
+                select(AuditEvent.action).where(AuditEvent.resource_id == str(order.id))
+            )).all())
+            assert audit_actions == {"order.created", "order.state.transitioned"}
             with pytest.raises(TelegramOrderConflict):
                 await create_telegram_unpaid_order(
                     session,
@@ -125,7 +129,13 @@ async def test_telegram_order_is_unpaid_and_idempotent() -> None:
     finally:
         async with factory() as session:
             async with session.begin():
-                await session.execute(delete(AuditEvent).where(AuditEvent.resource_id == str(order.id) if "order" in locals() and order is not None else False))
+                order_ids = (await session.scalars(
+                    select(Order.id).where(Order.telegram_id == telegram_id)
+                )).all()
+                for order_id in order_ids:
+                    await session.execute(
+                        delete(AuditEvent).where(AuditEvent.resource_id == str(order_id))
+                    )
                 await session.execute(delete(Order).where(Order.telegram_id == telegram_id))
                 await session.execute(delete(TelegramUser).where(TelegramUser.telegram_id == telegram_id))
                 await session.execute(delete(SupplierOffer).where(SupplierOffer.id == offer_id))
