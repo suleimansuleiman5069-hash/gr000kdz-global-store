@@ -130,6 +130,7 @@ def customer_product_view(product: Product) -> dict:
         "description": product.description,
         "product_type": product.product_type,
         "status": product.status,
-        "base_price_minor": product.base_price_minor,
+        "final_price_minor": product.base_price_minor,
+        "price_basis": "all_in_final_price",
         "currency": product.currency,
     }
