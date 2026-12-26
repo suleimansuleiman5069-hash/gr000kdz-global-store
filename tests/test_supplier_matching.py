@@ -54,3 +54,13 @@ def test_supplier_offer_requires_explicit_market_allowlist_and_normalizes_curren
             supplier_offer_code="OFFER-003", supplier_cost_minor=5000,
             currency="USD", availability_scope="worldwide", excluded_countries=["US"],
         )
+
+
+
+def test_relative_cost_score_rewards_the_lowest_landed_cost() -> None:
+    from app.core.supplier_matching import relative_cost_score
+
+    assert relative_cost_score(800, 800, 1200) == 100.0
+    assert relative_cost_score(1200, 800, 1200) == 0.0
+    assert relative_cost_score(1000, 800, 1200) == 50.0
+    assert relative_cost_score(900, 900, 900) == 100.0
