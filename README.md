@@ -122,7 +122,7 @@ Accounts must be explicitly registered before posting; no chart-of-accounts defa
 
 ## Safety boundaries
 
-- Real money movement requires `PAYMENTS_ENABLED=true` + verified NOWPayments secrets.
+- Real money movement requires provider approval, `PAYMENTS_ENABLED=true`, verified NOWPayments secrets, and an implemented/tested double-entry posting workflow. The production ledger gate remains disabled until capture, delivery recognition and refund journals are wired; provider secrets alone cannot activate checkout.
 - IPN signature is mandatory before any payment-status change.
 - Supplier records are not exposed through the public catalog.
 - Ledger postings are internal accounting records and do not represent verified settlement or revenue.
