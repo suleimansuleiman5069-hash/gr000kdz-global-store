@@ -208,11 +208,21 @@ async def product_publication_error(
     metadata = product.product_metadata
     if not isinstance(metadata, dict):
         return "Product metadata is invalid"
+    internal_digital = metadata.get("fulfillment_mode") == "internal_digital"
     if (
         metadata.get("pricing_verified") is not True
-        or not metadata.get("pricing_source_offer_id")
-        or not metadata.get("pricing_verified_cost_reference")
         or not metadata.get("pricing_review_reference")
+        or (
+            internal_digital
+            and not metadata.get("pricing_verification_reference")
+        )
+        or (
+            not internal_digital
+            and (
+                not metadata.get("pricing_source_offer_id")
+                or not metadata.get("pricing_verified_cost_reference")
+            )
+        )
         or product.base_price_minor <= 0
         or product.currency != "USD"
     ):
@@ -294,7 +304,7 @@ async def list_customer_products(
             continue
         if product_type is not None and customer_product_type(product) != product_type:
             continue
-        if metadata_mode := (product.product_metadata or {}).get("fulfillment_mode") == "internal_digital":
+        if (product.product_metadata or {}).get("fulfillment_mode") == "internal_digital":
             asset = await session.scalar(
                 select(DigitalAsset).where(DigitalAsset.product_id == product.id)
             )
@@ -330,6 +340,10 @@ async def list_customer_countries(session: AsyncSession) -> list[str]:
         if not metadata.get("availability_verification_reference"):
             continue
         if metadata.get("pricing_verified") is not True:
+            continue
+        if metadata.get("fulfillment_mode") == "internal_digital":
+            if metadata.get("availability_scope") == "worldwide":
+                countries.add("WW")
             continue
         if not metadata.get("pricing_source_offer_id") or not metadata.get("pricing_verified_cost_reference"):
             continue
