@@ -25,6 +25,10 @@ POINTS_PER_NORMAL_REFERRAL = 1
 POINTS_PER_AGENT_REFERRAL = 10
 
 
+def _current_cycle_month() -> str:
+    return datetime.now(UTC).strftime("%Y-%m")
+
+
 def _new_referral_code() -> str:
     return secrets.token_urlsafe(10).replace("-", "").replace("_", "")[:16].upper()
 
@@ -135,6 +139,7 @@ async def _qualify_referral_if_ready(
         id=uuid4(),
         telegram_id=referral.referrer_telegram_id,
         points_delta=reward_points,
+        cycle_month=_current_cycle_month(),
         entry_type=reward_type,
         status="posted",
         idempotency_key=f"referral:{referral.id}:reward",
@@ -318,6 +323,7 @@ async def loyalty_summary(session: AsyncSession, telegram_id: int) -> dict:
         select(func.coalesce(func.sum(LoyaltyLedgerEntry.points_delta), 0)).where(
             LoyaltyLedgerEntry.telegram_id == telegram_id,
             LoyaltyLedgerEntry.status == "posted",
+            LoyaltyLedgerEntry.cycle_month == _current_cycle_month(),
         )
     )
     qualified = await session.scalar(
@@ -386,6 +392,7 @@ async def request_redemption(
         select(func.coalesce(func.sum(LoyaltyLedgerEntry.points_delta), 0)).where(
             LoyaltyLedgerEntry.telegram_id == telegram_id,
             LoyaltyLedgerEntry.status == "posted",
+            LoyaltyLedgerEntry.cycle_month == _current_cycle_month(),
         )
     ) or 0)
     if points > balance:
@@ -445,6 +452,7 @@ async def request_redemption(
         id=uuid4(),
         telegram_id=telegram_id,
         points_delta=-points,
+        cycle_month=_current_cycle_month(),
         entry_type="redemption_reserved",
         status="posted",
         idempotency_key=f"redemption:{idempotency_key}",
@@ -490,6 +498,7 @@ async def review_redemption(
             id=uuid4(),
             telegram_id=redemption.telegram_id,
             points_delta=redemption.points,
+            cycle_month=_current_cycle_month(),
             entry_type="redemption_released",
             status="posted",
             idempotency_key=f"redemption-release:{redemption.id}",
