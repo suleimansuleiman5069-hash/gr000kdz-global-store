@@ -1,16 +1,119 @@
-from fastapi import APIRouter
-from pydantic import BaseModel
+from uuid import UUID
 
-from app.core.ledger import LedgerLine, balanced_transaction
+from fastapi import APIRouter, Depends, Header, HTTPException
+from pydantic import BaseModel, Field, model_validator
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-router = APIRouter(prefix="/accounting", tags=["accounting"])
+from app.core.database import get_session
+from app.core.ledger import LedgerBalanceError, LedgerLine, balanced_transaction
+from app.core.ledger_service import LedgerIdempotencyConflict, post_ledger_transaction
+from app.core.models import LedgerEntry
+from app.core.security import require_admin
+
+router = APIRouter(
+    prefix="/accounting",
+    tags=["accounting"],
+    dependencies=[Depends(require_admin)],
+)
+
+
+class LedgerLineInput(BaseModel):
+    account_code: str = Field(min_length=2, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9:_-]{1,63}$")
+    debit_minor: int = Field(default=0, ge=0)
+    credit_minor: int = Field(default=0, ge=0)
+    currency: str = Field(default="USD", pattern=r"^[A-Z]{3}$")
+
+    @model_validator(mode="after")
+    def validate_one_sided_amount(self):
+        if (self.debit_minor > 0) == (self.credit_minor > 0):
+            raise ValueError("Each ledger line must contain exactly one positive debit or credit.")
+        return self
 
 
 class LedgerRequest(BaseModel):
-    lines: list[LedgerLine]
+    lines: list[LedgerLineInput] = Field(min_length=2, max_length=100)
+    description: str | None = Field(default=None, max_length=255)
+
+
+def _domain_lines(payload: LedgerRequest) -> list[LedgerLine]:
+    return [
+        LedgerLine(
+            account_code=line.account_code,
+            debit_minor=line.debit_minor,
+            credit_minor=line.credit_minor,
+            currency=line.currency,
+        )
+        for line in payload.lines
+    ]
 
 
 @router.post("/ledger/validate")
-async def validate_ledger(payload: LedgerRequest) -> dict[str, str]:
-    transaction_id = balanced_transaction(payload.lines)
-    return {"transaction_id": str(transaction_id), "status": "balanced"}
+async def validate_ledger(payload: LedgerRequest) -> dict[str, str | int]:
+    try:
+        lines = _domain_lines(payload)
+        balanced_transaction(lines)
+    except LedgerBalanceError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "status": "validated_not_posted",
+        "currency": lines[0].currency,
+        "total_minor": sum(line.debit_minor for line in lines),
+    }
+
+
+@router.post("/ledger/transactions", status_code=201)
+async def create_ledger_transaction(
+    payload: LedgerRequest,
+    idempotency_key: str = Header(
+        ..., alias="Idempotency-Key", min_length=16, max_length=255
+    ),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    try:
+        return await post_ledger_transaction(
+            session,
+            idempotency_key=idempotency_key,
+            lines=_domain_lines(payload),
+            description=payload.description,
+        )
+    except LedgerBalanceError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except LedgerIdempotencyConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.get("/ledger/transactions/{transaction_id}")
+async def get_ledger_transaction(
+    transaction_id: UUID,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    result = await session.scalars(
+        select(LedgerEntry)
+        .where(LedgerEntry.transaction_id == transaction_id)
+        .order_by(LedgerEntry.created_at.asc(), LedgerEntry.id.asc())
+    )
+    entries = result.all()
+    if not entries:
+        raise HTTPException(status_code=404, detail="Ledger transaction not found")
+
+    debit_total = sum(entry.debit_minor for entry in entries)
+    credit_total = sum(entry.credit_minor for entry in entries)
+    if debit_total != credit_total or debit_total <= 0:
+        raise HTTPException(status_code=500, detail="Stored ledger transaction failed integrity checks")
+
+    return {
+        "transaction_id": str(transaction_id),
+        "status": "posted",
+        "currency": entries[0].currency,
+        "total_minor": debit_total,
+        "entries": [
+            {
+                "account_code": entry.account_code,
+                "debit_minor": entry.debit_minor,
+                "credit_minor": entry.credit_minor,
+                "currency": entry.currency,
+            }
+            for entry in entries
+        ],
+    }
