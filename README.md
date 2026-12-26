@@ -39,6 +39,7 @@ Required to enable administrative writes:
 Optional bot runtime:
 
 - `TELEGRAM_BOT_TOKEN`: server-side only.
+- `TELEGRAM_WEBHOOK_SECRET`: required with the bot token to enable authenticated webhook delivery; use 32–256 characters from letters, digits, `_`, and `-`.
 
 Set `CORS_ALLOWED_ORIGINS` to exact trusted frontend origins. Do not use wildcard origins in production.
 
