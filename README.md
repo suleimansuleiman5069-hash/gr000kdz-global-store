@@ -22,7 +22,7 @@ Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 - Cloudflare Worker + Container staging deployment configuration is included; no deployment has been executed yet.
 - Telegram webhook delivery is implemented with secret-header validation but remains unregistered until Telegram credentials and endpoint approval are provided.
 
-The ledger API records internal accounting journal entries only. It does not capture, transfer, settle, refund, or verify money. The production Supabase SQL migrations are `supabase/migrations/20261226140000_ledger_posting_guards.sql` and `supabase/migrations/20261226150000_ledger_accounts.sql`; they are included in this branch but have not been applied. The Alembic migration under `migrations/versions` is for isolated/self-hosted databases and CI, not the current Supabase production project.
+The ledger API records internal accounting journal entries only. It does not capture, transfer, settle, refund, or verify money. The production Supabase SQL migrations for ledger posting and accounts were applied on 2026-12-26. A follow-up migration revoked legacy table privileges and verified that `service_role` has only SELECT and INSERT on all three ledger tables. The tables are currently empty. The Alembic migration under `migrations/versions` is for isolated/self-hosted databases and CI, not the current Supabase production project.
 
 The existing Cloudflare Worker is a separate deployed edge surface and is not modified by this project. The new staging gateway is named `gr000kdz-global-store-api-staging`; its deployment requires a protected Cloudflare environment and Workers Paid plan. See `docs/CLOUDFLARE_DEPLOYMENT.md`.
 
