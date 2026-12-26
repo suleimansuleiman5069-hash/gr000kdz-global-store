@@ -11,9 +11,10 @@ Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 - PostgreSQL-backed supplier records, restricted to administrative access.
 - PostgreSQL-backed unpaid order creation with idempotency and audit event.
 - PostgreSQL-backed digital product drafts with quality and rights gates.
-- Persistent double-entry ledger posting service with idempotency and audit logging.
-- PostgreSQL deferred constraint trigger validates balanced transaction groups at commit.
-- Ledger entries are immutable; corrections must use reversing journal entries.
+- Persistent double-entry ledger with immutable transaction headers and journal lines.
+- Ledger posting, idempotency, and audit logging execute in one database transaction.
+- PostgreSQL deferred constraint triggers verify every journal against its header at commit.
+- Ledger headers and entries are append-only; corrections must use reversing journal entries.
 - Fail-closed administrative API authentication.
 - CORS restricted to configured origins.
 - Database-backed readiness check.
@@ -55,7 +56,7 @@ pytest -q
 - `POST /accounting/ledger/transactions`: posts a balanced journal atomically; requires `X-Admin-Key` and `Idempotency-Key`.
 - `GET /accounting/ledger/transactions/{transaction_id}`: reads a posted journal; requires `X-Admin-Key`.
 
-Amounts are integer minor units. Every line must have exactly one positive debit or credit; all lines in a transaction must use one currency. A reused idempotency key with different input returns a conflict. Database-level deferred validation and immutability are introduced by `migrations/versions/20261226_0002_ledger_posting_guards.py`.
+Amounts are integer minor units. Every line must have exactly one positive debit or credit; all lines in a transaction must use one currency. A transaction header stores the hashed idempotency key, request fingerprint, currency, and expected total. A reused idempotency key with different input returns a conflict. Database-level deferred validation and append-only guards are introduced by `migrations/versions/20261226_0002_ledger_posting_guards.py`.
 
 ## Safety boundaries
 
