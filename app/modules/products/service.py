@@ -220,6 +220,8 @@ async def product_publication_error(
     if not isinstance(metadata, dict):
         return "Product metadata is invalid"
     internal_digital = metadata.get("fulfillment_mode") == "internal_digital"
+    if not internal_digital and not settings.supplier_dispatch_enabled:
+        return "External supplier dispatch is paused"
     if (
         metadata.get("pricing_verified") is not True
         or not metadata.get("pricing_review_reference")
@@ -325,6 +327,8 @@ async def list_customer_products(
             ):
                 eligible.append(product)
             continue
+        if not settings.supplier_dispatch_enabled:
+            continue
         source = await get_current_supplier_offer(session, product)
         if source is None:
             continue
@@ -389,6 +393,8 @@ async def get_customer_product_by_id(
         ):
             return None
         return product
+    if not settings.supplier_dispatch_enabled:
+        return None
     source = await get_current_supplier_offer(session, product)
     if source is None or not supplier_offer_is_current(product, source[0], source[1], destination_country):
         return None
