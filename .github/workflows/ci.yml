@@ -161,6 +161,12 @@ jobs:
             "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
             -v ON_ERROR_STOP=1 \
             -f supabase/migrations/20261226203000_loyalty_cycle_month_index.sql
+      - name: Apply reviewed monthly notice retry migration on isolated PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261226210000_monthly_notice_reviewed_retry.sql
       - name: Verify dedicated application role grants on isolated PostgreSQL
         run: |
           PGPASSWORD=postgres psql \
