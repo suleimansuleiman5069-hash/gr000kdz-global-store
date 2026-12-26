@@ -13,7 +13,12 @@ from app.core.database import get_session
 from app.core.models import AuditEvent, Product, Supplier, SupplierOffer
 from app.core.profit_engine import calculate_sell_price
 from app.core.security import require_admin
-from app.core.supplier_matching import SupplierOffer as ScoredOffer, composite_supplier_score, match_suppliers
+from app.core.supplier_matching import (
+    SupplierOffer as ScoredOffer,
+    composite_supplier_score,
+    match_suppliers,
+    relative_cost_score,
+)
 from app.modules.products.service import normalize_country_code
 
 router = APIRouter(prefix="/suppliers", tags=["suppliers"], dependencies=[Depends(require_admin)])
@@ -292,6 +297,12 @@ async def ranked_product_offers(
         and offer.verification_reference
         and _offer_available(offer, country)
     ]
+    landed_costs = {
+        str(offer.id): offer.supplier_cost_minor + offer.shipping_cost_minor + offer.mandatory_fees_minor
+        for offer, _supplier in rows
+    }
+    lowest_cost = min(landed_costs.values()) if landed_costs else 0
+    highest_cost = max(landed_costs.values()) if landed_costs else 0
     scored = [
         ScoredOffer(
             supplier_id=str(offer.id),
@@ -300,7 +311,7 @@ async def ranked_product_offers(
             shipping_cost_minor=offer.shipping_cost_minor,
             active=True,
             reliability_score=float(supplier.reliability_score),
-            cost_score=float(supplier.cost_score),
+            cost_score=relative_cost_score(landed_costs[str(offer.id)], lowest_cost, highest_cost),
             speed_score=float(supplier.speed_score),
             quality_score=float(supplier.quality_score),
             coverage_score=float(supplier.coverage_score),
