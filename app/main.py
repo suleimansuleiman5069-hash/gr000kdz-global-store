@@ -28,7 +28,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "OPTIONS"],
-    allow_headers=["Content-Type", "X-Admin-Key", "Idempotency-Key", "x-nowpayments-sig"],
+    allow_headers=["Content-Type", "X-Admin-Key", "Idempotency-Key", "x-nowpayments-sig", "X-Telegram-Bot-Api-Secret-Token"],
 )
 
 
