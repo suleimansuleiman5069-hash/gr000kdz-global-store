@@ -47,3 +47,15 @@ def match_suppliers(
         and offer.fulfillment_model == FulfillmentModel.DIRECT_SHIPMENT
     ]
     return sorted(matched, key=composite_supplier_score, reverse=True)
+
+
+
+def relative_cost_score(total_cost_minor: int, lowest_cost_minor: int, highest_cost_minor: int) -> float:
+    """Score landed-cost competitiveness from 0 (highest) to 100 (lowest)."""
+    if lowest_cost_minor < 0 or highest_cost_minor < lowest_cost_minor:
+        raise ValueError("Invalid landed-cost range")
+    if total_cost_minor < lowest_cost_minor or total_cost_minor > highest_cost_minor:
+        raise ValueError("Offer cost is outside the comparison range")
+    if highest_cost_minor == lowest_cost_minor:
+        return 100.0
+    return 100.0 * (highest_cost_minor - total_cost_minor) / (highest_cost_minor - lowest_cost_minor)
