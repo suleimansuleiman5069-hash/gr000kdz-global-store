@@ -13,10 +13,10 @@ from app.core.models import Product
 from app.telegram_ui import (
     PAGE_SIZE,
     category_keyboard,
+    category_page_title,
     clamp_page,
     language_for,
     main_menu_keyboard,
-    category_page_title,
     product_detail_keyboard,
     product_detail_text,
     product_list_keyboard,
