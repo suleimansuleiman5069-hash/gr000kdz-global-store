@@ -139,7 +139,7 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.Column("delivered_at", sa.DateTime(timezone=True), nullable=True),
         sa.UniqueConstraint("order_id", name="uq_digital_delivery_order"),
-        sa.CheckConstraint("status IN ('pending','sent','failed')", name="digital_delivery_status_ck"),
+        sa.CheckConstraint("status IN ('pending','sending','sent','failed')", name="digital_delivery_status_ck"),
         sa.CheckConstraint("attempts >= 0", name="digital_delivery_attempts_ck"),
     )
     op.create_index(
