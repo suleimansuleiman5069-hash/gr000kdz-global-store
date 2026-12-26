@@ -9,7 +9,7 @@ Never commit secret values. Never print secret values in logs, CI output, or rep
 | Name | Required for | Notes |
 |------|----------------|-------|
 | `DATABASE_URL` | API + migrations | Prefer Supabase Postgres connection string with `postgresql+asyncpg://` |
-| `TELEGRAM_BOT_TOKEN` | Telegram bot process only | Bot identity; keep out of frontend |
+| `TELEGRAM_BOT_TOKEN` | Telegram Bot API | Server-side only; never expose to clients |\n| `TELEGRAM_WEBHOOK_SECRET` | Telegram webhook authentication | 32–256 characters; sent as the Telegram secret-token header |
 | `JWT_SIGNING_KEY` | Auth tokens if enabled | Must be long random; not the default |
 | `APP_ENV` | Runtime mode | `development` / `production` |
 | `MINIMUM_PROFIT_RATE` | Pricing | Non-secret config |
@@ -36,7 +36,7 @@ Payment provider secrets must **not** be added until explicit authorization and 
 
 ## GitHub Actions
 
-- `CI` does not consume secrets today (unit tests only).
+- `CI` does not consume production secrets. The production deploy workflow uses only the secrets required for the selected runtime.
 - `Secrets Probe` reports **presence booleans** only for the names above.
 - Do not create duplicate aliases for the same secret.
 
