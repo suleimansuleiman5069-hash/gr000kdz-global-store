@@ -35,6 +35,11 @@ class SupplierActivation(BaseModel):
     activation_confirmed: Literal[True]
 
 
+class SupplierDeactivation(BaseModel):
+    deactivation_confirmed: Literal[True]
+    reason: str = Field(min_length=3, max_length=200)
+
+
 class SupplierOfferCreate(BaseModel):
     supplier_code: str = Field(min_length=2, max_length=64)
     product_sku: str = Field(min_length=3, max_length=64)
@@ -88,6 +93,11 @@ class SupplierOfferCreate(BaseModel):
 class SupplierOfferVerification(BaseModel):
     verified: Literal[True]
     verification_reference: str = Field(min_length=3, max_length=128)
+
+
+class SupplierOfferDisable(BaseModel):
+    disable_confirmed: Literal[True]
+    reason: str = Field(min_length=3, max_length=200)
 
 
 def _supplier_terms_valid(supplier: Supplier) -> bool:
@@ -164,6 +174,29 @@ async def activate_supplier(
     ))
     await session.commit()
     return {"supplier_code": supplier.supplier_code, "active": True}
+
+
+@router.put("/{supplier_code}/deactivate")
+async def deactivate_supplier(
+    supplier_code: str,
+    payload: SupplierDeactivation,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    supplier = await session.scalar(
+        select(Supplier).where(Supplier.supplier_code == supplier_code).with_for_update()
+    )
+    if supplier is None:
+        raise HTTPException(status_code=404, detail="Supplier not found")
+    supplier.active = False
+    session.add(AuditEvent(
+        actor_id="admin_api",
+        action="supplier.deactivated",
+        resource_type="supplier",
+        resource_id=supplier.supplier_code,
+        event_metadata={"reason": payload.reason},
+    ))
+    await session.commit()
+    return {"supplier_code": supplier.supplier_code, "active": False}
 
 
 @router.get("")
@@ -247,6 +280,8 @@ async def verify_supplier_offer(
     supplier = await session.scalar(select(Supplier).where(Supplier.id == offer.supplier_id))
     if supplier is None or not _supplier_terms_valid(supplier):
         raise HTTPException(status_code=409, detail="Supplier is not active under documented terms")
+    if offer.status == "disabled":
+        raise HTTPException(status_code=409, detail="Disabled supplier offers cannot be re-verified")
     if offer.expires_at is not None and offer.expires_at <= datetime.now(UTC):
         raise HTTPException(status_code=422, detail="Expired supplier offers cannot be verified")
     offer.status = "verified"
@@ -264,6 +299,29 @@ async def verify_supplier_offer(
     ))
     await session.commit()
     return {"id": str(offer.id), "status": offer.status, "verified": True}
+
+
+@router.put("/offers/{offer_id}/disable")
+async def disable_supplier_offer(
+    offer_id: UUID,
+    payload: SupplierOfferDisable,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    offer = await session.scalar(
+        select(SupplierOffer).where(SupplierOffer.id == offer_id).with_for_update()
+    )
+    if offer is None:
+        raise HTTPException(status_code=404, detail="Supplier offer not found")
+    offer.status = "disabled"
+    session.add(AuditEvent(
+        actor_id="admin_api",
+        action="supplier.offer.disabled",
+        resource_type="supplier_offer",
+        resource_id=str(offer.id),
+        event_metadata={"reason": payload.reason},
+    ))
+    await session.commit()
+    return {"id": str(offer.id), "status": offer.status}
 
 
 @router.get("/products/{product_sku}/offers")
