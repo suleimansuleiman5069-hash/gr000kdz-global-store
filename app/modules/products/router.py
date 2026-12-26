@@ -20,6 +20,7 @@ from app.modules.products.service import (
 )
 
 router = APIRouter(prefix="/products", tags=["products"])
+MAX_MINOR_UNITS = 9_223_372_036_854_775_807
 
 
 class ProductCreate(BaseModel):
@@ -34,14 +35,14 @@ class ProductCreate(BaseModel):
         if value not in PRODUCT_TYPES:
             raise ValueError("Unsupported product type")
         return value
-    base_price_minor: int = Field(ge=0)
+    base_price_minor: int = Field(ge=0, le=MAX_MINOR_UNITS)
     currency: str = Field(default="USD", min_length=3, max_length=3)
 
 
 class ProductPriceUpdate(BaseModel):
-    supplier_cost_minor: int = Field(ge=0)
-    shipping_cost_minor: int = Field(ge=0)
-    fees_minor: int = Field(ge=0, description="Combined payment, FX, tax, and other mandatory fees")
+    supplier_cost_minor: int = Field(ge=0, le=MAX_MINOR_UNITS)
+    shipping_cost_minor: int = Field(ge=0, le=MAX_MINOR_UNITS)
+    fees_minor: int = Field(ge=0, le=MAX_MINOR_UNITS, description="Combined payment, FX, tax, and other mandatory fees")
     minimum_profit_rate: Decimal = Field(default=Decimal(str(settings.minimum_profit_rate)), ge=0, lt=1)
     currency: str = Field(default="USD", pattern="^[A-Za-z]{3}$")
     costs_reviewed: Literal[True]
@@ -116,6 +117,8 @@ async def update_product_price(
         raise HTTPException(status_code=422, detail="Calculated final price does not meet the margin floor")
 
     final_price_minor = int(sell_price * minor_unit)
+    if final_price_minor > MAX_MINOR_UNITS:
+        raise HTTPException(status_code=422, detail="Final price exceeds the supported currency amount range")
     metadata = dict(product.product_metadata or {})
     metadata.update({
         "pricing_verified": True,
