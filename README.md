@@ -1,34 +1,56 @@
 # GR000KdZ Global Marketplace
 
-## Live public edge
+**Think Global. Lead Forward.**
 
-**https://gr000kdz-global-store.gr00okdz.workers.dev**
+Official repository: `suleimansuleiman5069-hash/gr000kdz-global-store`  
+Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 
-| Endpoint | Status |
-|----------|--------|
-| `GET /health` | live |
-| `GET /ready` | live |
-| `GET /catalog` | live |
-| `POST /pricing/calculate` | live |
-| `POST /payments/checkout` | **501** (disabled) |
-| `POST /shipping/shipments` | **501** (disabled) |
+## Current implementation status
 
-## Status (honest)
+- PostgreSQL-backed published product catalog.
+- PostgreSQL-backed supplier records, restricted to administrative access.
+- PostgreSQL-backed unpaid order creation with idempotency and audit event.
+- PostgreSQL-backed digital product drafts with quality and rights gates.
+- Double-entry ledger validation helper.
+- Fail-closed administrative API authentication.
+- CORS restricted to configured origins.
+- Database-backed readiness check.
+- Payments and shipping intentionally disabled.
+- Cloudflare and Telegram administrative deployment remain deferred.
 
-- Cloudflare Workers edge is **deployed and smoke-tested**
-- Supabase schema + seed data applied
-- Full FastAPI monolith is source of truth in this repo (CI green)
-- Shoprocket exists but is **not live** for real charges
-- Telegram bot requires `TELEGRAM_BOT_TOKEN` to run
-- No payment capture without explicit authorization
+The existing Cloudflare Worker is a separate deployed edge surface. Changes on this branch do not change that Worker until a separately authorized deployment is performed.
 
-## Local
+## Runtime configuration
+
+Required for database-backed routes:
+
+- `DATABASE_URL`: PostgreSQL connection string for the backend runtime.
+
+Required to enable administrative writes:
+
+- `ADMIN_API_KEY`: high-entropy secret stored only in the backend secret manager.
+
+Optional bot runtime:
+
+- `TELEGRAM_BOT_TOKEN`: server-side only.
+
+Set `CORS_ALLOWED_ORIGINS` to exact trusted frontend origins. Do not use wildcard origins in production.
+
+## Local development
 
 ```bash
 cp .env.example .env
 pip install -e ".[dev]"
+ruff check app tests migrations
 pytest -q
-ruff check .
 ```
 
-See `docs/DEPLOYMENT.md` and `docs/SECRETS.md`.
+## Safety boundaries
+
+- Checkout, invoice creation, payment verification, refunds, and fulfillment are disabled.
+- Creating an order records an unpaid `pending_payment` order only.
+- Supplier records are not exposed through the public catalog.
+- No real revenue is recognized without verified settlement.
+- Do not put credentials in source files, commits, logs, or client-side code.
+
+See `docs/DEPLOYMENT.md`, `docs/SECURITY.md`, and `docs/SECRETS.md`.

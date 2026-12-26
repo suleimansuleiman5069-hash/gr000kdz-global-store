@@ -5,13 +5,13 @@ router = APIRouter(prefix="/payments", tags=["payments"])
 
 @router.get("/status")
 async def payment_status() -> dict:
-    """Current payment integration status. No live charges without explicit authorization."""
     return {
         "status": "disabled",
-        "detail": "Payment integration requires separate authorization of a provider (NOWPayments, Stripe, or equivalent).",
-        "checkout": "501",
+        "provider_selection": "deferred_by_owner",
+        "checkout": "disabled",
         "verification": "not_implemented",
-        "note": "Do not treat any unpaid or simulated order as revenue.",
+        "invoice_creation": "disabled",
+        "note": "No payment, invoice, or revenue is recorded until a provider is separately approved and verified.",
     }
 
 
@@ -19,5 +19,5 @@ async def payment_status() -> dict:
 async def create_checkout() -> None:
     raise HTTPException(
         status_code=501,
-        detail="Payment integration is not implemented. It must be separately authorized before any charge or invoice is created.",
+        detail="Checkout is disabled while payment-provider selection is deferred.",
     )
