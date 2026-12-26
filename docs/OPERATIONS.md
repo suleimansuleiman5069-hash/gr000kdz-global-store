@@ -9,7 +9,21 @@
 - NOWPayments invoice/IPN integration is implemented behind `PAYMENTS_ENABLED` and required runtime secrets; shipping and supplier dispatch remain paused.
 - Telegram supports authenticated webhook delivery through `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET`.
 
-## Customer loyalty\n\n- `/start ref_CODE` attributes a referral once; self-referrals and later attribution changes are rejected.\n- Social follow evidence for X and Facebook is manually reviewed by an administrator; the application does not claim automated social verification.\n- A normal referral earns 1 point after both social checks and the referred user's first fully confirmed purchase. An approved agent referral earns 10 points only after the first wholesale-eligible purchase.\n- VIP levels are based on qualified referral counts: 200, 350, and 500; each grant lasts 60 days. No undocumented VIP discount percentages are promised.\n- Points conversion: 1 point = $1.50 order discount (minimum $5 cash remains), 1 point = $1 programming credit, and 1 point = $0.90 USDT (minimum 30 points). Programming credit and USDT redemptions require admin review/manual fulfillment; no automatic payout is performed. Points are scoped to a UTC calendar month, reset at month change, and receive a multilingual reminder on the final day.\n\n## Digital delivery\n\n- Internal digital assets are served from the allow-listed `app/assets/digital/` directory and delivered as Telegram documents only after signed payment confirmation.\n- Asset bytes are SHA-256 hashed before dispatch. A durable outbox records pending, sending, sent, and failed states. Ambiguous sends are not automatically repeated; an administrator must reconcile and requeue them.\n- Cloudflare scheduled maintenance retries only pending deliveries and sends monthly points-expiry reminders. Supplier API dispatch remains paused.\n\n## Health endpoints
+## Customer loyalty
+
+- `/start ref_CODE` attributes a referral once; self-referrals and later attribution changes are rejected.
+- Social follow evidence for X and Facebook is manually reviewed by an administrator; the application does not claim automated social verification.
+- A normal referral earns 1 point after both social checks and the referred user's first fully confirmed purchase. An approved agent referral earns 10 points only after the first wholesale-eligible purchase.
+- VIP levels are based on qualified referral counts: 200, 350, and 500; each grant lasts 60 days. No undocumented VIP discount percentages are promised.
+- Points conversion: 1 point = $1.50 order discount (minimum $5 cash remains), 1 point = $1 programming credit, and 1 point = $0.90 USDT (minimum 30 points). Programming credit and USDT redemptions require admin review/manual fulfillment; no automatic payout is performed. Points are scoped to a UTC calendar month, reset at month change, and receive a multilingual reminder on the final day.
+
+## Digital delivery
+
+- Internal digital assets are served from the allow-listed `app/assets/digital/` directory and delivered as Telegram documents only after signed payment confirmation.
+- Asset bytes are SHA-256 hashed before dispatch. A durable outbox records pending, sending, sent, and failed states. Ambiguous sends are not automatically repeated; an administrator must reconcile and requeue them.
+- Cloudflare scheduled maintenance retries only pending deliveries and sends monthly points-expiry reminders. Supplier API dispatch remains paused.
+
+## Health endpoints
 
 - `GET /health` — liveness.
 - `GET /ready` — readiness (payments/shipping flagged disabled).
@@ -45,7 +59,8 @@ docker compose up --build
 5. CORS is set to the exact production frontend origin.
 6. Database connectivity and readiness are verified from the deployed runtime.
 7. Telegram and Cloudflare administrative connections are enabled by the owner before their deployment steps.
-8. NOWPayments checkout remains disabled until `PAYMENTS_ENABLED=true` is explicitly set after callback, signed IPN, and price checks.\n9. Supplier API submission and fulfillment remain paused by owner decision.
+8. NOWPayments checkout remains disabled until `PAYMENTS_ENABLED=true` is explicitly set after callback, signed IPN, and price checks.
+9. Supplier API submission and fulfillment remain paused by owner decision.
 
 Never treat a GitHub commit or a successful container build as proof of production deployment.
 
