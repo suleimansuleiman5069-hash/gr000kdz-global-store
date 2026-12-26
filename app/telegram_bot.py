@@ -1,7 +1,7 @@
 import asyncio
 import logging
-from uuid import UUID
 import secrets
+from uuid import UUID
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
@@ -309,7 +309,7 @@ async def create_telegram_order(callback: CallbackQuery) -> None:
     await callback.answer(tr(language, "order_created"))
     if callback.message is not None:
         await callback.message.answer(
-            f"{tr(language, 'order_created')}\\n"
+            f"{tr(language, 'order_created')}\n"
             + tr(language, "order_created_detail").format(
                 order_id=order["id"][:8],
                 status=order["status"],
