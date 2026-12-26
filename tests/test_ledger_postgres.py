@@ -307,6 +307,8 @@ async def test_chart_account_registration_is_idempotent_and_immutable(db_session
 
 @pytest.mark.asyncio
 async def test_ledger_dry_run_checks_registered_accounts_without_posting(db_session):
+    before_entries = await _count(db_session, LedgerEntry)
+    before_headers = await _count(db_session, LedgerTransaction)
     valid = LedgerRequest(
         lines=[
             LedgerLineInput(account_code="cash", debit_minor=300, currency="USD"),
@@ -315,8 +317,8 @@ async def test_ledger_dry_run_checks_registered_accounts_without_posting(db_sess
     )
     result = await validate_ledger(valid, db_session)
     assert result["status"] == "validated_not_posted"
-    assert await _count(db_session, LedgerEntry) == 0
-    assert await _count(db_session, LedgerTransaction) == 0
+    assert await _count(db_session, LedgerEntry) == before_entries
+    assert await _count(db_session, LedgerTransaction) == before_headers
 
     invalid = LedgerRequest(
         lines=[
