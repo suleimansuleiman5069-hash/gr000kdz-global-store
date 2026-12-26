@@ -35,11 +35,19 @@ export class ApiContainer extends DurableObject<Env> {
 
     const forwarded = new Request(url, request);
     forwarded.headers.delete("host");
-    return this.ctx.container.getTcpPort(PORT).fetch(forwarded);
+    return this.getContainer().getTcpPort(PORT).fetch(forwarded);
+  }
+
+  private getContainer() {
+    const container = this.ctx.container;
+    if (!container) {
+      throw new Error("Cloudflare Container binding is unavailable.");
+    }
+    return container;
   }
 
   private async ensureStarted(): Promise<void> {
-    if (this.ctx.container.running) return;
+    if (this.getContainer().running) return;
 
     this.starting ??= this.startAndWaitForReady().finally(() => {
       this.starting = undefined;
@@ -48,7 +56,7 @@ export class ApiContainer extends DurableObject<Env> {
   }
 
   private async startAndWaitForReady(): Promise<void> {
-    const container = this.ctx.container;
+    const container = this.getContainer();
     const databaseUrl = this.env.DATABASE_URL;
     const adminApiKey = this.env.ADMIN_API_KEY;
 
