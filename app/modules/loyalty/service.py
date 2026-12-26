@@ -117,6 +117,8 @@ async def _qualify_referral_if_ready(
     if referred is None:
         return False
 
+    if referred.agent_status == "pending":
+        return False
     if referred.agent_status == "approved":
         if not referral.first_purchase_is_wholesale:
             return False
