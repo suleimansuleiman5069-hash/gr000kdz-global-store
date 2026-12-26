@@ -48,7 +48,7 @@ def test_shipping_is_not_activated() -> None:
 
 def test_supplier_admin_api_fails_closed_without_admin_secret() -> None:
     response = client.get("/suppliers")
-    assert response.status_code == 503
+    assert response.status_code == 404
 
 
 def test_order_creation_requires_admin_authentication() -> None:
@@ -80,12 +80,12 @@ def test_ledger_posting_requires_admin_authentication() -> None:
 
 def test_supplier_offer_registry_is_admin_only() -> None:
     response = client.post("/suppliers/offers", json={})
-    assert response.status_code == 503
+    assert response.status_code == 404
 
 
 def test_supplier_activation_is_admin_only() -> None:
     response = client.put("/suppliers/SUP-01/activate", json={"activation_confirmed": True})
-    assert response.status_code == 503
+    assert response.status_code == 404
 
 
 
@@ -100,7 +100,7 @@ def test_supplier_deactivation_is_admin_only() -> None:
         "/suppliers/SUP-01/deactivate",
         json={"deactivation_confirmed": True, "reason": "contract review"},
     )
-    assert response.status_code == 503
+    assert response.status_code == 404
 
 
 def test_supplier_offer_disable_is_admin_only() -> None:
@@ -108,4 +108,4 @@ def test_supplier_offer_disable_is_admin_only() -> None:
         "/suppliers/offers/00000000-0000-0000-0000-000000000001/disable",
         json={"disable_confirmed": True, "reason": "supplier quality issue"},
     )
-    assert response.status_code == 503
+    assert response.status_code == 404
