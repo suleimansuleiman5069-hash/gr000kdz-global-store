@@ -311,6 +311,8 @@ def product_detail_text(product: Any, language: str) -> str:
     description = (product.description or "").strip() or tr(language, "no_description")
     description = description[:900]
     metadata = getattr(product, "product_metadata", {}) or {}
+    if not isinstance(metadata, dict):
+        metadata = {}
     product_type = metadata.get("display_type", product.product_type)
     category = tr(language, product_type) if product_type in _MESSAGES["en"] else product_type
     price = f"{format_minor_units(product.base_price_minor)} {product.currency}"
