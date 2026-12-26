@@ -3,7 +3,7 @@ import uuid
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -173,3 +173,28 @@ async def test_database_rejects_mutation_of_posted_transaction_header(db_session
     header = await db_session.get(LedgerTransaction, transaction_id)
     assert header is not None
     assert header.total_minor == 1500
+
+
+@pytest.mark.asyncio
+async def test_ledger_transaction_headers_are_private_by_default(db_session):
+    result = await db_session.execute(
+        text(
+            """
+            SELECT c.relrowsecurity AS rls_enabled,
+                   CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon')
+                        THEN has_table_privilege('anon', c.oid, 'SELECT')
+                        ELSE false END AS anon_select,
+                   CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated')
+                        THEN has_table_privilege('authenticated', c.oid, 'SELECT')
+                        ELSE false END AS authenticated_select
+              FROM pg_class c
+              JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE n.nspname = 'public' AND c.relname = 'ledger_transactions'
+            """
+        )
+    )
+    row = result.one()
+    assert row.rls_enabled is True
+    assert row.anon_select is False
+    assert row.authenticated_select is False
+    await db_session.rollback()
