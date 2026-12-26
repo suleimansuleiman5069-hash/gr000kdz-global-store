@@ -3,7 +3,7 @@ import uuid
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import func, select, text, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -19,22 +19,21 @@ async def db_session():
         pytest.skip("TEST_DATABASE_URL is not configured")
 
     engine = create_async_engine(database_url, pool_pre_ping=True)
-    async with engine.begin() as connection:
-        await connection.execute(
-            text(
-                "TRUNCATE TABLE ledger_entries, ledger_transactions, "
-                "idempotency_records, audit_events"
-            )
-        )
-
     factory = async_sessionmaker(engine, expire_on_commit=False)
     async with factory() as session:
         yield session
     await engine.dispose()
 
 
+async def _count(session, model) -> int:
+    return await session.scalar(select(func.count()).select_from(model))
+
+
 @pytest.mark.asyncio
 async def test_ledger_posting_is_atomic_and_idempotent(db_session):
+    before_entries = await _count(db_session, LedgerEntry)
+    before_headers = await _count(db_session, LedgerTransaction)
+    before_audits = await _count(db_session, AuditEvent)
     lines = [
         LedgerLine("cash", debit_minor=1250, currency="USD"),
         LedgerLine("sales", credit_minor=1250, currency="USD"),
@@ -55,13 +54,15 @@ async def test_ledger_posting_is_atomic_and_idempotent(db_session):
     assert first == replay
     assert first["status"] == "posted"
     assert first["total_minor"] == 1250
-    assert await db_session.scalar(select(func.count()).select_from(LedgerEntry)) == 2
-    assert await db_session.scalar(select(func.count()).select_from(LedgerTransaction)) == 1
-    assert await db_session.scalar(select(func.count()).select_from(AuditEvent)) == 1
+    assert await _count(db_session, LedgerEntry) == before_entries + 2
+    assert await _count(db_session, LedgerTransaction) == before_headers + 1
+    assert await _count(db_session, AuditEvent) == before_audits + 1
 
 
 @pytest.mark.asyncio
 async def test_idempotency_key_cannot_be_reused_for_different_ledger_input(db_session):
+    before_entries = await _count(db_session, LedgerEntry)
+    before_headers = await _count(db_session, LedgerTransaction)
     await post_ledger_transaction(
         db_session,
         idempotency_key="ledger-test-key-0002",
@@ -81,12 +82,14 @@ async def test_idempotency_key_cannot_be_reused_for_different_ledger_input(db_se
             ],
         )
 
-    assert await db_session.scalar(select(func.count()).select_from(LedgerEntry)) == 2
-    assert await db_session.scalar(select(func.count()).select_from(LedgerTransaction)) == 1
+    assert await _count(db_session, LedgerEntry) == before_entries + 2
+    assert await _count(db_session, LedgerTransaction) == before_headers + 1
 
 
 @pytest.mark.asyncio
 async def test_database_rejects_unbalanced_direct_ledger_insert(db_session):
+    before_entries = await _count(db_session, LedgerEntry)
+    before_headers = await _count(db_session, LedgerTransaction)
     transaction_id = uuid.uuid4()
     with pytest.raises(IntegrityError):
         async with db_session.begin():
@@ -111,8 +114,8 @@ async def test_database_rejects_unbalanced_direct_ledger_insert(db_session):
             await db_session.flush()
 
     await db_session.rollback()
-    assert await db_session.scalar(select(func.count()).select_from(LedgerEntry)) == 0
-    assert await db_session.scalar(select(func.count()).select_from(LedgerTransaction)) == 0
+    assert await _count(db_session, LedgerEntry) == before_entries
+    assert await _count(db_session, LedgerTransaction) == before_headers
 
 
 @pytest.mark.asyncio
