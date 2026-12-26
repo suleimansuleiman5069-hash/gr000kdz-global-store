@@ -191,12 +191,12 @@ async def retry_monthly_points_notice(
     await session.commit()
 
     message = (
-        f"Reminder: {points} loyalty point(s) from {cycle_month} are awaiting your attention. "
-        "Please contact support if you need help.\\n\\n"
-        f"تذكير: لديك {points} نقطة ولاء من دورة {cycle_month}. "
-        "يرجى التواصل مع الدعم عند الحاجة.\\n\\n"
-        f"Rappel : vous avez {points} point(s) de fidélité de la période {cycle_month}. "
-        "Contactez le support si nécessaire."
+        f"Reminder: {points} loyalty point(s) expire at 23:59 UTC today. "
+        "Redeem eligible points before the monthly reset.\\n\\n"
+        f"تذكير: تنتهي صلاحية {points} نقطة عند نهاية اليوم بتوقيت UTC. "
+        "استخدم نقاطك قبل إعادة الضبط الشهرية.\\n\\n"
+        f"Rappel : vos {points} point(s) expirent aujourd'hui à 23:59 UTC. "
+        "Utilisez vos points avant la réinitialisation mensuelle."
     )
     bot = Bot(token=settings.telegram_bot_token)
     try:
