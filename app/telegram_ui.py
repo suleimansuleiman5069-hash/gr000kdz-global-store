@@ -479,6 +479,18 @@ def order_history_keyboard(orders: Sequence[Any], language: str) -> InlineKeyboa
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
+def order_created_keyboard(order_id: str, language: str) -> InlineKeyboardMarkup:
+    callback_data = f"orderview:{order_id}"
+    if len(callback_data.encode("utf-8")) > 64:
+        raise ValueError("Telegram order detail callback exceeds 64 bytes")
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(
+            text=tr(language, "view_order").format(order_id=order_id[:8], status="PAYMENT_PENDING"),
+            callback_data=callback_data,
+        )
+    ]])
+
+
 def order_detail_keyboard(language: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[[
         InlineKeyboardButton(text=tr(language, "order_back"), callback_data="menu:orders")
@@ -502,6 +514,6 @@ def order_detail_text(order: dict[str, Any], language: str) -> str:
         lines.append(tr(language, "order_event_line").format(status=order["status"], timestamp="—"))
     else:
         for event in timeline[:20]:
-            timestamp = (event.get("created_at") or "—").replace("T", " ")[:16]
+            timestamp = (event.get("created_at") or "—").replace("T", " ")[:25]
             lines.append(tr(language, "order_event_line").format(status=event["status"], timestamp=timestamp))
     return "\n".join(lines)
