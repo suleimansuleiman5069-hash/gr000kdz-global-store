@@ -128,9 +128,11 @@ async def create_draft(
 
 @router.post("/drafts/{sku}/publish")
 async def publish_draft(sku: str, session: AsyncSession = Depends(get_session)) -> dict:
-    product = await session.scalar(select(Product).where(Product.sku == sku))
+    product = await session.scalar(select(Product).where(Product.sku == sku).with_for_update())
     if product is None:
         raise HTTPException(status_code=404, detail="Draft not found")
+    if product.status not in {"draft", "review"}:
+        raise HTTPException(status_code=409, detail="Only draft or review products can be published")
     asset = await session.scalar(select(DigitalAsset).where(DigitalAsset.product_id == product.id))
     publication_error = await product_publication_error(session, product)
     if publication_error:
