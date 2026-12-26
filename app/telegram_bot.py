@@ -383,10 +383,11 @@ async def order_detail(callback: CallbackQuery) -> None:
 
     factory = get_session_factory()
     async with factory() as session:
-        order = await get_telegram_order_detail(
-            session, telegram_id=callback.from_user.id, order_id=order_id
-        )
-        summary = await loyalty_summary(session, callback.from_user.id) if order else None
+        async with session.begin():
+            order = await get_telegram_order_detail(
+                session, telegram_id=callback.from_user.id, order_id=order_id
+            )
+            summary = await loyalty_summary(session, callback.from_user.id) if order else None
 
     if order is None:
         await callback.answer(tr(language, "order_not_found"), show_alert=True)
@@ -478,7 +479,7 @@ async def redeem_reward(callback: CallbackQuery) -> None:
                     telegram_id=callback.from_user.id,
                     reward_type=reward_type,
                     points=points,
-                    idempotency_key=f"telegram:{callback.from_user.id}:{secrets.token_urlsafe(12)}",
+                    idempotency_key=f"telegram:{callback.from_user.id}:{callback.id}",
                 )
     except ValueError:
         await callback.answer(tr(language, "redemption_failed"), show_alert=True)
@@ -518,7 +519,7 @@ async def redeem_order_discount(callback: CallbackQuery) -> None:
                     telegram_id=callback.from_user.id,
                     reward_type="discount",
                     points=points,
-                    idempotency_key=f"telegram:{callback.from_user.id}:{secrets.token_urlsafe(12)}",
+                    idempotency_key=f"telegram:{callback.from_user.id}:{callback.id}",
                     order_id=order_id,
                 )
                 new_total = order.amount_minor
