@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     admin_api_key: str | None = None
     jwt_signing_key: str | None = None
     cors_allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
-    minimum_profit_rate: float = Field(default=0.15, ge=0, lt=1)
+    minimum_profit_rate: float = Field(default=0.15, gt=0, lt=1)
     log_level: str = "INFO"
 
     @property
