@@ -132,6 +132,15 @@ def test_price_update_requires_reviewed_costs_and_reference() -> None:
             supplier_cost_minor=8000,
             shipping_cost_minor=1000,
             fees_minor=500,
+            minimum_profit_rate="0.01",
+            costs_reviewed=True,
+            cost_review_reference="quote-below-policy",
+        )
+    with pytest.raises(ValidationError):
+        ProductPriceUpdate(
+            supplier_cost_minor=8000,
+            shipping_cost_minor=1000,
+            fees_minor=500,
             minimum_profit_rate="1.0",
             costs_reviewed=True,
             cost_review_reference="quote-001",
