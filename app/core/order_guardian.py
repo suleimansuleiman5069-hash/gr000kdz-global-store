@@ -52,7 +52,7 @@ _ALLOWED_TRANSITIONS: dict[OrderStatus, frozenset[OrderStatus]] = {
     ),
     OrderStatus.FAILED: frozenset({OrderStatus.REFUND_PENDING}),
     OrderStatus.REFUND_PENDING: frozenset({OrderStatus.REFUNDED}),
-    OrderStatus.COMPLETED: frozenset(),
+    OrderStatus.COMPLETED: frozenset({OrderStatus.REFUND_PENDING}),
     OrderStatus.REFUNDED: frozenset(),
 }
 
