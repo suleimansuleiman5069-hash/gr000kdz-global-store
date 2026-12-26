@@ -36,6 +36,19 @@ def _lock_down_table(table_name: str, *, mutable: bool = False) -> None:
 
 
 def upgrade() -> None:
+    op.execute("ALTER TABLE public.orders DROP CONSTRAINT IF EXISTS orders_guardian_status_ck")
+    op.create_check_constraint(
+        "orders_guardian_status_ck",
+        "orders",
+        "status IN ('CREATED','PRICE_VALIDATED','PAYMENT_PENDING','PAYMENT_CONFIRMED','DIGITAL_DELIVERY_PENDING','SUPPLIER_SUBMITTED','PROCESSING','COMPLETED','FAILED','REFUND_PENDING','REFUNDED')",
+    )
+    op.execute("ALTER TABLE public.orders DROP CONSTRAINT IF EXISTS orders_payment_status_ck")
+    op.create_check_constraint(
+        "orders_payment_status_ck",
+        "orders",
+        "payment_status IN ('unpaid','pending','confirmed','failed','refunded')",
+    )
+
     op.add_column("telegram_users", sa.Column("referral_code", sa.String(24), nullable=True))
     op.add_column("telegram_users", sa.Column("referred_by_telegram_id", sa.BigInteger(), nullable=True))
     op.add_column("telegram_users", sa.Column("vip_level", sa.Integer(), nullable=False, server_default="0"))
@@ -116,6 +129,26 @@ def upgrade() -> None:
     op.create_index("ix_reward_redemptions_user_created", "reward_redemptions", ["telegram_id", "created_at"])
 
     op.create_table(
+        "digital_delivery_outbox",
+        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
+        sa.Column("order_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("orders.id", ondelete="RESTRICT"), nullable=False),
+        sa.Column("telegram_id", sa.BigInteger(), sa.ForeignKey("telegram_users.telegram_id", ondelete="RESTRICT"), nullable=False),
+        sa.Column("status", sa.String(16), nullable=False, server_default="pending"),
+        sa.Column("attempts", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column("last_error", sa.String(255), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column("delivered_at", sa.DateTime(timezone=True), nullable=True),
+        sa.UniqueConstraint("order_id", name="uq_digital_delivery_order"),
+        sa.CheckConstraint("status IN ('pending','sent','failed')", name="digital_delivery_status_ck"),
+        sa.CheckConstraint("attempts >= 0", name="digital_delivery_attempts_ck"),
+    )
+    op.create_index(
+        "ix_digital_delivery_status_created",
+        "digital_delivery_outbox",
+        ["status", "created_at"],
+    )
+
+    op.create_table(
         "agent_applications",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
         sa.Column("telegram_id", sa.BigInteger(), sa.ForeignKey("telegram_users.telegram_id", ondelete="RESTRICT"), nullable=False),
@@ -132,11 +165,14 @@ def upgrade() -> None:
     _lock_down_table("loyalty_ledger_entries", mutable=False)
     _lock_down_table("reward_redemptions", mutable=True)
     _lock_down_table("agent_applications", mutable=True)
+    _lock_down_table("digital_delivery_outbox", mutable=True)
 
 
 def downgrade() -> None:
-    for table in ("agent_applications", "reward_redemptions", "loyalty_ledger_entries", "referrals"):
+    for table in ("digital_delivery_outbox", "agent_applications", "reward_redemptions", "loyalty_ledger_entries", "referrals"):
         op.drop_table(table)
+    op.drop_constraint("orders_payment_status_ck", "orders", type_="check")
+    op.drop_constraint("orders_guardian_status_ck", "orders", type_="check")
     op.drop_constraint("telegram_users_agent_status_ck", "telegram_users", type_="check")
     op.drop_constraint("telegram_users_vip_level_ck", "telegram_users", type_="check")
     op.drop_constraint("fk_telegram_users_referred_by", "telegram_users", type_="foreignkey")
