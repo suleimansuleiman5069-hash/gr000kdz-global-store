@@ -6,8 +6,8 @@
     "deploy:production": "wrangler deploy --config wrangler.production.jsonc"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20261226.0",
-    "typescript": "^5.9.3",
-    "wrangler": "^4.55.0"
+    "@cloudflare/workers-types": "4.20261226.0",
+    "typescript": "5.9.3",
+    "wrangler": "4.55.0"
   }
 }
