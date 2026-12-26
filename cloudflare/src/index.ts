@@ -101,16 +101,19 @@ export class ApiContainer extends DurableObject<Env> {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    const isAuthenticatedTelegramWebhook =
+      request.method === "POST" && url.pathname === "/webhooks/telegram";
     const expectedKey = env.STAGING_ACCESS_KEY;
     const providedKey = request.headers.get("x-staging-key") ?? "";
 
-    if (!expectedKey || expectedKey.length < 32) {
+    if (!isAuthenticatedTelegramWebhook && (!expectedKey || expectedKey.length < 32)) {
       return Response.json(
         { status: "unavailable", detail: "Staging access is not configured." },
         { status: 503 },
       );
     }
-    if (!constantTimeEqual(providedKey, expectedKey)) {
+    if (!isAuthenticatedTelegramWebhook && !constantTimeEqual(providedKey, expectedKey ?? "")) {
       return Response.json({ status: "forbidden" }, { status: 403 });
     }
 
