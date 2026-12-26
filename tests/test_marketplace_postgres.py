@@ -77,5 +77,16 @@ async def test_marketplace_migrations_create_core_tables_and_supplier_constraint
                 )
             )
             assert rls.scalar_one() is True
+
+            order_rls = await connection.execute(
+                text(
+                    """
+                    SELECT relrowsecurity
+                    FROM pg_class
+                    WHERE oid = 'public.orders'::regclass
+                    """
+                )
+            )
+            assert order_rls.scalar_one() is True
     finally:
         await engine.dispose()
