@@ -548,7 +548,11 @@ class LoyaltyMonthlyNotice(Base):
     telegram_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("telegram_users.telegram_id", ondelete="RESTRICT"), nullable=False
     )
-    cycle_month: Mapped[str] = mapped_column(String(7), nullable=False)
+    cycle_month: Mapped[str] = mapped_column(
+        String(7),
+        nullable=False,
+        server_default=func.to_char(func.timezone("UTC", func.now()), "YYYY-MM"),
+    )
     points_snapshot: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="sending")
     last_error: Mapped[str | None] = mapped_column(String(255))
