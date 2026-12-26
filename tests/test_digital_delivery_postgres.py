@@ -9,6 +9,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.models import AuditEvent, DigitalAsset, DigitalDeliveryOutbox, Order, Product, TelegramUser
+from app.modules.digital_delivery import service as digital_delivery_service
 from app.modules.digital_delivery.service import (
     deliver_pending_digital_order,
     enqueue_digital_delivery,
@@ -99,10 +100,27 @@ async def test_delivery_refreshes_locked_outbox_state_before_sending():
 
 
 @pytest.mark.asyncio
-async def test_verified_paid_digital_order_can_be_reconciled_into_delivery_outbox():
+async def test_verified_paid_digital_order_can_be_reconciled_into_delivery_outbox(monkeypatch):
     database_url = os.getenv("TEST_DATABASE_URL")
     if not database_url:
         pytest.skip("TEST_DATABASE_URL is not configured")
+
+    delivered: list[int] = []
+
+    class FakeBotSession:
+        async def close(self):
+            return None
+
+    class FakeBot:
+        def __init__(self, token: str):
+            assert token == "test-telegram-token"
+            self.session = FakeBotSession()
+
+        async def send_document(self, *, chat_id: int, document, caption: str):
+            delivered.append(chat_id)
+
+    monkeypatch.setattr(digital_delivery_service, "Bot", FakeBot)
+    monkeypatch.setattr(digital_delivery_service.settings, "telegram_bot_token", "test-telegram-token")
 
     engine = create_async_engine(database_url, pool_pre_ping=True)
     factory = async_sessionmaker(engine, expire_on_commit=False)
@@ -164,6 +182,10 @@ async def test_verified_paid_digital_order_can_be_reconciled_into_delivery_outbo
             await session.commit()
             assert queued is True
             assert order.status == "DIGITAL_DELIVERY_PENDING"
+            delivered_ok = await deliver_pending_digital_order(session, order_id=order_id)
+            assert delivered_ok is True
+
+        assert delivered == [telegram_id]
 
         async with factory() as session:
             outbox = await session.scalar(
@@ -173,7 +195,10 @@ async def test_verified_paid_digital_order_can_be_reconciled_into_delivery_outbo
                 select(DigitalAsset).where(DigitalAsset.id == asset_id)
             )
             assert outbox is not None
-            assert outbox.status == "pending"
+            assert outbox.status == "sent"
+            assert outbox.attempts == 1
+            assert outbox.last_attempt_at is not None
+            assert outbox.delivered_at is not None
             assert asset.content_hash is not None
             assert len(asset.content_hash) == 64
             event = await session.scalar(
