@@ -26,6 +26,8 @@ BEGIN
 END $$;
 
 ALTER TABLE public.orders DROP CONSTRAINT IF EXISTS orders_guardian_status_ck;
+ALTER TABLE public.orders ALTER COLUMN status SET DEFAULT 'CREATED';
+ALTER TABLE public.orders ALTER COLUMN payment_status SET DEFAULT 'unpaid';
 ALTER TABLE public.orders
   ADD CONSTRAINT orders_guardian_status_ck CHECK (
     status IN (
