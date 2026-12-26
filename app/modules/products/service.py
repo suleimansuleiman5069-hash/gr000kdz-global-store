@@ -1,6 +1,6 @@
 """Canonical customer-facing product catalog rules shared by API and Telegram.
 
-A product is visible only after an explicit availability verification.
+A product is visible only after explicit final-price and destination verification.
 Without a destination country, only verified worldwide products are eligible.
 """
 from __future__ import annotations
@@ -25,24 +25,28 @@ def normalize_country_code(country_code: str | None) -> str | None:
     return normalized
 
 
+def _country_codes(value: object) -> set[str]:
+    if not isinstance(value, list):
+        return set()
+    return {
+        code.strip().upper()
+        for code in value
+        if isinstance(code, str) and _COUNTRY_CODE.fullmatch(code.strip().upper())
+    }
+
+
 def is_product_available(product: Product, destination_country: str | None = None) -> bool:
     metadata = product.product_metadata or {}
+    if not isinstance(metadata, dict):
+        return False
     if metadata.get("availability_verified") is not True:
         return False
     if metadata.get("pricing_verified") is not True:
         return False
 
     scope = metadata.get("availability_scope")
-    available_countries = {
-        str(code).strip().upper()
-        for code in metadata.get("available_countries", [])
-        if isinstance(code, str)
-    }
-    excluded_countries = {
-        str(code).strip().upper()
-        for code in metadata.get("excluded_countries", [])
-        if isinstance(code, str)
-    }
+    available_countries = _country_codes(metadata.get("available_countries"))
+    excluded_countries = _country_codes(metadata.get("excluded_countries"))
     country = normalize_country_code(destination_country)
 
     if scope == "worldwide":
@@ -81,18 +85,15 @@ async def list_customer_countries(session: AsyncSession) -> list[str]:
     countries: set[str] = set()
     for product in products:
         metadata = product.product_metadata or {}
+        if not isinstance(metadata, dict):
+            continue
         if metadata.get("availability_verified") is not True:
+            continue
+        if metadata.get("pricing_verified") is not True:
             continue
         if metadata.get("availability_scope") != "countries":
             continue
-        for raw_code in metadata.get("available_countries", []):
-            if isinstance(raw_code, str):
-                try:
-                    country = normalize_country_code(raw_code)
-                except ValueError:
-                    continue
-                if country:
-                    countries.add(country)
+        countries.update(_country_codes(metadata.get("available_countries")))
     return sorted(countries)
 
 
