@@ -15,6 +15,7 @@ from app.telegram_ui import (
     order_history_text,
     order_history_keyboard,
     order_detail_keyboard,
+    order_created_keyboard,
     order_detail_text,
     product_detail_keyboard,
     product_detail_text,
@@ -341,3 +342,15 @@ def test_order_detail_text_shows_status_timeline_without_internal_metadata() -> 
         for button in row
     ]
     assert callbacks == ["menu:orders"]
+
+
+def test_order_confirmation_links_directly_to_owner_scoped_tracking() -> None:
+    order_id = str(uuid4())
+    keyboard = order_created_keyboard(order_id, "ar")
+    callbacks = [
+        button.callback_data
+        for row in keyboard.inline_keyboard
+        for button in row
+    ]
+    assert callbacks == [f"orderview:{order_id}"]
+    assert all(len(value.encode("utf-8")) <= 64 for value in callbacks)
