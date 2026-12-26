@@ -409,7 +409,7 @@ class DigitalDeliveryOutbox(Base):
     __table_args__ = (
         UniqueConstraint("order_id", name="uq_digital_delivery_order"),
         CheckConstraint(
-            "status IN ('pending','sent','failed')",
+            "status IN ('pending','sending','sent','failed')",
             name="digital_delivery_status_ck",
         ),
         CheckConstraint("attempts >= 0", name="digital_delivery_attempts_ck"),
