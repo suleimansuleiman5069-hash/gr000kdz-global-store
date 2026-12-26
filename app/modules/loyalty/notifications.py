@@ -43,20 +43,28 @@ async def notify_monthly_points_expiry(
             "skipped": 0,
         }
 
+    positive_balances = (
+        select(LoyaltyLedgerEntry.telegram_id)
+        .where(
+            LoyaltyLedgerEntry.cycle_month == cycle_month,
+            LoyaltyLedgerEntry.status == "posted",
+        )
+        .group_by(LoyaltyLedgerEntry.telegram_id)
+        .having(func.sum(LoyaltyLedgerEntry.points_delta) > 0)
+        .subquery()
+    )
     telegram_ids = (await session.scalars(
         select(TelegramUser.telegram_id)
         .join(
-            LoyaltyLedgerEntry,
-            LoyaltyLedgerEntry.telegram_id == TelegramUser.telegram_id,
+            positive_balances,
+            positive_balances.c.telegram_id == TelegramUser.telegram_id,
         )
         .where(
-            LoyaltyLedgerEntry.cycle_month == cycle_month,
             ~select(LoyaltyMonthlyNotice.id).where(
                 LoyaltyMonthlyNotice.telegram_id == TelegramUser.telegram_id,
                 LoyaltyMonthlyNotice.cycle_month == cycle_month,
             ).exists(),
         )
-        .distinct()
         .order_by(TelegramUser.telegram_id.asc())
         .limit(max(1, min(limit, 1000)))
     )).all()
