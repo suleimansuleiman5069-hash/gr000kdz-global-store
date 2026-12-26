@@ -210,6 +210,7 @@ async def deliver_pending_digital_order(
     outbox.attempts += 1
     outbox.status = "sending"
     outbox.last_error = None
+    outbox.last_attempt_at = datetime.now(UTC)
     await session.commit()
     bot = Bot(token=settings.telegram_bot_token)
     try:
