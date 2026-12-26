@@ -16,7 +16,9 @@ from app.modules.products.service import (
 
 
 def product(metadata):
-    return SimpleNamespace(product_metadata=metadata)
+    return SimpleNamespace(
+        id=uuid4(), product_metadata=metadata, base_price_minor=11177, currency="USD"
+    )
 
 
 def test_unverified_or_unknown_availability_is_never_customer_visible() -> None:
@@ -160,36 +162,80 @@ class _ScalarResult:
         return self.values
 
 
+class _OneResult:
+    def __init__(self, value):
+        self.value = value
+
+    def one_or_none(self):
+        return self.value
+
+
 class _FakeSession:
-    def __init__(self, products):
+    def __init__(self, products, offer=None, supplier=None):
         self.products = products
+        self.offer = offer
+        self.supplier = supplier
 
     async def scalars(self, statement):
         return _ScalarResult(self.products)
 
+    async def execute(self, statement):
+        if self.offer is None or self.supplier is None:
+            return _OneResult(None)
+        return _OneResult((self.offer, self.supplier))
+
 
 @pytest.mark.asyncio
-async def test_destination_picker_lists_only_verified_priced_markets() -> None:
+async def test_destination_picker_lists_only_live_verified_supplier_markets() -> None:
+    offer_id = uuid4()
+    first = product({
+        "availability_verified": True,
+        "availability_verification_reference": "market-check-2026-001",
+        "pricing_verified": True,
+        "pricing_source_offer_id": str(offer_id),
+        "pricing_verified_cost_reference": "supplier-check-001",
+        "pricing_review_reference": "price-review-001",
+        "pricing_components_minor": {
+            "supplier_cost": 9500,
+            "shipping_cost": 0,
+            "mandatory_fees": 0,
+        },
+        "availability_scope": "countries",
+        "available_countries": ["DZ", "FR"],
+        "excluded_countries": ["FR"],
+    })
     products = [
+        first,
         product({
             "availability_verified": True,
-        "availability_verification_reference": "market-check-2026-001",
-            "pricing_verified": True,
-            "pricing_source_offer_id": "offer-verified-001",
-            "pricing_verified_cost_reference": "supplier-check-001",
-            "availability_scope": "countries",
-            "available_countries": ["DZ", "FR"],
-            "excluded_countries": ["FR"],
-        }),
-        product({
-            "availability_verified": True,
-        "availability_verification_reference": "market-check-2026-001",
+            "availability_verification_reference": "market-check-2026-001",
             "pricing_verified": False,
             "availability_scope": "countries",
             "available_countries": ["US"],
         }),
     ]
-    assert await list_customer_countries(_FakeSession(products)) == ["DZ"]
+    offer = SimpleNamespace(
+        id=offer_id,
+        product_id=first.id,
+        status="verified",
+        verified_at=__import__("datetime").datetime.now(__import__("datetime").UTC),
+        expires_at=None,
+        verification_reference="supplier-check-001",
+        currency="USD",
+        supplier_cost_minor=9500,
+        shipping_cost_minor=0,
+        mandatory_fees_minor=0,
+        availability_scope="countries",
+        available_countries=["DZ", "FR"],
+        excluded_countries=[],
+    )
+    supplier = SimpleNamespace(
+        active=True,
+        settlement_terms_documented=True,
+        supplier_metadata={"settlement_terms_reference": "contract-ref-001"},
+    )
+    session = _FakeSession(products, offer, supplier)
+    assert await list_customer_countries(session) == ["DZ"]
 
 
 def test_canonical_product_taxonomy_covers_global_store_verticals() -> None:
