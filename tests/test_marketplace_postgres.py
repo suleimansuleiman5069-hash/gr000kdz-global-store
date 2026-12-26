@@ -28,6 +28,29 @@ async def test_marketplace_migrations_create_core_tables_and_supplier_constraint
             tables = {name: exists for name, exists in rows.all()}
             assert all(tables.values())
 
+            order_columns = await connection.execute(
+                text(
+                    """
+                    SELECT column_name
+                    FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'orders'
+                    """
+                )
+            )
+            assert "telegram_id" in {row[0] for row in order_columns.all()}
+
+            order_fk = await connection.execute(
+                text(
+                    """
+                    SELECT conname
+                    FROM pg_constraint
+                    WHERE conrelid = 'public.orders'::regclass
+                      AND conname = 'fk_orders_telegram_id_telegram_users'
+                    """
+                )
+            )
+            assert order_fk.scalar_one() == "fk_orders_telegram_id_telegram_users"
+
             constraints = await connection.execute(
                 text(
                     """
