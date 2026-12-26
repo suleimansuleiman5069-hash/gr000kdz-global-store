@@ -23,6 +23,7 @@ from app.modules.loyalty.service import (
     loyalty_summary,
     record_successful_purchase,
     request_redemption,
+    review_redemption,
     verify_referral_social,
 )
 
@@ -346,4 +347,88 @@ async def test_expired_vip_is_removed_and_audited():
                 await session.execute(delete(TelegramUser).where(
                     TelegramUser.telegram_id == telegram_id
                 ))
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_rejected_redemption_restores_points_to_original_expiry_cycle():
+    database_url = os.getenv("TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("TEST_DATABASE_URL is not configured")
+
+    engine = create_async_engine(database_url, pool_pre_ping=True)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    telegram_id = 8_700_000_000_000_000_000 + (uuid4().int % 10_000_000)
+    redemption_id = uuid4()
+    cycle_month = "2026-11"
+    idempotency_key = f"cross-cycle-redemption:{uuid4().hex}"
+
+    try:
+        async with factory() as session:
+            async with session.begin():
+                session.add(TelegramUser(
+                    telegram_id=telegram_id,
+                    username="cross_cycle_redemption_test",
+                ))
+                session.add(RewardRedemption(
+                    id=redemption_id,
+                    telegram_id=telegram_id,
+                    reward_type="usdt",
+                    points=30,
+                    amount_minor=2700,
+                    currency="USDT",
+                    status="pending",
+                    idempotency_key=idempotency_key,
+                    redemption_metadata={"manual_fulfillment_required": True},
+                ))
+                session.add(LoyaltyLedgerEntry(
+                    id=uuid4(),
+                    telegram_id=telegram_id,
+                    points_delta=-30,
+                    cycle_month=cycle_month,
+                    entry_type="redemption_reserved",
+                    status="posted",
+                    idempotency_key=f"redemption:{idempotency_key}",
+                    reference_type="redemption",
+                    reference_id=str(redemption_id),
+                ))
+
+        async with factory() as session:
+            redemption = await review_redemption(
+                session,
+                redemption_id=redemption_id,
+                approved=False,
+            )
+            assert redemption is not None
+            assert redemption.status == "rejected"
+            await session.commit()
+
+        async with factory() as session:
+            release = await session.scalar(
+                select(LoyaltyLedgerEntry).where(
+                    LoyaltyLedgerEntry.reference_id == str(redemption_id),
+                    LoyaltyLedgerEntry.entry_type == "redemption_released",
+                )
+            )
+            assert release is not None
+            assert release.points_delta == 30
+            assert release.cycle_month == cycle_month
+
+    finally:
+        async with factory() as session:
+            async with session.begin():
+                await session.execute(
+                    delete(AuditEvent).where(AuditEvent.resource_id == str(redemption_id))
+                )
+                await session.execute(
+                    delete(LoyaltyLedgerEntry).where(
+                        LoyaltyLedgerEntry.reference_id == str(redemption_id)
+                    )
+                )
+                await session.execute(
+                    delete(RewardRedemption).where(RewardRedemption.id == redemption_id)
+                )
+                await session.execute(
+                    delete(TelegramUser).where(TelegramUser.telegram_id == telegram_id)
+                )
         await engine.dispose()
