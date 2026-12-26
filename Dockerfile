@@ -5,11 +5,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 COPY pyproject.toml ./
-RUN pip install --no-cache-dir .
-
 COPY --chown=10001:10001 app ./app
 COPY --chown=10001:10001 alembic.ini ./
 COPY --chown=10001:10001 migrations ./migrations
+RUN pip install --no-cache-dir .
 
 USER 10001:10001
 EXPOSE 8000
