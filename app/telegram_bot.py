@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
@@ -10,6 +10,11 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.core.database import get_session_factory
 from app.core.models import TelegramUser
+from app.modules.orders.telegram_service import (
+    TelegramOrderConflict,
+    TelegramProductUnavailable,
+    create_telegram_unpaid_order,
+)
 from app.modules.products.service import (
     customer_product_type,
     get_customer_product_by_id,
@@ -27,6 +32,7 @@ from app.telegram_ui import (
     category_page_title,
     clamp_page,
     country_keyboard,
+    format_minor_units,
     language_for,
     main_menu_keyboard,
     product_detail_keyboard,
@@ -249,10 +255,67 @@ async def product_detail(callback: CallbackQuery) -> None:
         await callback.message.edit_text(
             product_detail_text(product, language),
             reply_markup=product_detail_keyboard(
-                language, return_category, return_page, country
+                language,
+                return_category,
+                return_page,
+                country,
+                product_id=str(product.id),
+                request_token=uuid4().hex[:12] if country is not None else None,
             ),
         )
     await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("order:"))
+async def create_telegram_order(callback: CallbackQuery) -> None:
+    language = language_for(callback.from_user.language_code)
+    try:
+        _, raw_product_id, raw_country, request_token = (
+            (callback.data or "").split(":", maxsplit=3)
+        )
+        product_id = UUID(raw_product_id)
+        country = _country_from_token(raw_country)
+        if country is None:
+            raise ValueError("A concrete destination country is required")
+        if not 12 <= len(request_token) <= 24:
+            raise ValueError("Invalid order request token")
+    except (ValueError, IndexError):
+        await callback.answer("Invalid order request.", show_alert=True)
+        return
+
+    factory = get_session_factory()
+    try:
+        async with factory() as session:
+            async with session.begin():
+                order = await create_telegram_unpaid_order(
+                    session,
+                    telegram_id=callback.from_user.id,
+                    username=callback.from_user.username,
+                    product_id=product_id,
+                    destination_country=country,
+                    request_token=request_token,
+                )
+    except TelegramProductUnavailable:
+        await callback.answer(tr(language, "order_unavailable"), show_alert=True)
+        return
+    except TelegramOrderConflict:
+        await callback.answer(tr(language, "order_conflict"), show_alert=True)
+        return
+    except ValueError:
+        await callback.answer("Invalid order request.", show_alert=True)
+        return
+
+    await callback.answer(tr(language, "order_created"))
+    if callback.message is not None:
+        await callback.message.answer(
+            f"{tr(language, 'order_created')}\\n"
+            + tr(language, "order_created_detail").format(
+                order_id=order["id"][:8],
+                status=order["status"],
+                amount=format_minor_units(order["amount_minor"]),
+                currency=order["currency"],
+            )
+        )
 
 
 @dp.callback_query(F.data == "menu:account")
