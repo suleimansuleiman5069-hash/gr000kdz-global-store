@@ -216,7 +216,10 @@ def test_public_product_view_exposes_only_the_final_price_contract() -> None:
     item = SimpleNamespace(
         id="product-id", sku="SKU-001", title="Catalog item", description="Public",
         product_type="digital", status="published", base_price_minor=11177,
-        currency="USD", product_metadata={"pricing_components_minor": {"supplier_cost": 9500}},
+        currency="USD", product_metadata={
+            "pricing_verified": True,
+            "pricing_components_minor": {"supplier_cost": 9500},
+        },
     )
     view = customer_product_view(item)
     assert view["final_price_minor"] == 11177
