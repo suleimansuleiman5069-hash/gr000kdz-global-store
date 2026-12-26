@@ -275,8 +275,9 @@ async def process_nowpayments_ipn(
     # A provider refund after capture is a new financial event, not a duplicate
     # payment callback. Record it for accounting reconciliation; do not mark the
     # order fully refunded until its reversing journal has been posted.
-    if payment_status == "refunded" and order.payment_status == "confirmed":
-        if str(metadata.get("nowpayments_payment_id") or "") != str(payment_id):
+    if payment_status == "refunded":
+        known_payment_id = metadata.get("nowpayments_payment_id")
+        if known_payment_id and str(known_payment_id) != str(payment_id):
             raise HTTPException(status_code=409, detail="Refund payment reference mismatch")
         if metadata.get("nowpayments_refund_reconciliation_required") is True:
             return {"status": "duplicate"}
@@ -289,11 +290,16 @@ async def process_nowpayments_ipn(
         except (ValueError, PermissionError):
             raise HTTPException(status_code=409, detail="Order cannot accept provider refund evidence") from None
         previous_status = order.status
+        prior_capture_known = (
+            order.payment_status == "confirmed" or metadata.get("payment_verified") is True
+        )
         order.status = next_status.value
         order.payment_status = "refunded"
+        metadata["nowpayments_payment_id"] = str(payment_id)
         metadata["nowpayments_ipn_status"] = payment_status
         metadata["nowpayments_refund_reconciliation_required"] = True
         metadata["nowpayments_refund_payment_id"] = str(payment_id)
+        metadata["nowpayments_refund_prior_capture_known"] = prior_capture_known
         order.order_metadata = metadata
         session.add(AuditEvent(
             actor_id="nowpayments_ipn",
@@ -306,6 +312,7 @@ async def process_nowpayments_ipn(
                 "amount_minor": order.amount_minor,
                 "currency": order.currency,
                 "provider_refund_verified": True,
+                "prior_capture_known": prior_capture_known,
                 "reversing_journal_posted": False,
                 "previous_order_status": previous_status,
                 "order_status": next_status.value,
@@ -407,7 +414,7 @@ async def process_nowpayments_ipn(
         logger.info("NOWPayments verified payment for order %s", order.id)
         return {"status": "confirmed"}
 
-    if payment_status in ("failed", "expired", "refunded") and order.payment_status != "confirmed":
+    if payment_status in ("failed", "expired") and order.payment_status != "confirmed":
         if order.status == OrderStatus.PAYMENT_PENDING.value:
             previous_status = order.status
             order.status = validate_order_transition(
