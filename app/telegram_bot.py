@@ -22,6 +22,7 @@ from app.modules.users.service import upsert_telegram_user
 from app.telegram_ui import (
     PAGE_SIZE,
     account_profile_text,
+    category_from_token,
     category_keyboard,
     category_page_title,
     clamp_page,
@@ -180,13 +181,14 @@ async def catalog_home(callback: CallbackQuery) -> None:
 async def category_page(callback: CallbackQuery) -> None:
     language = language_for(callback.from_user.language_code)
     try:
-        _, category, raw_page, token = (callback.data or "").split(":", maxsplit=3)
+        _, raw_category, raw_page, token = (callback.data or "").split(":", maxsplit=3)
+        category = category_from_token(raw_category)
         requested_page = int(raw_page)
         country = _country_from_token(token)
+        if category is None or (category != "all" and category not in PRODUCT_TYPES):
+            raise ValueError("invalid category")
         if requested_page < 0 or requested_page > 100_000:
             raise ValueError("invalid page")
-        if category != "all" and category not in PRODUCT_TYPES:
-            raise ValueError("invalid category")
     except (ValueError, IndexError):
         await callback.answer("Invalid catalog navigation.", show_alert=True)
         return
@@ -216,16 +218,17 @@ async def category_page(callback: CallbackQuery) -> None:
 async def product_detail(callback: CallbackQuery) -> None:
     language = language_for(callback.from_user.language_code)
     try:
-        _, raw_product_id, return_category, raw_page, token = (
+        _, raw_product_id, raw_return_category, raw_page, token = (
             (callback.data or "").split(":", maxsplit=4)
         )
+        return_category = category_from_token(raw_return_category)
         product_id = UUID(raw_product_id)
         return_page = int(raw_page)
         country = _country_from_token(token)
+        if return_category is None or (return_category != "all" and return_category not in PRODUCT_TYPES):
+            raise ValueError("invalid return category")
         if return_page < 0 or return_page > 100_000:
             raise ValueError("invalid return page")
-        if return_category != "all" and return_category not in PRODUCT_TYPES:
-            raise ValueError("invalid return category")
     except (ValueError, IndexError):
         await callback.answer("Invalid product reference.", show_alert=True)
         return
