@@ -37,6 +37,7 @@ def test_verified_worldwide_product_is_visible_without_country() -> None:
 def test_worldwide_exclusions_require_a_known_destination() -> None:
     item = product({
         "availability_verified": True,
+        "pricing_verified": True,
         "availability_scope": "worldwide",
         "excluded_countries": ["US"],
     })
