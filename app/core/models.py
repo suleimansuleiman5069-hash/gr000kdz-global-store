@@ -90,7 +90,7 @@ class Product(Base):
     __tablename__ = "products"
     __table_args__ = (
         CheckConstraint("base_price_minor >= 0", name="products_nonnegative_price_ck"),
-        CheckConstraint("currency ~ '^[A-Z]{3}$'", name="products_currency_ck"),
+        CheckConstraint("currency = 'USD'", name="products_currency_ck"),
         CheckConstraint(
             "product_type IN ('digital','physical','service','course','script','guide','telegram_account','game_card','connectivity','mobile_topup','internet_topup','chat_service','binance_service','subscription','software','other')",
             name="products_type_ck",
