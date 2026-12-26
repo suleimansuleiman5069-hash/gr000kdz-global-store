@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.database import get_session_factory
-from app.core.models import TelegramUser
+from app.core.models import Order, TelegramUser
 from app.modules.orders.telegram_service import (
     TelegramOrderConflict,
     TelegramProductUnavailable,
@@ -39,6 +39,7 @@ from app.telegram_ui import (
     product_detail_keyboard,
     product_detail_text,
     product_list_keyboard,
+    order_history_text,
     tr,
 )
 
@@ -317,6 +318,26 @@ async def create_telegram_order(callback: CallbackQuery) -> None:
                 currency=order["currency"],
             )
         )
+
+
+@dp.callback_query(F.data == "menu:orders")
+async def menu_orders(callback: CallbackQuery) -> None:
+    language = language_for(callback.from_user.language_code)
+    factory = get_session_factory()
+    async with factory() as session:
+        orders = (await session.scalars(
+            select(Order)
+            .where(Order.telegram_id == callback.from_user.id)
+            .order_by(Order.created_at.desc(), Order.id.desc())
+            .limit(10)
+        )).all()
+
+    if callback.message is not None:
+        await callback.message.edit_text(
+            order_history_text(orders, language),
+            reply_markup=main_menu_keyboard(language),
+        )
+    await callback.answer()
 
 
 @dp.callback_query(F.data == "menu:account")
