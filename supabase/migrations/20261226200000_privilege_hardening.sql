@@ -32,13 +32,15 @@ BEGIN
     END IF;
   END LOOP;
 
-  GRANT SELECT, INSERT ON public.audit_events,
-    public.ledger_accounts, public.ledger_entries, public.ledger_transactions,
-    public.loyalty_ledger_entries TO service_role;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+    GRANT SELECT, INSERT ON public.audit_events,
+      public.ledger_accounts, public.ledger_entries, public.ledger_transactions,
+      public.loyalty_ledger_entries TO service_role;
 
-  GRANT SELECT, INSERT, UPDATE ON public.digital_assets,
-    public.digital_delivery_outbox, public.idempotency_records,
-    public.loyalty_monthly_notices, public.orders, public.products,
-    public.referrals, public.reward_redemptions, public.agent_applications,
-    public.suppliers, public.telegram_users TO service_role;
+    GRANT SELECT, INSERT, UPDATE ON public.digital_assets,
+      public.digital_delivery_outbox, public.idempotency_records,
+      public.loyalty_monthly_notices, public.orders, public.products,
+      public.referrals, public.reward_redemptions, public.agent_applications,
+      public.suppliers, public.telegram_users TO service_role;
+  END IF;
 END $$;
