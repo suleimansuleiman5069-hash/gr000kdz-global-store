@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from calendar import monthrange
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -243,6 +243,7 @@ async def list_monthly_notices(
             "points_snapshot": item.points_snapshot,
             "status": item.status,
             "last_error": item.last_error,
+            "last_attempt_at": item.last_attempt_at.isoformat() if item.last_attempt_at else None,
             "created_at": item.created_at.isoformat() if item.created_at else None,
             "sent_at": item.sent_at.isoformat() if item.sent_at else None,
         }
@@ -276,6 +277,13 @@ async def requeue_monthly_notice(
         raise HTTPException(status_code=409, detail="Only failed or ambiguous notices can be reviewed")
 
     current = datetime.now(UTC)
+    if notice.status == "sending":
+        last_attempt = notice.last_attempt_at or notice.created_at
+        if last_attempt is not None and last_attempt > current - timedelta(minutes=15):
+            raise HTTPException(
+                status_code=409,
+                detail="A monthly notice attempt is still active; wait at least 15 minutes before reconciliation",
+            )
     if (
         notice.cycle_month != current.strftime("%Y-%m")
         or current.day != monthrange(current.year, current.month)[1]
