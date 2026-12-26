@@ -18,26 +18,29 @@ For least privilege, create an empty Worker named gr000kdz-global-store-api-stag
 
 ## GitHub environment
 
-Create a protected GitHub environment named cloudflare-staging and add these environment secrets:
+Create a protected GitHub environment named cloudflare-staging and add only these deployment secrets:
 
 - CLOUDFLARE_API_TOKEN — account API token with Workers Editor scoped only to the pre-created staging Worker.
 - CLOUDFLARE_ACCOUNT_ID — Cloudflare account identifier.
+
+Keep application/runtime secrets in Cloudflare itself, not GitHub. In the Cloudflare dashboard open the pre-created Worker, then Settings → Variables and Secrets, and add these as encrypted secrets:
+
 - STAGING_ACCESS_KEY — random value of at least 32 characters.
 - DATABASE_URL — Supabase PostgreSQL connection string in postgresql+asyncpg:// format. Use a database connection/pooler endpoint that is reachable from Cloudflare Containers.
 - ADMIN_API_KEY — high-entropy value of at least 32 characters.
-- TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET — optional paired secrets; keep unset until Telegram webhook activation is approved.
+- TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET — optional paired secrets; leave unset until Telegram webhook activation is approved.
 
-Do not commit any of these values. Never place a Supabase service-role key in frontend code or a Worker vars block.
+Do not commit any of these values. Never put a Supabase service-role key in frontend code or a Worker vars block.
 
 ## Runtime secrets and deployment
 
-The manual workflow .github/workflows/cloudflare-staging-deploy.yml transfers the staging key, database URL, and admin API key to Cloudflare Worker secrets, then deploys the Worker and Container. It also transfers the optional Telegram token and webhook secret only when both are configured.
+The manual workflow .github/workflows/cloudflare-staging-deploy.yml deploys the Worker and Container using only the scoped Cloudflare API token. It does not read, copy, or expose database, admin, staging, or Telegram runtime secrets. Configure those directly in Cloudflare before deployment.
 
 Run it only after:
 1. The Cloudflare Workers Paid plan and Container availability are confirmed.
-2. The GitHub environment secrets above are configured.
-3. The Supabase connection string is tested and points to the intended project.
-4. The API key is stored securely by the administrator.
+2. The GitHub environment contains the scoped Cloudflare token and account ID.
+3. The Cloudflare Worker runtime secrets above are configured directly in Cloudflare.
+4. The Supabase connection string is tested and points to the intended project.
 
 All staging requests require the X-Staging-Key header and return 403 without it; if the key is not configured, the gateway returns 503. The only exception is POST /webhooks/telegram, which is authenticated by the Telegram secret-token header inside FastAPI. The staging gate prevents accidental public exposure while the storefront and production configuration are incomplete.
 
@@ -45,7 +48,7 @@ All staging requests require the X-Staging-Key header and return 403 without it;
 
 The FastAPI API exposes POST /webhooks/telegram. It requires both TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET as Cloudflare Worker secrets. The handler validates Telegram's X-Telegram-Bot-Api-Secret-Token header before dispatching updates to aiogram.
 
-The deployment workflow transfers the optional Telegram secrets only when both are configured. It deliberately does not set Telegram's remote webhook. Register it only after the Telegram administrative connection is approved and the public endpoint is verified. Do not enable long polling inside the API container.
+The Telegram secrets are configured directly in Cloudflare and are not copied through GitHub Actions. The deployment workflow deliberately does not set Telegram's remote webhook. Register it only after the Telegram administrative connection is approved and the public endpoint is verified. Do not enable long polling inside the API container.
 
 ## Readiness and rollout
 
