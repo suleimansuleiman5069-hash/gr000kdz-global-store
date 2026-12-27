@@ -3,8 +3,15 @@
   "name": "gr000kdz-global-store-api",
   "main": "cloudflare/src/production.ts",
   "compatibility_date": "2026-12-26",
+  "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "triggers": { "crons": ["*/5 * * * *"] },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["ApiContainer"]
+    }
+  ],
   "containers": [
     {
       "class_name": "ApiContainer",
