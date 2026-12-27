@@ -8,6 +8,7 @@ interface Env {
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_WEBHOOK_SECRET?: string;
   TELEGRAM_WEBHOOK_ENABLED?: string;
+  SCHEDULED_MAINTENANCE_ENABLED?: string;
   PAYMENTS_ENABLED?: string;
   NOWPAYMENTS_API_KEY?: string;
   NOWPAYMENTS_IPN_SECRET?: string;
@@ -138,6 +139,7 @@ export default {
     env: Env,
     _ctx: ExecutionContext,
   ): Promise<void> {
+    if (env.SCHEDULED_MAINTENANCE_ENABLED !== "true") return;
     if (!env.ADMIN_API_KEY) {
       console.error("Scheduled delivery retry skipped: admin credential is unavailable.");
       return;
