@@ -228,11 +228,30 @@ jobs:
           fi
           echo "No high-confidence live secrets or hard-coded database credentials in application, migration, and Supabase paths"
 
+  security-scans:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Semgrep static application security testing
+        run: |
+          python -m pip install --disable-pip-version-check "semgrep==1.190.0"
+          semgrep scan --config p/security-audit --severity ERROR --error app tests migrations supabase
+      - name: Gitleaks secret scanning
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   deploy-production:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs:
       - test
       - ledger-integration
       - security-hygiene
+      - security-scans
     uses: ./.github/workflows/production-deploy.yml
     secrets: inherit
