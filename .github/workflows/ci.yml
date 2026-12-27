@@ -33,6 +33,7 @@ jobs:
       - name: Validate Cloudflare Worker types
         run: |
           npm install --no-audit --no-fund
+          node --test cloudflare/tests/edge-worker.test.mjs
           npm run typecheck:cloudflare
       - name: Build production API container
         run: docker build --pull -t gr000kdz-global-store-api:ci .
