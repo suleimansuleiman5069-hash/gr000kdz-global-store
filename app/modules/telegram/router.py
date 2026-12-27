@@ -1,6 +1,7 @@
 """Authenticated Telegram webhook endpoint for Cloudflare-hosted FastAPI."""
 from __future__ import annotations
 
+import json
 import logging
 import re
 import secrets
@@ -14,6 +15,7 @@ from app.telegram_bot import dp
 
 router = APIRouter(prefix="/webhooks", tags=["telegram"])
 logger = logging.getLogger(__name__)
+MAX_WEBHOOK_BODY_BYTES = 1_048_576
 
 
 @router.post("/telegram")
@@ -35,8 +37,25 @@ async def telegram_webhook(
     if not secret_token or not secrets.compare_digest(secret_token, webhook_secret):
         raise HTTPException(status_code=401, detail="Invalid Telegram webhook authentication")
 
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+        raise HTTPException(status_code=415, detail="Telegram webhook requires application/json")
+
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            if int(content_length) > MAX_WEBHOOK_BODY_BYTES:
+                raise HTTPException(status_code=413, detail="Telegram update payload is too large")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid Content-Length") from None
+
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > MAX_WEBHOOK_BODY_BYTES:
+            raise HTTPException(status_code=413, detail="Telegram update payload is too large")
+
     try:
-        payload = await request.json()
+        payload = json.loads(body)
         if not isinstance(payload, dict):
             raise TypeError("Telegram update must be a JSON object")
     except (ValueError, TypeError):
