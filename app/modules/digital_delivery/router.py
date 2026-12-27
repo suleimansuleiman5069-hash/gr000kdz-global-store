@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_session
 from app.core.models import AuditEvent, DigitalDeliveryOutbox, Order, Product
 from app.core.order_guardian import OrderStatus
@@ -35,6 +36,8 @@ class EnqueueDigitalDeliveryRequest(BaseModel):
 async def retry_digital_deliveries(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, int]:
+    if not settings.digital_delivery_enabled:
+        raise HTTPException(status_code=503, detail="Digital delivery is disabled")
     return await retry_pending_digital_deliveries(session, limit=50)
 
 
@@ -73,6 +76,8 @@ async def requeue_digital_delivery(
     payload: RequeueDigitalDeliveryRequest,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    if not settings.digital_delivery_enabled:
+        raise HTTPException(status_code=503, detail="Digital delivery is disabled")
     row = await session.scalar(
         select(DigitalDeliveryOutbox)
         .where(DigitalDeliveryOutbox.order_id == order_id)
@@ -172,6 +177,8 @@ async def enqueue_verified_digital_order(
     payload: EnqueueDigitalDeliveryRequest,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    if not settings.digital_delivery_enabled:
+        raise HTTPException(status_code=503, detail="Digital delivery is disabled")
     if not payload.reconciliation_reference.strip():
         raise HTTPException(status_code=422, detail="A non-empty reconciliation reference is required")
     order = await session.scalar(
