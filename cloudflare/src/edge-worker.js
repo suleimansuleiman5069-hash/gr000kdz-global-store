@@ -6,45 +6,55 @@ export default {
 
     const cors = {
       "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, X-Admin-Key",
+      "Access-Control-Allow-Methods": "GET, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
       "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
     };
 
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: cors });
     }
 
+    if (request.method !== "GET") {
+      return Response.json({ status: "method_not_allowed" }, { status: 405, headers: cors });
+    }
+
     if (path === "/health") {
       return Response.json(
         {
           status: "ok",
-          service: "gr000kdz-global-marketplace",
-          version: "0.4.2",
+          service: "gr000kdz-global-marketplace-edge",
+          version: "0.4.3",
           edge: "cloudflare",
-          deployment: "autonomous-2026-12-27-b",
+          deployment: "autonomous-2026-12-27-c",
         },
         { headers: cors },
       );
     }
 
     if (path === "/ready") {
+      // This edge-only Worker is not the application backend. Secret presence
+      // is not a dependency health check, and must never be reported as ready.
       return Response.json(
         {
-          status: "ready",
-          version: "0.4.2",
-          payments: "disabled",
-          shipping: "disabled",
-          supplier_dispatch: "paused",
-          digital_delivery: "disabled",
-          edge: "cloudflare",
+          status: "not_ready",
+          version: "0.4.3",
+          service: "gr000kdz-global-marketplace",
+          reason: "application_backend_not_deployed",
           checks: {
-            telegram_token: Boolean(env.TELEGRAM_BOT_TOKEN),
-            supabase_url: Boolean(env.SUPABASE_URL || env.DATABASE_URL),
-            jwt_signing_key: Boolean(env.JWT_SIGNING_KEY || env.ADMIN_API_KEY),
+            application_backend: false,
+            telegram_webhook_runtime: false,
+            database_connectivity: false,
+            customer_checkout: false,
+            supplier_fulfillment: false,
           },
+          payments: "disabled",
+          supplier_dispatch: "disabled",
+          digital_delivery: "disabled",
         },
-        { headers: cors },
+        { status: 503, headers: cors },
       );
     }
 
@@ -56,7 +66,7 @@ export default {
           payments_enabled: false,
           reason:
             "PAYMENTS_ENABLED remains false until provider approval, ledger posting, and explicit release gate",
-          version: "0.4.2",
+          version: "0.4.3",
         },
         { headers: cors },
       );
@@ -65,20 +75,13 @@ export default {
     if (path === "/catalog" || path === "/products/catalog") {
       return Response.json(
         {
-          products: [
-            {
-              sku: "EDU-BINANCE-101",
-              title: "Binance Fundamentals: From Zero to Competent",
-              product_type: "course",
-              status: "draft",
-              sellable: false,
-              note: "Not for sale until quality, commercial-rights, verified final-price and destination-availability gates pass",
-              currency: "USD",
-            },
-          ],
+          products: [],
+          status: "catalog_unavailable",
+          sellable: false,
+          reason: "No production-approved and verified sellable offers are configured",
           inventory_model: "zero_inventory_or_digital",
           payments: "disabled",
-          version: "0.4.2",
+          version: "0.4.3",
         },
         { headers: cors },
       );
@@ -88,8 +91,9 @@ export default {
       return Response.json(
         {
           service: "GR000KdZ Global Marketplace",
-          version: "0.4.2",
+          version: "0.4.3",
           edge: "cloudflare-workers",
+          status: "limited_edge_shell",
           docs: {
             health: "/health",
             ready: "/ready",
@@ -97,17 +101,9 @@ export default {
             catalog: "/catalog",
           },
           payments: "disabled",
-          shipping: "disabled",
+          supplier_dispatch: "disabled",
+          digital_delivery: "disabled",
           telegram_channel: "https://t.me/GR000KDZ_GLOBAL_STORE",
-          secrets_status: {
-            telegram: Boolean(env.TELEGRAM_BOT_TOKEN) ? "configured" : "missing",
-            supabase: Boolean(env.SUPABASE_URL || env.DATABASE_URL)
-              ? "configured"
-              : "missing",
-            jwt: Boolean(env.JWT_SIGNING_KEY || env.ADMIN_API_KEY)
-              ? "configured"
-              : "missing",
-          },
         },
         { headers: cors },
       );
@@ -118,7 +114,7 @@ export default {
         status: "not_found",
         detail: "Endpoint not implemented on the edge Worker.",
         path,
-        version: "0.4.2",
+        version: "0.4.3",
       },
       { status: 404, headers: cors },
     );
