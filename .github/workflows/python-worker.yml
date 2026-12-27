@@ -21,6 +21,13 @@ jobs:
       run:
         working-directory: cloudflare/python_worker
     steps:
+      - name: Diagnostics
+        run: |
+          echo "Runner: $RUNNER_NAME / $RUNNER_OS"
+          echo "SHA: $GITHUB_SHA"
+          uname -a
+          python3 --version || true
+          which uv || true
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -31,7 +38,9 @@ jobs:
           enable-cache: true
           cache-dependency-glob: cloudflare/python_worker/pyproject.toml
       - name: Install Worker dependencies
-        run: uv sync --group dev
+        run: |
+          uv sync --group dev
+          uv run python -c "import fastapi, asyncpg; print('core imports ok')"
       - name: Ruff
         run: uv run ruff check src tests
       - name: Unit tests
@@ -39,4 +48,4 @@ jobs:
       - name: Python Worker dry-run build (informational)
         continue-on-error: true
         run: |
-          uv run pywrangler deploy --dry-run || echo "dry-run skipped or non-blocking (Hyperdrive not bound in CI)"
+          uv run pywrangler deploy --dry-run || echo "dry-run non-blocking until Hyperdrive + dedicated role are provisioned"
