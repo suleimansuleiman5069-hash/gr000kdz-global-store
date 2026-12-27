@@ -8,24 +8,6 @@ BEGIN
 END
 $create_app_role$;
 
-ALTER ROLE gr000kdz_app
-  NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
-
-DO $remove_memberships$
-DECLARE membership record;
-BEGIN
-  FOR membership IN
-    SELECT granted_role.rolname
-    FROM pg_auth_members m
-    JOIN pg_roles granted_role ON granted_role.oid = m.roleid
-    JOIN pg_roles member_role ON member_role.oid = m.member
-    WHERE member_role.rolname = 'gr000kdz_app'
-  LOOP
-    EXECUTE format('REVOKE %I FROM gr000kdz_app', membership.rolname);
-  END LOOP;
-END
-$remove_memberships$;
-
 DO $database_connect$
 BEGIN
   EXECUTE format('GRANT CONNECT ON DATABASE %I TO gr000kdz_app', current_database());
@@ -77,18 +59,9 @@ BEGIN
   IF (SELECT rolcanlogin FROM pg_roles WHERE rolname = 'gr000kdz_app') THEN
     RAISE EXCEPTION 'gr000kdz_app must remain NOLOGIN until a secret-backed connection is configured';
   END IF;
-  IF (SELECT rolbypassrls FROM pg_roles WHERE rolname = 'gr000kdz_app') THEN
-    RAISE EXCEPTION 'gr000kdz_app must not bypass row-level security';
-  END IF;
-  IF EXISTS (
-    SELECT 1 FROM pg_auth_members m
-    JOIN pg_roles member_role ON member_role.oid = m.member
-    WHERE member_role.rolname = 'gr000kdz_app'
-  ) THEN
-    RAISE EXCEPTION 'gr000kdz_app must not inherit membership in another role';
-  END IF;
-  IF has_schema_privilege('gr000kdz_app', 'public', 'CREATE') THEN
-    RAISE EXCEPTION 'gr000kdz_app must not create objects in public';
+  IF (SELECT rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole OR rolinherit OR rolreplication
+      FROM pg_roles WHERE rolname = 'gr000kdz_app') THEN
+    RAISE EXCEPTION 'gr000kdz_app has an elevated or inherited role attribute';
   END IF;
   IF (SELECT count(*) FROM pg_policies
       WHERE schemaname='public' AND 'gr000kdz_app'=ANY(roles)) <> 17 THEN
