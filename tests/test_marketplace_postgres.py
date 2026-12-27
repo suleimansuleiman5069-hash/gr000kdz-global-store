@@ -78,6 +78,28 @@ async def test_marketplace_migrations_create_core_tables_and_supplier_constraint
             )
             assert rls.scalar_one() is True
 
+            indexes = await connection.execute(
+                text(
+                    """
+                    SELECT indexname
+                    FROM pg_indexes
+                    WHERE schemaname = 'public'
+                      AND indexname IN (
+                        'ix_digital_delivery_telegram_id',
+                        'ix_referrals_first_purchase_order_id',
+                        'ix_reward_redemptions_order_id'
+                      )
+                    """
+                )
+            )
+            assert {
+                row[0] for row in indexes.all()
+            } == {
+                "ix_digital_delivery_telegram_id",
+                "ix_referrals_first_purchase_order_id",
+                "ix_reward_redemptions_order_id",
+            }
+
             order_rls = await connection.execute(
                 text(
                     """
@@ -88,5 +110,81 @@ async def test_marketplace_migrations_create_core_tables_and_supplier_constraint
                 )
             )
             assert order_rls.scalar_one() is True
+
+            service_role_exists = await connection.execute(
+                text("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role')")
+            )
+            if service_role_exists.scalar_one():
+                privileges = await connection.execute(
+                    text(
+                        """
+                        SELECT c.relname,
+                          has_table_privilege('service_role',c.oid,'UPDATE') AS can_update,
+                          has_table_privilege('service_role',c.oid,'DELETE') AS can_delete
+                        FROM pg_class c
+                        JOIN pg_namespace n ON n.oid=c.relnamespace
+                        WHERE n.nspname='public'
+                          AND c.relname IN (
+                            'audit_events','digital_assets','digital_delivery_outbox',
+                            'idempotency_records','ledger_accounts','ledger_entries',
+                            'ledger_transactions','loyalty_ledger_entries',
+                            'loyalty_monthly_notices','orders','products','referrals',
+                            'reward_redemptions','agent_applications','suppliers','telegram_users'
+                          )
+                        """
+                    )
+                )
+                privilege_map = {
+                    row[0]: {"update": row[1], "delete": row[2]}
+                    for row in privileges.all()
+                }
+                assert privilege_map
+                assert all(not item["delete"] for item in privilege_map.values())
+                for append_only in (
+                    "audit_events",
+                    "ledger_accounts",
+                    "ledger_entries",
+                    "ledger_transactions",
+                    "loyalty_ledger_entries",
+                ):
+                    assert privilege_map[append_only]["update"] is False
+
+            app_role_exists = await connection.execute(
+                text("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='gr000kdz_app')")
+            )
+            if app_role_exists.scalar_one():
+                app_role_privileges = await connection.execute(
+                    text(
+                        """
+                        SELECT c.relname,
+                          has_table_privilege('gr000kdz_app',c.oid,'UPDATE') AS can_update,
+                          has_table_privilege('gr000kdz_app',c.oid,'DELETE') AS can_delete
+                        FROM pg_class c
+                        JOIN pg_namespace n ON n.oid=c.relnamespace
+                        WHERE n.nspname='public'
+                          AND c.relname IN (
+                            'audit_events','digital_assets','digital_delivery_outbox',
+                            'idempotency_records','ledger_accounts','ledger_entries',
+                            'ledger_transactions','loyalty_ledger_entries',
+                            'loyalty_monthly_notices','orders','products','referrals',
+                            'reward_redemptions','agent_applications','suppliers','telegram_users'
+                          )
+                        """
+                    )
+                )
+                app_privilege_map = {
+                    row[0]: {"update": row[1], "delete": row[2]}
+                    for row in app_role_privileges.all()
+                }
+                assert len(app_privilege_map) == 16
+                assert all(not item["delete"] for item in app_privilege_map.values())
+                for append_only in (
+                    "audit_events",
+                    "ledger_accounts",
+                    "ledger_entries",
+                    "ledger_transactions",
+                    "loyalty_ledger_entries",
+                ):
+                    assert app_privilege_map[append_only]["update"] is False
     finally:
         await engine.dispose()

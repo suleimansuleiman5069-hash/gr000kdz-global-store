@@ -329,3 +329,30 @@ async def test_ledger_dry_run_checks_registered_accounts_without_posting(db_sess
     with pytest.raises(HTTPException) as error:
         await validate_ledger(invalid, db_session)
     assert error.value.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_ledger_posting_uses_savepoint_inside_existing_domain_transaction(db_session):
+    await db_session.scalar(select(1))
+    assert db_session.in_transaction()
+
+    posted = await post_ledger_transaction(
+        db_session,
+        idempotency_key="ledger-nested-transaction-test-0001",
+        lines=[
+            LedgerLine("cash", debit_minor=640, currency="USD"),
+            LedgerLine("sales", credit_minor=640, currency="USD"),
+        ],
+        description="Nested transaction integration test",
+    )
+    transaction_id = uuid.UUID(posted["transaction_id"])
+
+    assert db_session.in_transaction()
+    await db_session.rollback()
+
+    persisted_count = await db_session.scalar(
+        select(func.count()).select_from(LedgerTransaction).where(
+            LedgerTransaction.id == transaction_id
+        )
+    )
+    assert persisted_count == 0

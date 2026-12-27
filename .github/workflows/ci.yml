@@ -27,6 +27,15 @@ jobs:
         run: pytest -q
       - name: Python dependency vulnerability audit
         run: pip-audit --skip-editable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate Cloudflare Worker types
+        run: |
+          npm install --no-audit --no-fund
+          npm run typecheck:cloudflare
+      - name: Build production API container
+        run: docker build --pull -t gr000kdz-global-store-api:ci .
 
   ledger-integration:
     runs-on: ubuntu-latest
@@ -58,11 +67,24 @@ jobs:
       - name: Apply isolated test database migrations
         run: alembic upgrade head
       - name: Verify PostgreSQL ledger atomicity and integrity
-        run: pytest -q tests/test_ledger_postgres.py tests/test_telegram_users.py tests/test_telegram_order_postgres.py tests/test_marketplace_postgres.py
+        run: pytest -q tests/test_ledger_postgres.py tests/test_telegram_users.py tests/test_telegram_order_postgres.py tests/test_marketplace_postgres.py tests/test_loyalty_postgres.py tests/test_loyalty_notifications_postgres.py tests/test_digital_delivery_postgres.py
       - name: Create isolated Supabase migration test database
         run: |
           PGPASSWORD=postgres psql -h localhost -U postgres -d postgres \
             -v ON_ERROR_STOP=1 -c "CREATE DATABASE gr000kdz_supabase_test"
+      - name: Create Supabase API roles in isolated migration database
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 -c "
+              DO \$\$
+              BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN EXECUTE 'CREATE ROLE anon NOLOGIN'; END IF;
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN EXECUTE 'CREATE ROLE authenticated NOLOGIN'; END IF;
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN EXECUTE 'CREATE ROLE service_role NOLOGIN'; END IF;
+              END
+              \$\$;
+            "
       - name: Apply existing Alembic baseline to isolated Supabase test database
         run: |
           DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/gr000kdz_supabase_test \
@@ -109,10 +131,79 @@ jobs:
             "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
             -v ON_ERROR_STOP=1 \
             -f supabase/migrations/20261226173000_telegram_order_identity.sql
+      - name: Apply referral and loyalty schema migration on isolated PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261226190000_referrals_loyalty_vip.sql
+      - name: Apply loyalty and delivery performance indexes on isolated PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261226193000_loyalty_delivery_indexes.sql
+      - name: Apply ledger account index on isolated PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261226194000_ledger_account_index.sql
+      - name: Apply least-privilege grants on isolated PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261226200000_privilege_hardening.sql
+      - name: Apply monthly loyalty lookup index on isolated PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261226203000_loyalty_cycle_month_index.sql
+      - name: Apply reviewed monthly notice retry migration on isolated PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261226210000_monthly_notice_reviewed_retry.sql
+      - name: Apply monthly notice attempt timestamp migration on isolated PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261226211000_monthly_notice_attempt_timestamp.sql
+      - name: Apply digital delivery attempt timestamp migration on isolated PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261226212000_digital_delivery_attempt_timestamp.sql
+      - name: Provision ephemeral application login for isolated PostgreSQL tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_ROLE_PASSWORD="$(openssl rand -hex 32)"
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -v app_password="$APP_ROLE_PASSWORD" <<'SQL'
+          CREATE ROLE gr000kdz_app
+            LOGIN PASSWORD :'app_password'
+            NOSUPERUSER NOCREATEDB NOCREATEROLE
+            NOINHERIT NOREPLICATION NOBYPASSRLS;
+          SQL
+          unset APP_ROLE_PASSWORD
+      - name: Verify dedicated application role grants on isolated PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/manual/create_gr000kdz_app_role.sql
       - name: Verify production SQL migration behavior
         env:
           TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/gr000kdz_supabase_test
-        run: pytest -q tests/test_ledger_postgres.py tests/test_telegram_order_postgres.py tests/test_marketplace_postgres.py
+        run: pytest -q tests/test_ledger_postgres.py tests/test_telegram_order_postgres.py tests/test_marketplace_postgres.py tests/test_loyalty_postgres.py tests/test_loyalty_notifications_postgres.py tests/test_digital_delivery_postgres.py
 
   security-hygiene:
     runs-on: ubuntu-latest
@@ -122,7 +213,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          targets=(app tests migrations)
+          targets=(app tests migrations supabase)
           if [[ ! -d app ]]; then
             echo "app directory missing"
             exit 1
@@ -131,4 +222,17 @@ jobs:
             echo "Potential live secret material found in application paths"
             exit 1
           fi
-          echo "No high-confidence live secret patterns in app/tests/migrations"
+          if grep -RInF 'REPLACE_WITH_LOCALLY_GENERATED_32_PLUS_CHARACTER_PASSWORD' supabase; then
+            echo "Potential hard-coded database credential found"
+            exit 1
+          fi
+          echo "No high-confidence live secrets or hard-coded database credentials in application, migration, and Supabase paths"
+
+  deploy-production:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs:
+      - test
+      - ledger-integration
+      - security-hygiene
+    uses: ./.github/workflows/production-deploy.yml
+    secrets: inherit

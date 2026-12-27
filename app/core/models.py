@@ -14,6 +14,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -68,6 +69,7 @@ class LedgerTransaction(Base):
 
 class LedgerEntry(Base):
     __tablename__ = "ledger_entries"
+    __table_args__ = (Index("ix_ledger_entries_account_code", "account_code"),)
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     transaction_id: Mapped[uuid.UUID] = mapped_column(
@@ -150,7 +152,7 @@ class Order(Base):
         CheckConstraint("currency ~ '^[A-Z]{3}$'", name="orders_currency_ck"),
         CheckConstraint("destination_country ~ '^[A-Z]{2}$'", name="orders_country_ck"),
         CheckConstraint(
-            "status IN ('CREATED','PRICE_VALIDATED','PAYMENT_PENDING','PAYMENT_CONFIRMED','SUPPLIER_SUBMITTED','PROCESSING','COMPLETED','FAILED','REFUND_PENDING','REFUNDED')",
+            "status IN ('CREATED','PRICE_VALIDATED','PAYMENT_PENDING','PAYMENT_CONFIRMED','DIGITAL_DELIVERY_PENDING','SUPPLIER_SUBMITTED','PROCESSING','COMPLETED','FAILED','REFUND_PENDING','REFUNDED')",
             name="orders_guardian_status_ck",
         ),
         CheckConstraint(
@@ -208,9 +210,31 @@ class DigitalAsset(Base):
 
 class TelegramUser(Base):
     __tablename__ = "telegram_users"
+    __table_args__ = (
+        CheckConstraint("vip_level BETWEEN 0 AND 3", name="telegram_users_vip_level_ck"),
+        CheckConstraint(
+            "agent_status IN ('none','pending','approved','rejected')",
+            name="telegram_users_agent_status_ck",
+        ),
+        Index(
+            "uq_telegram_users_referral_code",
+            "referral_code",
+            unique=True,
+            postgresql_where=text("referral_code IS NOT NULL"),
+        ),
+    )
 
     telegram_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     username: Mapped[str | None] = mapped_column(String(64))
+    referral_code: Mapped[str | None] = mapped_column(String(24))
+    referred_by_telegram_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("telegram_users.telegram_id", ondelete="RESTRICT")
+    )
+    vip_level: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    vip_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    agent_status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="none", server_default="none"
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -271,3 +295,193 @@ class SupplierOffer(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+
+class Referral(Base):
+    __tablename__ = "referrals"
+    __table_args__ = (
+        UniqueConstraint("referred_telegram_id", name="uq_referrals_referred_user"),
+        CheckConstraint(
+            "status IN ('pending','qualified','rejected')",
+            name="referrals_status_ck",
+        ),
+        CheckConstraint(
+            "referrer_telegram_id <> referred_telegram_id",
+            name="referrals_not_self_ck",
+        ),
+        Index(
+            "ix_referrals_first_purchase_order_id",
+            "first_purchase_order_id",
+            postgresql_where=text("first_purchase_order_id IS NOT NULL"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    referrer_telegram_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("telegram_users.telegram_id", ondelete="RESTRICT"), nullable=False
+    )
+    referred_telegram_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("telegram_users.telegram_id", ondelete="RESTRICT"), nullable=False
+    )
+    referral_code: Mapped[str] = mapped_column(String(24), nullable=False)
+    x_follow_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    x_verification_reference: Mapped[str | None] = mapped_column(String(255))
+    facebook_follow_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    facebook_verification_reference: Mapped[str | None] = mapped_column(String(255))
+    first_purchase_order_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("orders.id", ondelete="RESTRICT")
+    )
+    first_purchase_is_wholesale: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    reward_points: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    qualified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class LoyaltyLedgerEntry(Base):
+    __tablename__ = "loyalty_ledger_entries"
+    __table_args__ = (
+        CheckConstraint("points_delta <> 0", name="loyalty_points_nonzero_ck"),
+        CheckConstraint("status = 'posted'", name="loyalty_entry_posted_only_ck"),
+        CheckConstraint(
+            "cycle_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'",
+            name="loyalty_cycle_month_format_ck",
+        ),
+        UniqueConstraint("idempotency_key", name="uq_loyalty_entry_idempotency"),
+        Index("ix_loyalty_entries_user_created", "telegram_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    telegram_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("telegram_users.telegram_id", ondelete="RESTRICT"), nullable=False
+    )
+    points_delta: Mapped[int] = mapped_column(Integer, nullable=False)
+    cycle_month: Mapped[str] = mapped_column(
+        String(7),
+        nullable=False,
+        server_default=func.to_char(func.timezone("UTC", func.now()), "YYYY-MM"),
+    )
+    entry_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="posted")
+    idempotency_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    reference_type: Mapped[str | None] = mapped_column(String(32))
+    reference_id: Mapped[str | None] = mapped_column(String(128))
+    entry_metadata: Mapped[dict] = mapped_column("metadata", JSONB, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class RewardRedemption(Base):
+    __tablename__ = "reward_redemptions"
+    __table_args__ = (
+        CheckConstraint("points > 0", name="reward_redemptions_positive_points_ck"),
+        CheckConstraint("amount_minor > 0", name="reward_redemptions_positive_amount_ck"),
+        CheckConstraint(
+            "reward_type IN ('discount','programming_credit','usdt')",
+            name="reward_redemptions_type_ck",
+        ),
+        CheckConstraint(
+            "status IN ('pending','approved','rejected','fulfilled','cancelled')",
+            name="reward_redemptions_status_ck",
+        ),
+        UniqueConstraint("idempotency_key", name="uq_reward_redemption_idempotency"),
+        Index("ix_reward_redemptions_user_created", "telegram_id", "created_at"),
+        Index(
+            "ix_reward_redemptions_order_id",
+            "order_id",
+            postgresql_where=text("order_id IS NOT NULL"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    telegram_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("telegram_users.telegram_id", ondelete="RESTRICT"), nullable=False
+    )
+    order_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("orders.id", ondelete="RESTRICT")
+    )
+    reward_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    points: Mapped[int] = mapped_column(Integer, nullable=False)
+    amount_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    currency: Mapped[str] = mapped_column(String(4), nullable=False, default="USD")
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    idempotency_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    redemption_metadata: Mapped[dict] = mapped_column("metadata", JSONB, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AgentApplication(Base):
+    __tablename__ = "agent_applications"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending','approved','rejected')",
+            name="agent_applications_status_ck",
+        ),
+        UniqueConstraint("telegram_id", name="uq_agent_applications_telegram_user"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    telegram_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("telegram_users.telegram_id", ondelete="RESTRICT"), nullable=False
+    )
+    application_note: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class DigitalDeliveryOutbox(Base):
+    __tablename__ = "digital_delivery_outbox"
+    __table_args__ = (
+        UniqueConstraint("order_id", name="uq_digital_delivery_order"),
+        CheckConstraint(
+            "status IN ('pending','sending','sent','failed')",
+            name="digital_delivery_status_ck",
+        ),
+        CheckConstraint("attempts >= 0", name="digital_delivery_attempts_ck"),
+        Index("ix_digital_delivery_status_created", "status", "created_at"),
+        Index("ix_digital_delivery_telegram_id", "telegram_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    order_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("orders.id", ondelete="RESTRICT"), nullable=False
+    )
+    telegram_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("telegram_users.telegram_id", ondelete="RESTRICT"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    last_error: Mapped[str | None] = mapped_column(String(255))
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class LoyaltyMonthlyNotice(Base):
+    __tablename__ = "loyalty_monthly_notices"
+    __table_args__ = (
+        UniqueConstraint("telegram_id", "cycle_month", name="uq_loyalty_monthly_notice_user_cycle"),
+        CheckConstraint("points_snapshot > 0", name="loyalty_notice_positive_points_ck"),
+        CheckConstraint(
+            "status IN ('sending','sent','failed','retry_pending')",
+            name="loyalty_notice_status_ck",
+        ),
+        CheckConstraint(
+            "cycle_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'",
+            name="loyalty_notice_cycle_month_format_ck",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    telegram_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("telegram_users.telegram_id", ondelete="RESTRICT"), nullable=False
+    )
+    cycle_month: Mapped[str] = mapped_column(String(7), nullable=False)
+    points_snapshot: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="sending")
+    last_error: Mapped[str | None] = mapped_column(String(255))
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

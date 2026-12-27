@@ -10,7 +10,7 @@ def test_health() -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert body["version"] == "0.5.0"
+    assert body["version"] == "0.7.0"
 
 
 def test_ready_fails_closed_without_database() -> None:
@@ -33,10 +33,12 @@ def test_pricing_endpoint() -> None:
     assert response.json()["profit_measure"] == "gross_margin_on_sell_price"
 
 
-def test_payment_is_not_activated() -> None:
-    response = client.post("/payments/checkout")
-    assert response.status_code == 501
-    assert response.json()["detail"]
+def test_payment_invoice_requires_admin_authentication() -> None:
+    response = client.post(
+        "/payments/invoice",
+        json={"order_id": "00000000-0000-4000-8000-000000000001"},
+    )
+    assert response.status_code == 503
 
 
 def test_shipping_is_not_activated() -> None:
@@ -46,7 +48,7 @@ def test_shipping_is_not_activated() -> None:
 
 def test_supplier_admin_api_fails_closed_without_admin_secret() -> None:
     response = client.get("/suppliers")
-    assert response.status_code == 503
+    assert response.status_code == 404
 
 
 def test_order_creation_requires_admin_authentication() -> None:
@@ -78,12 +80,12 @@ def test_ledger_posting_requires_admin_authentication() -> None:
 
 def test_supplier_offer_registry_is_admin_only() -> None:
     response = client.post("/suppliers/offers", json={})
-    assert response.status_code == 503
+    assert response.status_code == 404
 
 
 def test_supplier_activation_is_admin_only() -> None:
     response = client.put("/suppliers/SUP-01/activate", json={"activation_confirmed": True})
-    assert response.status_code == 503
+    assert response.status_code == 404
 
 
 
@@ -98,7 +100,7 @@ def test_supplier_deactivation_is_admin_only() -> None:
         "/suppliers/SUP-01/deactivate",
         json={"deactivation_confirmed": True, "reason": "contract review"},
     )
-    assert response.status_code == 503
+    assert response.status_code == 404
 
 
 def test_supplier_offer_disable_is_admin_only() -> None:
@@ -106,4 +108,9 @@ def test_supplier_offer_disable_is_admin_only() -> None:
         "/suppliers/offers/00000000-0000-0000-0000-000000000001/disable",
         json={"disable_confirmed": True, "reason": "supplier quality issue"},
     )
+    assert response.status_code == 404
+
+
+def test_refund_reconciliation_queue_requires_admin_authentication() -> None:
+    response = client.get("/payments/admin/refunds")
     assert response.status_code == 503

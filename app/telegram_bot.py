@@ -15,6 +15,7 @@ from app.modules.orders.telegram_service import (
     TelegramOrderConflict,
     TelegramProductUnavailable,
     create_telegram_unpaid_order,
+    get_telegram_order_detail,
 )
 from app.modules.products.service import (
     customer_product_type,
@@ -25,6 +26,14 @@ from app.modules.products.service import (
     PRODUCT_TYPES,
 )
 from app.modules.users.service import upsert_telegram_user
+from app.modules.loyalty.service import (
+    ensure_referral_code,
+    loyalty_summary,
+    register_referral,
+    request_redemption,
+    submit_agent_application,
+)
+from app.modules.payments.service import create_invoice_for_order
 from app.telegram_ui import (
     PAGE_SIZE,
     account_profile_text,
@@ -40,14 +49,32 @@ from app.telegram_ui import (
     product_detail_text,
     product_list_keyboard,
     order_history_text,
+    order_history_keyboard,
+    order_created_keyboard,
+    order_detail_keyboard,
+    order_detail_text,
+    rewards_text,
+    rewards_keyboard,
+    invoice_link_keyboard,
     tr,
 )
 
 dp = Dispatcher()
+logger = logging.getLogger(__name__)
 
 
 def _country_from_token(token: str) -> str | None:
-    return None if token == "WW" else normalize_country_code(token)
+    return normalize_country_code(token)
+
+
+def _payments_label(language: str) -> str:
+    labels = {
+        "en": ("configured", "disabled"),
+        "ar": ("مهيأ", "معطل"),
+        "fr": ("configuré", "désactivé"),
+    }
+    configured, disabled = labels.get(language, labels["en"])
+    return configured if settings.payments_ready else disabled
 
 
 async def _published_categories(destination_country: str | None = None) -> list[str]:
@@ -91,6 +118,11 @@ async def start(message: Message) -> None:
     if telegram_user is None:
         return
     factory = get_session_factory()
+    start_payload = ""
+    if message.text:
+        parts = message.text.split(maxsplit=1)
+        if len(parts) == 2:
+            start_payload = parts[1].strip()
     async with factory() as session:
         async with session.begin():
             await upsert_telegram_user(
@@ -98,6 +130,13 @@ async def start(message: Message) -> None:
                 telegram_id=telegram_user.id,
                 username=telegram_user.username,
             )
+            await ensure_referral_code(session, telegram_user.id)
+            if start_payload.startswith("ref_"):
+                await register_referral(
+                    session,
+                    referred_telegram_id=telegram_user.id,
+                    referral_code=start_payload[4:],
+                )
     language = language_for(telegram_user.language_code)
     await message.answer(
         tr(language, "welcome"),
@@ -316,7 +355,11 @@ async def create_telegram_order(callback: CallbackQuery) -> None:
                 status=order["status"],
                 amount=format_minor_units(order["amount_minor"]),
                 currency=order["currency"],
-            )
+            ),
+            reply_markup=order_created_keyboard(
+                order["id"], order["status"], language,
+                payment_available=settings.payments_ready,
+            ),
         )
 
 
@@ -335,8 +378,194 @@ async def menu_orders(callback: CallbackQuery) -> None:
     if callback.message is not None:
         await callback.message.edit_text(
             order_history_text(orders, language),
+            reply_markup=order_history_keyboard(orders, language),
+        )
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "menu:home")
+async def menu_home(callback: CallbackQuery) -> None:
+    language = language_for(callback.from_user.language_code)
+    if callback.message is not None:
+        await callback.message.edit_text(
+            tr(language, "welcome"),
             reply_markup=main_menu_keyboard(language),
         )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("orderview:"))
+async def order_detail(callback: CallbackQuery) -> None:
+    language = language_for(callback.from_user.language_code)
+    try:
+        order_id = UUID((callback.data or "").split(":", maxsplit=1)[1])
+    except (ValueError, IndexError):
+        await callback.answer(tr(language, "order_not_found"), show_alert=True)
+        return
+
+    factory = get_session_factory()
+    async with factory() as session:
+        async with session.begin():
+            order = await get_telegram_order_detail(
+                session, telegram_id=callback.from_user.id, order_id=order_id
+            )
+            summary = await loyalty_summary(session, callback.from_user.id) if order else None
+
+    if order is None:
+        await callback.answer(tr(language, "order_not_found"), show_alert=True)
+        return
+    invoice_state = order.get("invoice_creation_state")
+    payment_available = (
+        settings.payments_ready
+        and order["payment_status"] in ("unpaid", "pending")
+        and invoice_state not in ("creating", "unknown")
+    )
+    discount_available = (
+        bool(summary and summary["points"] > 0)
+        and order["payment_status"] in ("unpaid", "pending")
+        and invoice_state not in ("creating", "unknown", "ready")
+        and order["amount_minor"] > 500
+    )
+    if callback.message is not None:
+        await callback.message.edit_text(
+            order_detail_text(order, language),
+            reply_markup=order_detail_keyboard(
+                language,
+                order_id=str(order_id),
+                payment_available=payment_available,
+                discount_available=discount_available,
+            ),
+        )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("payorder:"))
+async def pay_order(callback: CallbackQuery) -> None:
+    language = language_for(callback.from_user.language_code)
+    try:
+        order_id = UUID((callback.data or "").split(":", maxsplit=1)[1])
+    except (ValueError, IndexError):
+        await callback.answer(tr(language, "invoice_error"), show_alert=True)
+        return
+    if not settings.payments_ready:
+        await callback.answer(tr(language, "invoice_error"), show_alert=True)
+        return
+    await callback.answer()
+    factory = get_session_factory()
+    try:
+        async with factory() as session:
+            invoice = await create_invoice_for_order(
+                session, order_id=order_id, telegram_id=callback.from_user.id
+            )
+    except Exception:
+        logger.exception("Telegram checkout failed for customer order")
+        if callback.message is not None:
+            await callback.message.answer(tr(language, "invoice_error"))
+        return
+    if callback.message is not None:
+        await callback.message.answer(
+            f"Order {str(order_id)[:8]} · {invoice['payment_status']}",
+            reply_markup=invoice_link_keyboard(invoice["invoice_url"], language),
+        )
+
+
+@dp.callback_query(F.data == "menu:rewards")
+async def menu_rewards(callback: CallbackQuery) -> None:
+    language = language_for(callback.from_user.language_code)
+    factory = get_session_factory()
+    async with factory() as session:
+        async with session.begin():
+            summary = await loyalty_summary(session, callback.from_user.id)
+    if callback.message is not None:
+        await callback.message.edit_text(
+            rewards_text(summary, language),
+            reply_markup=rewards_keyboard(language),
+        )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.in_({"reward:credit", "reward:usdt"}))
+async def redeem_reward(callback: CallbackQuery) -> None:
+    language = language_for(callback.from_user.language_code)
+    reward_type = "programming_credit" if callback.data == "reward:credit" else "usdt"
+    factory = get_session_factory()
+    try:
+        async with factory() as session:
+            async with session.begin():
+                summary = await loyalty_summary(session, callback.from_user.id)
+                points = summary["points"]
+                if points <= 0 or (reward_type == "usdt" and points < 30):
+                    raise ValueError("insufficient_points")
+                await request_redemption(
+                    session,
+                    telegram_id=callback.from_user.id,
+                    reward_type=reward_type,
+                    points=points,
+                    idempotency_key=f"telegram:{callback.from_user.id}:{callback.id}",
+                )
+    except ValueError:
+        await callback.answer(tr(language, "redemption_failed"), show_alert=True)
+        return
+    if callback.message is not None:
+        await callback.message.answer(tr(language, "redemption_submitted"))
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("redeemdiscount:"))
+async def redeem_order_discount(callback: CallbackQuery) -> None:
+    language = language_for(callback.from_user.language_code)
+    try:
+        order_id = UUID((callback.data or "").split(":", maxsplit=1)[1])
+    except (ValueError, IndexError):
+        await callback.answer(tr(language, "redemption_failed"), show_alert=True)
+        return
+    factory = get_session_factory()
+    try:
+        async with factory() as session:
+            async with session.begin():
+                order = await session.scalar(
+                    select(Order).where(
+                        Order.id == order_id,
+                        Order.telegram_id == callback.from_user.id,
+                    )
+                )
+                summary = await loyalty_summary(session, callback.from_user.id)
+                if order is None:
+                    raise ValueError("order_not_found")
+                max_points = max(0, (order.amount_minor - 500) // 150)
+                points = min(summary["points"], max_points)
+                if points <= 0:
+                    raise ValueError("no_discount_available")
+                await request_redemption(
+                    session,
+                    telegram_id=callback.from_user.id,
+                    reward_type="discount",
+                    points=points,
+                    idempotency_key=f"telegram:{callback.from_user.id}:{callback.id}",
+                    order_id=order_id,
+                )
+                new_total = order.amount_minor
+    except ValueError:
+        await callback.answer(tr(language, "redemption_failed"), show_alert=True)
+        return
+    if callback.message is not None:
+        await callback.message.answer(
+            tr(language, "discount_applied").format(
+                amount=format_minor_units(new_total), currency="USD"
+            )
+        )
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "agent:apply")
+async def apply_agent(callback: CallbackQuery) -> None:
+    language = language_for(callback.from_user.language_code)
+    factory = get_session_factory()
+    async with factory() as session:
+        async with session.begin():
+            await submit_agent_application(session, telegram_id=callback.from_user.id)
+    if callback.message is not None:
+        await callback.message.answer(tr(language, "agent_submitted"))
     await callback.answer()
 
 
@@ -370,7 +599,9 @@ async def menu_status(callback: CallbackQuery) -> None:
     language = language_for(callback.from_user.language_code)
     if callback.message is not None:
         await callback.message.edit_text(
-            tr(language, "status_text"),
+            tr(language, "status_text").format(
+                payments=_payments_label(language)
+            ),
             reply_markup=main_menu_keyboard(language),
         )
     await callback.answer()
@@ -391,7 +622,9 @@ async def menu_support(callback: CallbackQuery) -> None:
 async def status(message: Message) -> None:
     language = language_for(message.from_user.language_code if message.from_user else None)
     await message.answer(
-        tr(language, "status_text"),
+        tr(language, "status_text").format(
+            payments=_payments_label(language)
+        ),
         reply_markup=main_menu_keyboard(language),
     )
 

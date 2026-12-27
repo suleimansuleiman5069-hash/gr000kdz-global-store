@@ -1,4 +1,6 @@
 from collections.abc import AsyncGenerator
+import hashlib
+from pathlib import Path
 
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -72,4 +74,180 @@ async def database_is_ready() -> bool:
             await connection.execute(text("SELECT 1"))
         return True
     except (SQLAlchemyError, RuntimeError):
+        return False
+
+
+
+async def database_schema_is_ready() -> bool:
+    """Fail closed until Telegram, loyalty, and digital-delivery schema is present."""
+    query = text(
+        """
+        WITH required_tables(table_name) AS (
+          VALUES
+            ('products'), ('orders'), ('digital_assets'), ('telegram_users'),
+            ('referrals'), ('loyalty_ledger_entries'), ('reward_redemptions'),
+            ('agent_applications'), ('digital_delivery_outbox'), ('loyalty_monthly_notices')
+        ),
+        missing_tables AS (
+          SELECT 1
+          FROM required_tables r
+          LEFT JOIN information_schema.tables t
+            ON t.table_schema = 'public' AND t.table_name = r.table_name
+          WHERE t.table_name IS NULL
+        ),
+        required_columns(table_name, column_name) AS (
+          VALUES
+            ('orders', 'telegram_id'),
+            ('telegram_users', 'referral_code'),
+            ('telegram_users', 'referred_by_telegram_id'),
+            ('telegram_users', 'vip_level'),
+            ('telegram_users', 'vip_expires_at'),
+            ('telegram_users', 'agent_status'),
+            ('loyalty_ledger_entries', 'cycle_month'),
+            ('loyalty_monthly_notices', 'last_attempt_at'),
+            ('digital_delivery_outbox', 'last_attempt_at')
+        ),
+        missing_columns AS (
+          SELECT 1
+          FROM required_columns r
+          LEFT JOIN information_schema.columns c
+            ON c.table_schema = 'public'
+           AND c.table_name = r.table_name
+           AND c.column_name = r.column_name
+          WHERE c.column_name IS NULL
+        ),
+        missing_indexes AS (
+          SELECT 1
+          WHERE NOT EXISTS (
+            SELECT 1 FROM pg_indexes
+            WHERE schemaname = 'public'
+              AND indexname = 'ix_loyalty_entries_cycle_month_telegram_id'
+          )
+        )
+        SELECT
+          current_user = 'gr000kdz_app'
+          AND EXISTS (
+            SELECT 1
+            FROM pg_roles
+            WHERE rolname = current_user
+              AND rolcanlogin = true
+              AND rolsuper = false
+              AND rolcreatedb = false
+              AND rolcreaterole = false
+              AND rolinherit = false
+              AND rolbypassrls = false
+              AND rolreplication = false
+          )
+          AND NOT EXISTS (
+            SELECT 1
+            FROM pg_auth_members m
+            JOIN pg_roles member_role ON member_role.oid = m.member
+            WHERE member_role.rolname = current_user
+          )
+          AND NOT has_schema_privilege(current_user, 'public', 'CREATE')
+          AND NOT EXISTS (
+            SELECT 1
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public'
+              AND c.relkind = 'r'
+              AND c.relowner = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+          )
+          AND NOT EXISTS (SELECT 1 FROM missing_tables)
+          AND NOT EXISTS (SELECT 1 FROM missing_columns)
+          AND NOT EXISTS (SELECT 1 FROM missing_indexes)
+          AND (
+            SELECT count(*)
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public'
+              AND c.relkind = 'r'
+              AND c.relrowsecurity = true
+              AND c.relname = ANY(ARRAY[
+                'agent_applications', 'audit_events', 'digital_assets',
+                'digital_delivery_outbox', 'idempotency_records', 'ledger_accounts',
+                'ledger_entries', 'ledger_transactions', 'loyalty_ledger_entries',
+                'loyalty_monthly_notices', 'orders', 'products', 'referrals',
+                'reward_redemptions', 'suppliers', 'telegram_users'
+              ])
+          ) = 16
+          AND (
+            SELECT count(*)
+            FROM pg_policies
+            WHERE schemaname = 'public'
+              AND 'gr000kdz_app' = ANY(roles)
+          ) = 16
+          AND EXISTS (
+            SELECT 1
+            FROM public.digital_assets a
+            JOIN public.products p ON p.id = a.product_id
+            WHERE p.metadata->>'fulfillment_mode' = 'internal_digital'
+              AND a.quality_passed = true
+              AND a.rights_cleared = true
+              AND a.storage_path LIKE 'app/assets/digital/%'
+          )
+          AND NOT has_table_privilege(current_user, 'public.audit_events', 'UPDATE')
+          AND NOT has_table_privilege(current_user, 'public.audit_events', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.ledger_accounts', 'UPDATE')
+          AND NOT has_table_privilege(current_user, 'public.ledger_accounts', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.ledger_entries', 'UPDATE')
+          AND NOT has_table_privilege(current_user, 'public.ledger_entries', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.ledger_transactions', 'UPDATE')
+          AND NOT has_table_privilege(current_user, 'public.ledger_transactions', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.loyalty_ledger_entries', 'UPDATE')
+          AND NOT has_table_privilege(current_user, 'public.loyalty_ledger_entries', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.orders', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.products', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.digital_assets', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.digital_delivery_outbox', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.telegram_users', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.referrals', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.loyalty_ledger_entries', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.loyalty_monthly_notices', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.reward_redemptions', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.agent_applications', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.idempotency_records', 'DELETE')
+          AS ready
+        """
+    )
+    try:
+        async with get_engine().connect() as connection:
+            result = await connection.execute(query)
+            if not bool(result.scalar()):
+                return False
+
+            assets = (await connection.execute(text(
+                """
+                SELECT p.sku, a.storage_path, a.quality_passed, a.rights_cleared, a.content_hash
+                FROM public.products p
+                LEFT JOIN public.digital_assets a ON a.product_id = p.id
+                WHERE p.status = 'published'
+                  AND p.metadata->>'fulfillment_mode' = 'internal_digital'
+                ORDER BY p.sku
+                """
+            ))).all()
+            if not assets:
+                return False
+
+            repository_root = Path(__file__).resolve().parents[2]
+            for _sku, storage_path, quality_passed, rights_cleared, content_hash in assets:
+                if (
+                    not quality_passed
+                    or not rights_cleared
+                    or not isinstance(storage_path, str)
+                    or not storage_path.startswith("app/assets/digital/")
+                    or ".." in Path(storage_path).parts
+                ):
+                    return False
+                asset_path = (repository_root / storage_path).resolve()
+                if repository_root not in asset_path.parents or not asset_path.is_file():
+                    return False
+                asset_bytes = asset_path.read_bytes()
+                if not asset_bytes:
+                    return False
+                actual_hash = hashlib.sha256(asset_bytes).hexdigest()
+                if content_hash is not None and content_hash != actual_hash:
+                    return False
+            return True
+    except (SQLAlchemyError, RuntimeError, OSError, ValueError):
         return False

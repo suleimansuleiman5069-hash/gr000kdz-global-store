@@ -68,7 +68,8 @@ async def post_ledger_transaction(
     currency = lines[0].currency
     total_minor = sum(line.debit_minor for line in lines)
 
-    async with session.begin():
+    transaction_context = session.begin_nested() if session.in_transaction() else session.begin()
+    async with transaction_context:
         inserted = await session.execute(
             pg_insert(LedgerTransaction)
             .values(

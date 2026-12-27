@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.models import AuditEvent, Order
+from app.core.models import AuditEvent, DigitalDeliveryOutbox, Order
 from app.core.order_guardian import initial_order_states
 from app.modules.products.service import get_customer_product_by_id, normalize_country_code
 from app.modules.users.service import upsert_telegram_user
@@ -38,6 +38,78 @@ def _order_view(order: Order) -> dict:
         "amount_minor": order.amount_minor,
         "currency": order.currency,
         "created_at": order.created_at.isoformat() if order.created_at else None,
+    }
+
+
+async def get_telegram_order_detail(
+    session: AsyncSession,
+    *,
+    telegram_id: int,
+    order_id: UUID,
+) -> dict | None:
+    """Return only the authenticated customer's order and a sanitized timeline."""
+    order = await session.scalar(
+        select(Order).where(Order.id == order_id, Order.telegram_id == telegram_id)
+    )
+    if order is None:
+        return None
+
+    events = (await session.scalars(
+        select(AuditEvent)
+        .where(
+            AuditEvent.resource_type == "order",
+            AuditEvent.resource_id == str(order.id),
+            AuditEvent.action.in_(("order.created", "order.state.transitioned", "payment.confirmed")),
+        )
+        .order_by(AuditEvent.created_at.asc(), AuditEvent.id.asc())
+        .limit(20)
+    )).all()
+    status_order = {
+        "CREATED": 0, "PRICE_VALIDATED": 1, "PAYMENT_PENDING": 2,
+        "PAYMENT_CONFIRMED": 3, "DIGITAL_DELIVERY_PENDING": 4,
+        "SUPPLIER_SUBMITTED": 4, "PROCESSING": 5,
+        "COMPLETED": 6, "FAILED": 7, "REFUND_PENDING": 8, "REFUNDED": 9,
+    }
+    timeline = []
+    for event in events:
+        metadata = event.event_metadata if isinstance(event.event_metadata, dict) else {}
+        status = metadata.get("to_status") or metadata.get("status")
+        if event.action == "payment.confirmed":
+            status = "PAYMENT_CONFIRMED"
+        if isinstance(status, str):
+            sequence = metadata.get("sequence")
+            if not isinstance(sequence, int):
+                sequence = status_order.get(status, 1_000_000)
+            timeline.append({
+                "status": status,
+                "created_at": event.created_at.isoformat() if event.created_at else None,
+                "sequence": sequence,
+            })
+    timeline.sort(key=lambda item: (item["created_at"] or "", item["sequence"]))
+    deduplicated = []
+    seen_events = set()
+    for item in timeline:
+        fingerprint = (item["status"], item["created_at"])
+        if fingerprint in seen_events:
+            continue
+        seen_events.add(fingerprint)
+        item.pop("sequence", None)
+        deduplicated.append(item)
+    timeline = deduplicated
+    metadata = dict(order.order_metadata or {})
+    delivery = await session.scalar(
+        select(DigitalDeliveryOutbox).where(DigitalDeliveryOutbox.order_id == order.id)
+    )
+    delivery_status = (
+        delivery.status if delivery is not None
+        else "awaiting_payment" if order.payment_status != "confirmed"
+        else "manual_review"
+    )
+    return {
+        **_order_view(order),
+        "timeline": timeline,
+        "invoice_creation_state": metadata.get("invoice_creation_state"),
+        "delivery_status": delivery_status,
     }
 
 
@@ -102,7 +174,8 @@ async def create_telegram_unpaid_order(
             "payment_provider": None,
             "payment_enabled": False,
             "supplier_submission_enabled": False,
-            "fulfillment_enabled": False,
+            "fulfillment_mode": (product.product_metadata or {}).get("fulfillment_mode", "supplier"),
+            "fulfillment_enabled": (product.product_metadata or {}).get("fulfillment_mode") == "internal_digital",
         },
     )
 

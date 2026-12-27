@@ -9,7 +9,8 @@ Never commit secret values. Never print secret values in logs, CI output, or rep
 | Name | Required for | Notes |
 |------|----------------|-------|
 | `DATABASE_URL` | API + migrations | Prefer Supabase Postgres connection string with `postgresql+asyncpg://` |
-| `TELEGRAM_BOT_TOKEN` | Telegram bot process only | Bot identity; keep out of frontend |
+| `TELEGRAM_BOT_TOKEN` | Telegram Bot API | Server-side only; never expose to clients |
+| `TELEGRAM_WEBHOOK_SECRET` | Telegram webhook authentication | 32–256 characters; sent as the Telegram secret-token header |
 | `JWT_SIGNING_KEY` | Auth tokens if enabled | Must be long random; not the default |
 | `APP_ENV` | Runtime mode | `development` / `production` |
 | `MINIMUM_PROFIT_RATE` | Pricing | Non-secret config |
@@ -32,14 +33,50 @@ Never commit secret values. Never print secret values in logs, CI output, or rep
 
 ## Payments
 
-Payment provider secrets must **not** be added until explicit authorization and end-to-end verification. Endpoints remain HTTP 501.
+Payment provider secrets must **not** be added until explicit authorization and end-to-end verification. Checkout remains disabled unless `PAYMENTS_ENABLED` and a code-controlled double-entry posting gate are both satisfied. The code gate is hard-coded false until capture, delivery revenue recognition, provider refunds and reversing journals are integrated and tested. Provider secrets alone cannot activate checkout.
 
 ## GitHub Actions
 
-- `CI` does not consume secrets today (unit tests only).
+- `CI` does not consume production secrets. The production deploy workflow uses only the secrets required for the selected runtime.
 - `Secrets Probe` reports **presence booleans** only for the names above.
 - Do not create duplicate aliases for the same secret.
 
 ## How to set (operator)
 
 Repository → Settings → Secrets and variables → Actions → New repository secret.
+
+
+## Cloudflare production deployment
+
+| Name | Type | Purpose |
+|------|------|---------|
+| `CLOUDFLARE_API_TOKEN` | GitHub secret | Deploy Worker and Container, manage Durable Object binding |
+| `CLOUDFLARE_ACCOUNT_ID` | GitHub secret | Target Cloudflare account |
+| `DATABASE_URL` | GitHub secret | PostgreSQL async connection string |
+| `ADMIN_API_KEY` | GitHub secret | Internal admin API and scheduled maintenance authentication |
+| `PRODUCTION_API_BASE_URL` | GitHub environment variable (optional) | Override the workers.dev URL discovered from the deployment output |
+| `CORS_ALLOWED_ORIGINS` | GitHub environment variable (optional) | Exact trusted browser origins; leave empty for Telegram-only API |
+| `PAYMENTS_ENABLED` | GitHub environment variable | Defaults to `false`; remains false until provider approval and all payment controls are ready |
+
+The production workflow deploys the bot/API with checkout disabled by default. It requires `NOWPAYMENTS_API_KEY` and `NOWPAYMENTS_IPN_SECRET` only if `PAYMENTS_ENABLED=true`, configures the HTTPS IPN callback, and verifies the payment-status endpoint. Because the code-controlled ledger gate remains false, checkout remains unavailable and the release gate fails if someone tries to enable payments prematurely. A webhook secret is generated at deployment time if none is supplied.
+
+
+## Required database runtime role
+
+Do not use the Supabase `postgres` owner connection as the production API `DATABASE_URL`. The API readiness gate rejects a database role that can update/delete audit or ledger rows, or delete orders/products/assets/delivery records.
+
+1. Provision `gr000kdz_app` separately through a trusted PostgreSQL session using a unique password generated in a secret manager. The hardening script deliberately refuses to create a login or set a password.
+2. For interactive `psql`, securely prompt for the password and create the login:
+
+   ```sql
+   \\prompt -s app_role_password 'New application role password: '
+   CREATE ROLE gr000kdz_app LOGIN PASSWORD :'app_role_password'
+     NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+   \\unset app_role_password
+   ```
+
+   If the role already exists, rotate its password through the trusted PostgreSQL session. Never commit or share the password.
+3. Run `supabase/manual/create_gr000kdz_app_role.sql` in the Supabase SQL editor to apply RLS policies and least-privilege grants. The script fails closed if the login has not been provisioned.
+4. Verify the script output: `bypass_rls=false`, `policy_count=16`, and all privilege flags false.
+5. Set the GitHub production environment secret `DATABASE_URL` to the async PostgreSQL connection string for `gr000kdz_app` (not `postgres`).
+6. The app role has explicit SELECT/INSERT/UPDATE grants only where required; audit events and ledgers are append-only. It cannot run migrations; schema changes remain an administrative operation.

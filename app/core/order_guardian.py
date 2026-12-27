@@ -12,6 +12,7 @@ class OrderStatus(StrEnum):
     PRICE_VALIDATED = "PRICE_VALIDATED"
     PAYMENT_PENDING = "PAYMENT_PENDING"
     PAYMENT_CONFIRMED = "PAYMENT_CONFIRMED"
+    DIGITAL_DELIVERY_PENDING = "DIGITAL_DELIVERY_PENDING"
     SUPPLIER_SUBMITTED = "SUPPLIER_SUBMITTED"
     PROCESSING = "PROCESSING"
     COMPLETED = "COMPLETED"
@@ -31,9 +32,17 @@ class OrderTransitionAuthorizationError(PermissionError):
 _ALLOWED_TRANSITIONS: dict[OrderStatus, frozenset[OrderStatus]] = {
     OrderStatus.CREATED: frozenset({OrderStatus.PRICE_VALIDATED, OrderStatus.FAILED}),
     OrderStatus.PRICE_VALIDATED: frozenset({OrderStatus.PAYMENT_PENDING, OrderStatus.FAILED}),
-    OrderStatus.PAYMENT_PENDING: frozenset({OrderStatus.PAYMENT_CONFIRMED, OrderStatus.FAILED}),
+    OrderStatus.PAYMENT_PENDING: frozenset({OrderStatus.PAYMENT_CONFIRMED, OrderStatus.FAILED, OrderStatus.REFUND_PENDING}),
     OrderStatus.PAYMENT_CONFIRMED: frozenset(
-        {OrderStatus.SUPPLIER_SUBMITTED, OrderStatus.FAILED, OrderStatus.REFUND_PENDING}
+        {
+            OrderStatus.DIGITAL_DELIVERY_PENDING,
+            OrderStatus.SUPPLIER_SUBMITTED,
+            OrderStatus.FAILED,
+            OrderStatus.REFUND_PENDING,
+        }
+    ),
+    OrderStatus.DIGITAL_DELIVERY_PENDING: frozenset(
+        {OrderStatus.COMPLETED, OrderStatus.FAILED, OrderStatus.REFUND_PENDING}
     ),
     OrderStatus.SUPPLIER_SUBMITTED: frozenset(
         {OrderStatus.PROCESSING, OrderStatus.FAILED, OrderStatus.REFUND_PENDING}
@@ -43,7 +52,7 @@ _ALLOWED_TRANSITIONS: dict[OrderStatus, frozenset[OrderStatus]] = {
     ),
     OrderStatus.FAILED: frozenset({OrderStatus.REFUND_PENDING}),
     OrderStatus.REFUND_PENDING: frozenset({OrderStatus.REFUNDED}),
-    OrderStatus.COMPLETED: frozenset(),
+    OrderStatus.COMPLETED: frozenset({OrderStatus.REFUND_PENDING}),
     OrderStatus.REFUNDED: frozenset(),
 }
 
@@ -55,6 +64,7 @@ def validate_order_transition(
     payment_verified: bool = False,
     supplier_authorized: bool = False,
     completion_verified: bool = False,
+    digital_delivery_authorized: bool = False,
     refund_authorized: bool = False,
 ) -> OrderStatus:
     """Validate one transition and return its normalized target status.
@@ -76,6 +86,10 @@ def validate_order_transition(
     if target_status is OrderStatus.PAYMENT_CONFIRMED and not payment_verified:
         raise OrderTransitionAuthorizationError(
             "Payment confirmation requires verified provider evidence"
+        )
+    if target_status is OrderStatus.DIGITAL_DELIVERY_PENDING and not digital_delivery_authorized:
+        raise OrderTransitionAuthorizationError(
+            "Digital delivery requires an eligible verified asset and an authorized delivery record"
         )
     if target_status is OrderStatus.SUPPLIER_SUBMITTED and not supplier_authorized:
         raise OrderTransitionAuthorizationError(

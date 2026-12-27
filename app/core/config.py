@@ -2,12 +2,16 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+PAYMENT_LEDGER_POSTING_IMPLEMENTED: bool = False
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
 
     app_env: str = "development"
     database_url: str = ""
     telegram_bot_token: str | None = None
+    telegram_webhook_secret: str | None = None
     admin_api_key: str | None = None
     jwt_signing_key: str | None = None
     cors_allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
@@ -16,6 +20,7 @@ class Settings(BaseSettings):
 
     # Payments (NOWPayments)
     payments_enabled: bool = False
+    supplier_dispatch_enabled: bool = False
     nowpayments_api_key: str | None = None
     nowpayments_ipn_secret: str | None = None
     nowpayments_api_url: str = "https://api.nowpayments.io/v1"
@@ -26,17 +31,20 @@ class Settings(BaseSettings):
     @property
     def cors_origins(self) -> list[str]:
         origins = [origin.strip() for origin in self.cors_allowed_origins.split(",") if origin.strip()]
-        if self.app_env == "production" and (not origins or "*" in origins):
+        if self.app_env == "production" and "*" in origins:
             raise ValueError("Production CORS must contain exact trusted origins; wildcard is forbidden")
         return origins
 
     @property
     def payments_ready(self) -> bool:
-        """True only when payments are explicitly enabled and required secrets exist."""
+        """Fail closed until payment capture is wired to the double-entry ledger."""
         return bool(
             self.payments_enabled
+            and PAYMENT_LEDGER_POSTING_IMPLEMENTED
             and self.nowpayments_api_key
             and self.nowpayments_ipn_secret
+            and self.nowpayments_ipn_callback_url
+            and self.nowpayments_ipn_callback_url.startswith("https://")
         )
 
 

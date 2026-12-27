@@ -59,6 +59,11 @@ async def create_order(payload: OrderCreate, session: AsyncSession = Depends(get
             status_code=404,
             detail="Product not found or not verified for the destination country",
         )
+    if (product.product_metadata or {}).get("fulfillment_mode") == "internal_digital":
+        raise HTTPException(
+            status_code=409,
+            detail="Internal digital orders must be created through the official Telegram bot so delivery ownership is verified",
+        )
 
     initial_states = initial_order_states()
     order = Order(
