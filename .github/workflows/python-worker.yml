@@ -45,7 +45,5 @@ jobs:
         run: uv run ruff check src tests
       - name: Unit tests
         run: uv run pytest -q
-      - name: Python Worker dry-run build (informational)
-        continue-on-error: true
-        run: |
-          uv run pywrangler deploy --dry-run || echo "dry-run non-blocking until Hyperdrive + dedicated role are provisioned"
+      - name: Build Python Worker (required)
+        run: uv run pywrangler deploy --dry-run
