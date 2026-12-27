@@ -42,6 +42,7 @@ REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM gr000kdz_app;
 GRANT SELECT, INSERT ON public.audit_events,
   public.ledger_accounts, public.ledger_entries, public.ledger_transactions,
   public.loyalty_ledger_entries TO gr000kdz_app;
+GRANT SELECT ON public.supplier_offers TO gr000kdz_app;
 GRANT SELECT, INSERT, UPDATE ON public.digital_assets,
   public.digital_delivery_outbox, public.idempotency_records,
   public.loyalty_monthly_notices, public.orders, public.products,
@@ -70,6 +71,7 @@ BEGIN
     'referrals',
     'reward_redemptions',
     'agent_applications',
+    'supplier_offers',
     'suppliers',
     'telegram_users'
   ] LOOP
@@ -141,11 +143,15 @@ BEGIN
   IF (
     SELECT count(*) FROM pg_policies
     WHERE schemaname = 'public' AND 'gr000kdz_app' = ANY(roles)
-  ) <> 16 THEN
-    RAISE EXCEPTION 'Expected exactly 16 explicit application-role RLS policies';
+  ) <> 17 THEN
+    RAISE EXCEPTION 'Expected exactly 17 explicit application-role RLS policies';
   END IF;
 
-  IF has_table_privilege('gr000kdz_app','public.audit_events','UPDATE')
+  IF NOT has_table_privilege('gr000kdz_app','public.supplier_offers','SELECT')
+     OR has_table_privilege('gr000kdz_app','public.supplier_offers','INSERT')
+     OR has_table_privilege('gr000kdz_app','public.supplier_offers','UPDATE')
+     OR has_table_privilege('gr000kdz_app','public.supplier_offers','DELETE')
+     OR has_table_privilege('gr000kdz_app','public.audit_events','UPDATE')
      OR has_table_privilege('gr000kdz_app','public.audit_events','DELETE')
      OR has_table_privilege('gr000kdz_app','public.ledger_accounts','UPDATE')
      OR has_table_privilege('gr000kdz_app','public.ledger_accounts','DELETE')
@@ -169,12 +175,16 @@ BEGIN
   END IF;
 END $app_role_assertions$;
 
--- Verification: bypass_rls must be false, policy_count must be 16,
+-- Verification: bypass_rls must be false, policy_count must be 17,
 -- and every privilege flag below must be false.
 SELECT
   (SELECT rolbypassrls FROM pg_roles WHERE rolname = 'gr000kdz_app') AS bypass_rls,
   (SELECT count(*) FROM pg_policies
     WHERE schemaname = 'public' AND 'gr000kdz_app' = ANY(roles)) AS policy_count,
+  has_table_privilege('gr000kdz_app','public.supplier_offers','SELECT') AS supplier_offers_select,
+  has_table_privilege('gr000kdz_app','public.supplier_offers','INSERT') AS supplier_offers_insert,
+  has_table_privilege('gr000kdz_app','public.supplier_offers','UPDATE') AS supplier_offers_update,
+  has_table_privilege('gr000kdz_app','public.supplier_offers','DELETE') AS supplier_offers_delete,
   has_table_privilege('gr000kdz_app','public.audit_events','UPDATE') AS audit_update,
   has_table_privilege('gr000kdz_app','public.audit_events','DELETE') AS audit_delete,
   has_table_privilege('gr000kdz_app','public.ledger_accounts','UPDATE') AS ledger_accounts_update,
