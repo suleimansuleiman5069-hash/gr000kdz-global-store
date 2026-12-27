@@ -86,7 +86,7 @@ async def database_schema_is_ready() -> bool:
           VALUES
             ('products'), ('orders'), ('digital_assets'), ('telegram_users'),
             ('referrals'), ('loyalty_ledger_entries'), ('reward_redemptions'),
-            ('agent_applications'), ('digital_delivery_outbox'), ('loyalty_monthly_notices')
+            ('agent_applications'), ('digital_delivery_outbox'), ('loyalty_monthly_notices'), ('supplier_offers')
         ),
         missing_tables AS (
           SELECT 1
@@ -168,15 +168,15 @@ async def database_schema_is_ready() -> bool:
                 'digital_delivery_outbox', 'idempotency_records', 'ledger_accounts',
                 'ledger_entries', 'ledger_transactions', 'loyalty_ledger_entries',
                 'loyalty_monthly_notices', 'orders', 'products', 'referrals',
-                'reward_redemptions', 'suppliers', 'telegram_users'
+                'reward_redemptions', 'suppliers', 'telegram_users', 'supplier_offers'
               ])
-          ) = 16
+          ) = 17
           AND (
             SELECT count(*)
             FROM pg_policies
             WHERE schemaname = 'public'
               AND 'gr000kdz_app' = ANY(roles)
-          ) = 16
+          ) = 17
           AND EXISTS (
             SELECT 1
             FROM public.digital_assets a
@@ -207,6 +207,10 @@ async def database_schema_is_ready() -> bool:
           AND NOT has_table_privilege(current_user, 'public.reward_redemptions', 'DELETE')
           AND NOT has_table_privilege(current_user, 'public.agent_applications', 'DELETE')
           AND NOT has_table_privilege(current_user, 'public.idempotency_records', 'DELETE')
+          AND has_table_privilege(current_user, 'public.supplier_offers', 'SELECT')
+          AND NOT has_table_privilege(current_user, 'public.supplier_offers', 'INSERT')
+          AND NOT has_table_privilege(current_user, 'public.supplier_offers', 'UPDATE')
+          AND NOT has_table_privilege(current_user, 'public.supplier_offers', 'DELETE')
           AS ready
         """
     )
