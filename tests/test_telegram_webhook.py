@@ -68,6 +68,28 @@ def test_telegram_webhook_rejects_oversized_payload_before_dispatch(
     feed_update.assert_not_awaited()
 
 
+def test_telegram_webhook_caps_streamed_body_without_content_length(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "telegram_bot_token", "123456:synthetic-test-token")
+    monkeypatch.setattr(settings, "telegram_webhook_secret", "A" * 32)
+    feed_update = AsyncMock()
+    monkeypatch.setattr(telegram_router.dp, "feed_update", feed_update)
+
+    response = client.post(
+        "/webhooks/telegram",
+        content=iter([b" " * 1_048_577]),
+        headers={
+            "Content-Type": "application/json",
+            "Transfer-Encoding": "chunked",
+            "X-Telegram-Bot-Api-Secret-Token": "A" * 32,
+        },
+    )
+
+    assert response.status_code == 413
+    feed_update.assert_not_awaited()
+
+
 def test_telegram_webhook_rejects_non_json_content_type(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
