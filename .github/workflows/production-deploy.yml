@@ -102,6 +102,17 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --silent --show-error "$PRODUCTION_API_BASE_URL/health" >/dev/null
-          curl --fail --silent --show-error "$PRODUCTION_API_BASE_URL/ready" >/dev/null
+          READY_STATUS="$(curl --fail --silent --show-error "$PRODUCTION_API_BASE_URL/ready")"
+          echo "$READY_STATUS" | jq -e '
+            .status == "ready"
+            and .payments == "disabled"
+            and .shipping == "disabled"
+            and .supplier_dispatch == "paused"
+            and .digital_delivery == "disabled"
+          ' >/dev/null
           PAYMENT_STATUS="$(curl --fail --silent --show-error "$PRODUCTION_API_BASE_URL/payments/status")"
-          echo "$PAYMENT_STATUS" | jq -e '.status == "disabled" and .checkout == "disabled"' >/dev/null
+          echo "$PAYMENT_STATUS" | jq -e '
+            .status == "disabled"
+            and .checkout == "disabled"
+            and .payments_enabled == false
+          ' >/dev/null
