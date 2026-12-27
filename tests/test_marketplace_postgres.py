@@ -119,6 +119,7 @@ async def test_marketplace_migrations_create_core_tables_and_supplier_constraint
                     text(
                         """
                         SELECT c.relname,
+                          has_table_privilege('service_role',c.oid,'SELECT') AS can_select,
                           has_table_privilege('service_role',c.oid,'UPDATE') AS can_update,
                           has_table_privilege('service_role',c.oid,'DELETE') AS can_delete
                         FROM pg_class c
@@ -129,16 +130,17 @@ async def test_marketplace_migrations_create_core_tables_and_supplier_constraint
                             'idempotency_records','ledger_accounts','ledger_entries',
                             'ledger_transactions','loyalty_ledger_entries',
                             'loyalty_monthly_notices','orders','products','referrals',
-                            'reward_redemptions','agent_applications','suppliers','telegram_users'
+                            'reward_redemptions','agent_applications','supplier_offers','suppliers','telegram_users'
                           )
                         """
                     )
                 )
                 privilege_map = {
-                    row[0]: {"update": row[1], "delete": row[2]}
+                    row[0]: {"select": row[1], "update": row[2], "delete": row[3]}
                     for row in privileges.all()
                 }
                 assert privilege_map
+                assert all(item["select"] for item in privilege_map.values())
                 assert all(not item["delete"] for item in privilege_map.values())
                 for append_only in (
                     "audit_events",
@@ -157,6 +159,7 @@ async def test_marketplace_migrations_create_core_tables_and_supplier_constraint
                     text(
                         """
                         SELECT c.relname,
+                          has_table_privilege('gr000kdz_app',c.oid,'SELECT') AS can_select,
                           has_table_privilege('gr000kdz_app',c.oid,'UPDATE') AS can_update,
                           has_table_privilege('gr000kdz_app',c.oid,'DELETE') AS can_delete
                         FROM pg_class c
@@ -167,16 +170,19 @@ async def test_marketplace_migrations_create_core_tables_and_supplier_constraint
                             'idempotency_records','ledger_accounts','ledger_entries',
                             'ledger_transactions','loyalty_ledger_entries',
                             'loyalty_monthly_notices','orders','products','referrals',
-                            'reward_redemptions','agent_applications','suppliers','telegram_users'
+                            'reward_redemptions','agent_applications','supplier_offers','suppliers','telegram_users'
                           )
                         """
                     )
                 )
                 app_privilege_map = {
-                    row[0]: {"update": row[1], "delete": row[2]}
+                    row[0]: {"select": row[1], "update": row[2], "delete": row[3]}
                     for row in app_role_privileges.all()
                 }
-                assert len(app_privilege_map) == 16
+                assert len(app_privilege_map) == 17
+                assert app_privilege_map["supplier_offers"]["select"] is True
+                assert app_privilege_map["supplier_offers"]["update"] is False
+                assert app_privilege_map["supplier_offers"]["delete"] is False
                 assert all(not item["delete"] for item in app_privilege_map.values())
                 for append_only in (
                     "audit_events",
