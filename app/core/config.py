@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     # Payments (NOWPayments)
     payments_enabled: bool = False
     supplier_dispatch_enabled: bool = False
+    digital_delivery_enabled: bool = False
     nowpayments_api_key: str | None = None
     nowpayments_ipn_secret: str | None = None
     nowpayments_api_url: str = "https://api.nowpayments.io/v1"
