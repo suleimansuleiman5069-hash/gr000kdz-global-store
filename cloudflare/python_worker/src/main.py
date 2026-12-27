@@ -28,6 +28,14 @@ REQUIRED_TABLES = (
     "supplier_offers",
 )
 
+REQUIRED_RLS_TABLES = (
+    "agent_applications", "audit_events", "digital_assets",
+    "digital_delivery_outbox", "idempotency_records", "ledger_accounts",
+    "ledger_entries", "ledger_transactions", "loyalty_ledger_entries",
+    "loyalty_monthly_notices", "orders", "products", "referrals",
+    "reward_redemptions", "suppliers", "telegram_users", "supplier_offers",
+)
+
 app = FastAPI(
     title="GR000KdZ Global Store API",
     version=APP_VERSION,
@@ -37,8 +45,34 @@ app = FastAPI(
 )
 
 
+def _readiness_contract_is_valid(row: Any) -> bool:
+    """Pure contract check, also covered by unit tests."""
+    if row is None:
+        return False
+    checks = (
+        row["role_name"] == EXPECTED_ROLE,
+        row["rolcanlogin"] is True,
+        row["not_superuser"] is True,
+        row["cannot_create_database"] is True,
+        row["cannot_create_role"] is True,
+        row["no_role_inheritance"] is True,
+        row["cannot_bypass_rls"] is True,
+        row["not_replication_role"] is True,
+        row["no_public_create"] is True,
+        row["no_role_memberships"] is True,
+        row["no_owned_tables"] is True,
+        row["required_table_count"] == len(REQUIRED_TABLES),
+        row["required_column_count"] == 9,
+        row["required_index_present"] is True,
+        row["rls_table_count"] == len(REQUIRED_RLS_TABLES),
+        row["app_policy_count"] == len(REQUIRED_RLS_TABLES),
+        row["critical_privileges_safe"] is True,
+    )
+    return all(checks)
+
+
 async def _database_readiness(env: Any) -> dict[str, Any]:
-    """Verify the Hyperdrive connection and least-privilege database contract."""
+    """Verify Hyperdrive connectivity and the full least-privilege DB contract."""
     hyperdrive = getattr(env, "HYPERDRIVE", None)
     if hyperdrive is None:
         return {"ready": False, "reason": "database_binding_missing"}
@@ -57,9 +91,20 @@ async def _database_readiness(env: Any) -> dict[str, Any]:
         )
         row = await connection.fetchrow(
             """
+            WITH required_columns(table_name, column_name) AS (
+              VALUES
+                ('orders', 'telegram_id'),
+                ('telegram_users', 'referral_code'),
+                ('telegram_users', 'referred_by_telegram_id'),
+                ('telegram_users', 'vip_level'),
+                ('telegram_users', 'vip_expires_at'),
+                ('telegram_users', 'agent_status'),
+                ('loyalty_ledger_entries', 'cycle_month'),
+                ('loyalty_monthly_notices', 'last_attempt_at'),
+                ('digital_delivery_outbox', 'last_attempt_at')
+            )
             SELECT
               current_user AS role_name,
-              current_database() AS database_name,
               r.rolcanlogin,
               NOT r.rolsuper AS not_superuser,
               NOT r.rolcreatedb AS cannot_create_database,
@@ -74,6 +119,14 @@ async def _database_readiness(env: Any) -> dict[str, Any]:
                 JOIN pg_roles member_role ON member_role.oid = m.member
                 WHERE member_role.rolname = current_user
               ) AS no_role_memberships,
+              NOT EXISTS (
+                SELECT 1
+                FROM pg_class c
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'public'
+                  AND c.relkind = 'r'
+                  AND c.relowner = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+              ) AS no_owned_tables,
               (
                 SELECT count(*)
                 FROM information_schema.tables
@@ -82,49 +135,65 @@ async def _database_readiness(env: Any) -> dict[str, Any]:
               ) AS required_table_count,
               (
                 SELECT count(*)
+                FROM information_schema.columns c
+                JOIN required_columns rc
+                  ON rc.table_name = c.table_name
+                 AND rc.column_name = c.column_name
+                WHERE c.table_schema = 'public'
+              ) AS required_column_count,
+              EXISTS (
+                SELECT 1 FROM pg_indexes
+                WHERE schemaname = 'public'
+                  AND indexname = 'ix_loyalty_entries_cycle_month_telegram_id'
+              ) AS required_index_present,
+              (
+                SELECT count(*)
                 FROM pg_class c
                 JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE n.nspname = 'public'
                   AND c.relkind = 'r'
                   AND c.relrowsecurity
-                  AND c.relname = ANY(ARRAY[
-                    'agent_applications', 'audit_events', 'digital_assets',
-                    'digital_delivery_outbox', 'idempotency_records', 'ledger_accounts',
-                    'ledger_entries', 'ledger_transactions', 'loyalty_ledger_entries',
-                    'loyalty_monthly_notices', 'orders', 'products', 'referrals',
-                    'reward_redemptions', 'suppliers', 'telegram_users', 'supplier_offers'
-                  ])
+                  AND c.relname = ANY($2::text[])
               ) AS rls_table_count,
               (
                 SELECT count(*)
                 FROM pg_policies
                 WHERE schemaname = 'public'
                   AND current_user = ANY(roles)
-              ) AS app_policy_count
+              ) AS app_policy_count,
+              (
+                NOT has_table_privilege(current_user, 'public.audit_events', 'UPDATE')
+                AND NOT has_table_privilege(current_user, 'public.audit_events', 'DELETE')
+                AND NOT has_table_privilege(current_user, 'public.ledger_accounts', 'UPDATE')
+                AND NOT has_table_privilege(current_user, 'public.ledger_accounts', 'DELETE')
+                AND NOT has_table_privilege(current_user, 'public.ledger_entries', 'UPDATE')
+                AND NOT has_table_privilege(current_user, 'public.ledger_entries', 'DELETE')
+                AND NOT has_table_privilege(current_user, 'public.ledger_transactions', 'UPDATE')
+                AND NOT has_table_privilege(current_user, 'public.ledger_transactions', 'DELETE')
+                AND NOT has_table_privilege(current_user, 'public.loyalty_ledger_entries', 'UPDATE')
+                AND NOT has_table_privilege(current_user, 'public.loyalty_ledger_entries', 'DELETE')
+                AND NOT has_table_privilege(current_user, 'public.orders', 'DELETE')
+                AND NOT has_table_privilege(current_user, 'public.products', 'DELETE')
+                AND NOT has_table_privilege(current_user, 'public.digital_assets', 'DELETE')
+                AND NOT has_table_privilege(current_user, 'public.digital_delivery_outbox', 'DELETE')
+                AND NOT has_table_privilege(current_user, 'public.telegram_users', 'DELETE')
+                AND NOT has_table_privilege(current_user, 'public.referrals', 'DELETE')
+                AND NOT has_table_privilege(current_user, 'public.loyalty_monthly_notices', 'DELETE')
+                AND NOT has_table_privilege(current_user, 'public.reward_redemptions', 'DELETE')
+                AND NOT has_table_privilege(current_user, 'public.agent_applications', 'DELETE')
+                AND NOT has_table_privilege(current_user, 'public.idempotency_records', 'DELETE')
+                AND has_table_privilege(current_user, 'public.supplier_offers', 'SELECT')
+                AND NOT has_table_privilege(current_user, 'public.supplier_offers', 'INSERT')
+                AND NOT has_table_privilege(current_user, 'public.supplier_offers', 'UPDATE')
+                AND NOT has_table_privilege(current_user, 'public.supplier_offers', 'DELETE')
+              ) AS critical_privileges_safe
             FROM pg_roles r
             WHERE r.rolname = current_user
             """,
             list(REQUIRED_TABLES),
+            list(REQUIRED_RLS_TABLES),
         )
-        if row is None:
-            return {"ready": False, "reason": "database_role_missing"}
-
-        role_checks = (
-            row["role_name"] == EXPECTED_ROLE,
-            row["rolcanlogin"] is True,
-            row["not_superuser"] is True,
-            row["cannot_create_database"] is True,
-            row["cannot_create_role"] is True,
-            row["no_role_inheritance"] is True,
-            row["cannot_bypass_rls"] is True,
-            row["not_replication_role"] is True,
-            row["no_public_create"] is True,
-            row["no_role_memberships"] is True,
-            row["required_table_count"] == len(REQUIRED_TABLES),
-            row["rls_table_count"] == 17,
-            row["app_policy_count"] == 17,
-        )
-        if not all(role_checks):
+        if not _readiness_contract_is_valid(row):
             return {"ready": False, "reason": "database_security_or_schema_gate_failed"}
 
         return {
@@ -136,7 +205,10 @@ async def _database_readiness(env: Any) -> dict[str, Any]:
         return {"ready": False, "reason": "database_connection_failed"}
     finally:
         if connection is not None:
-            await connection.close()
+            try:
+                await connection.close()
+            except asyncpg.PostgresError:
+                pass
 
 
 @app.get("/health")
