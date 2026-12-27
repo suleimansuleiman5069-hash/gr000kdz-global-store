@@ -1,33 +1,57 @@
 # Deployment
 
-## Cloudflare production Worker
+## Existing Cloudflare edge
 
-The only production deployment target is the isolated Python Worker:
+Public Worker URL:
 
-- Worker: `gr000kdz-global-store-python-api`
-- Runtime: Cloudflare Python Workers + FastAPI ASGI
-- PostgreSQL connectivity: Hyperdrive binding `HYPERDRIVE` + `asyncpg`
-- Worker configuration: `cloudflare/python_worker/wrangler.jsonc`
+`https://gr000kdz-global-store.gr00okdz.workers.dev`
 
-The existing `gr000kdz-global-store` Worker is a separate edge surface and must not be modified by this release workflow. The legacy TypeScript/Container API configuration is not used for new production releases.
+The existing Worker is a separately deployed edge surface. This repository branch does not update it. Cloudflare administrative deployment is deferred by the owner.
 
-## Release gates
+## FastAPI backend
 
-1. Existing repository CI, ledger integration, security hygiene, security scans and the Python Worker tests/build must pass.
-2. A dedicated `gr000kdz_app` PostgreSQL login must be provisioned with a new high-entropy credential.
-3. A Cloudflare Hyperdrive configuration must be created against the Supabase direct database endpoint using that dedicated login.
-4. Its non-secret configuration ID must be added to `cloudflare/python_worker/wrangler.jsonc` as the `HYPERDRIVE` binding.
-5. Cloudflare deployment must pass `/health`, `/ready` and `/payments/status` checks after publishing.
+The source of truth is FastAPI + SQLAlchemy 2 + asyncpg + PostgreSQL.
 
-The production workflow fails closed if the Hyperdrive binding is missing or database readiness is not satisfied.
+Required runtime configuration:
 
-## Runtime boundaries
+- `DATABASE_URL`: PostgreSQL connection string.
+- `ADMIN_API_KEY`: backend-only secret required for administrative write routes.
+- `CORS_ALLOWED_ORIGINS`: comma-separated exact origins.
 
-- `GET /health` checks process liveness only.
-- `GET /ready` verifies the Hyperdrive connection, dedicated role attributes, required schema, RLS policies, and critical privilege restrictions.
-- Unported application routes return HTTP 501.
-- Telegram webhook registration and processing remain disabled.
-- Payments, invoice creation, refunds, supplier dispatch and digital delivery remain disabled.
-- No customer-facing launch is implied by a successful Worker deployment.
+Optional bot process:
 
-Never treat a GitHub commit, a dry-run build, or a successful `/health` response as proof that the marketplace is ready.
+- `TELEGRAM_BOT_TOKEN`: server-side only.
+
+## Current operational boundaries
+
+- `GET /health` checks process liveness.
+- `GET /ready` checks PostgreSQL connectivity and returns 503 when unavailable.
+- `GET /products/catalog` reads published products from PostgreSQL.
+- `POST /orders` creates an unpaid, idempotent order and requires administrative authentication.
+- Supplier and digital-product administration require `X-Admin-Key`.
+- Payments, invoice creation, refunds, shipping, and supplier fulfillment remain disabled.
+
+## Production rollout gates
+
+1. CI and tests pass on the release commit.
+2. A production PostgreSQL connection is configured in the backend secret manager.
+3. `ADMIN_API_KEY` is provisioned outside source control.
+4. CORS is set to the exact production frontend origin.
+5. Database connectivity and readiness are verified from the deployed runtime.
+6. Telegram and Cloudflare administrative connections are enabled by the owner before their deployment steps.
+7. Payment-provider selection and activation remain a separate owner decision.
+
+Never treat a GitHub commit or a successful container build as proof of production deployment.
+
+## Isolated Python Worker (non-production)
+
+The experimental Python Worker is an isolated development foundation only:
+
+- Worker name: `gr000kdz-global-store-python-api`
+- Source: `cloudflare/python_worker/`
+- It does not replace the existing `gr000kdz-global-store` Worker or the current FastAPI/Container API.
+- Current implemented endpoints are limited to liveness, readiness and disabled-payment status. Unported application routes return HTTP 501.
+- Hyperdrive and a dedicated database login have not been provisioned for this Worker. It must not be deployed to production.
+- Payments, Telegram webhook, supplier dispatch and digital delivery remain disabled.
+
+Do not promote this Worker to the production release workflow until application feature parity, isolated database integration, security review, and end-to-end tests have been completed and verified.
