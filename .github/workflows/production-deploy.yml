@@ -59,6 +59,77 @@ jobs:
           [[ "$DIGITAL_DELIVERY_ENABLED" == "false" ]]
           [[ "$SCHEDULED_MAINTENANCE_ENABLED" == "false" ]]
           echo "Release prerequisites validated. Payments, Telegram webhook, scheduled maintenance and digital delivery remain disabled."
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify production database uses the dedicated least-privilege role
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check "asyncpg==0.30.0"
+          python - <<'PY'
+          import asyncio
+          import os
+
+          import asyncpg
+
+          async def main() -> None:
+              url = os.environ["DATABASE_URL"].replace(
+                  "postgresql+asyncpg://", "postgresql://", 1
+              )
+              conn = await asyncpg.connect(url, timeout=8, ssl="require")
+              try:
+                  row = await conn.fetchrow(
+                      """
+                      SELECT current_user AS role_name,
+                             r.rolsuper,
+                             r.rolbypassrls,
+                             r.rolcreatedb,
+                             r.rolcreaterole,
+                             r.rolinherit,
+                             r.rolreplication,
+                             NOT EXISTS (
+                               SELECT 1 FROM pg_auth_members m
+                               JOIN pg_roles member_role ON member_role.oid = m.member
+                               WHERE member_role.rolname = current_user
+                             ) AS no_role_memberships,
+                             NOT EXISTS (
+                               SELECT 1 FROM pg_class c
+                               JOIN pg_namespace n ON n.oid = c.relnamespace
+                               WHERE n.nspname = 'public'
+                                 AND c.relkind = 'r'
+                                 AND c.relowner = r.oid
+                             ) AS no_owned_tables
+                      FROM pg_roles r
+                      WHERE r.rolname = current_user
+                      """
+                  )
+                  if row is None:
+                      raise SystemExit("Database role preflight failed: current role is not visible.")
+                  expected = (
+                      row["role_name"] == "gr000kdz_app"
+                      and row["rolsuper"] is False
+                      and row["rolbypassrls"] is False
+                      and row["rolcreatedb"] is False
+                      and row["rolcreaterole"] is False
+                      and row["rolinherit"] is False
+                      and row["rolreplication"] is False
+                      and row["no_role_memberships"] is True
+                      and row["no_owned_tables"] is True
+                  )
+                  if not expected:
+                      raise SystemExit(
+                          "Production deployment blocked: DATABASE_URL must authenticate "
+                          "as the non-privileged gr000kdz_app role with no elevated attributes, "
+                          "role memberships, or owned tables."
+                      )
+                  print("Production database identity verified: gr000kdz_app; least-privilege role checks passed.")
+              finally:
+                  await conn.close()
+
+          asyncio.run(main())
+          PY
       - name: Type-check the new Cloudflare Worker
         run: npm run typecheck:cloudflare
       - name: Bootstrap only the new production Worker
