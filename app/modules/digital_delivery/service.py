@@ -43,6 +43,8 @@ async def enqueue_digital_delivery(
     order: Order,
     product: Product,
 ) -> bool:
+    if not settings.digital_delivery_enabled:
+        return False
     metadata = product.product_metadata or {}
     if metadata.get("fulfillment_mode") != "internal_digital":
         return False
@@ -140,6 +142,8 @@ async def deliver_pending_digital_order(
     *,
     order_id: UUID,
 ) -> bool:
+    if not settings.digital_delivery_enabled:
+        return False
     outbox = await session.scalar(
         select(DigitalDeliveryOutbox)
         .where(DigitalDeliveryOutbox.order_id == order_id)
