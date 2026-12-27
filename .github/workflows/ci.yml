@@ -58,10 +58,8 @@ jobs:
         run: uv run ruff check src tests
       - name: Python Worker unit tests
         run: uv run pytest -q
-      - name: Python Worker dry-run build (informational until CI bindings are provisioned)
-        continue-on-error: true
-        run: |
-          uv run pywrangler deploy --dry-run || echo "dry-run is non-blocking until Hyperdrive and the dedicated role are provisioned"
+      - name: Build Python Worker (required)
+        run: uv run pywrangler deploy --dry-run
 
   ledger-integration:
     runs-on: ubuntu-latest
