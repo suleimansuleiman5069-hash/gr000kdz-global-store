@@ -7,7 +7,10 @@ interface Env {
   CORS_ALLOWED_ORIGINS?: string;
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_WEBHOOK_SECRET?: string;
+  TELEGRAM_WEBHOOK_ENABLED?: string;
+  SCHEDULED_MAINTENANCE_ENABLED?: string;
   PAYMENTS_ENABLED?: string;
+  DIGITAL_DELIVERY_ENABLED?: string;
   NOWPAYMENTS_API_KEY?: string;
   NOWPAYMENTS_IPN_SECRET?: string;
   NOWPAYMENTS_IPN_CALLBACK_URL?: string;
@@ -61,8 +64,9 @@ export class ApiContainer extends DurableObject<Env> {
     if (!env.ADMIN_API_KEY || env.ADMIN_API_KEY.length < 32) {
       throw new Error("Production ADMIN_API_KEY is missing or too short.");
     }
-    if (!env.TELEGRAM_BOT_TOKEN || !validWebhookSecret(env.TELEGRAM_WEBHOOK_SECRET)) {
-      throw new Error("Telegram bot token and a valid webhook secret are required.");
+    const telegramWebhookEnabled = env.TELEGRAM_WEBHOOK_ENABLED === "true";
+    if (telegramWebhookEnabled && (!env.TELEGRAM_BOT_TOKEN || !validWebhookSecret(env.TELEGRAM_WEBHOOK_SECRET))) {
+      throw new Error("Telegram bot token and a valid webhook secret are required when the Telegram webhook is enabled.");
     }
     if (env.PAYMENTS_ENABLED === "true") {
       if (!env.NOWPAYMENTS_API_KEY || !env.NOWPAYMENTS_IPN_SECRET) {
@@ -84,9 +88,12 @@ export class ApiContainer extends DurableObject<Env> {
           DATABASE_URL: env.DATABASE_URL,
           ADMIN_API_KEY: env.ADMIN_API_KEY,
           CORS_ALLOWED_ORIGINS: env.CORS_ALLOWED_ORIGINS ?? "",
-          TELEGRAM_BOT_TOKEN: env.TELEGRAM_BOT_TOKEN,
-          TELEGRAM_WEBHOOK_SECRET: env.TELEGRAM_WEBHOOK_SECRET,
+          ...(telegramWebhookEnabled ? {
+            TELEGRAM_BOT_TOKEN: env.TELEGRAM_BOT_TOKEN!,
+            TELEGRAM_WEBHOOK_SECRET: env.TELEGRAM_WEBHOOK_SECRET!,
+          } : {}),
           PAYMENTS_ENABLED: env.PAYMENTS_ENABLED === "true" ? "true" : "false",
+          DIGITAL_DELIVERY_ENABLED: env.DIGITAL_DELIVERY_ENABLED === "true" ? "true" : "false",
           SUPPLIER_DISPATCH_ENABLED: "false",
           ...(env.NOWPAYMENTS_API_KEY ? { NOWPAYMENTS_API_KEY: env.NOWPAYMENTS_API_KEY } : {}),
           ...(env.NOWPAYMENTS_IPN_SECRET ? { NOWPAYMENTS_IPN_SECRET: env.NOWPAYMENTS_IPN_SECRET } : {}),
@@ -134,6 +141,7 @@ export default {
     env: Env,
     _ctx: ExecutionContext,
   ): Promise<void> {
+    if (env.SCHEDULED_MAINTENANCE_ENABLED !== "true") return;
     if (!env.ADMIN_API_KEY) {
       console.error("Scheduled delivery retry skipped: admin credential is unavailable.");
       return;

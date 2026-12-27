@@ -49,7 +49,7 @@ async def ready() -> dict[str, str | bool]:
         "payments": "ready" if settings.payments_ready else "disabled",
         "shipping": "disabled",
         "supplier_dispatch": "paused",
-        "digital_delivery": "enabled",
+        "digital_delivery": "enabled" if settings.digital_delivery_enabled else "disabled",
         "version": APP_VERSION,
     }
 

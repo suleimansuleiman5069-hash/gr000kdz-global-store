@@ -108,11 +108,13 @@ jobs:
           }
           put_secret DATABASE_URL "$DATABASE_URL"
           put_secret ADMIN_API_KEY "$ADMIN_API_KEY"
+          put_secret PAYMENTS_ENABLED "$PAYMENTS_ENABLED"
           if [[ "$TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
             put_secret TELEGRAM_BOT_TOKEN "$TELEGRAM_BOT_TOKEN"
             put_secret TELEGRAM_WEBHOOK_SECRET "$TELEGRAM_WEBHOOK_SECRET"
           fi
-          put_secret PAYMENTS_ENABLED "$PAYMENTS_ENABLED"
+          # Publish the activation gate last so credentials exist before the API starts webhook mode.
+          put_secret TELEGRAM_WEBHOOK_ENABLED "$TELEGRAM_WEBHOOK_ENABLED"
           if [[ "$PAYMENTS_ENABLED" == "true" ]]; then
             put_secret NOWPAYMENTS_API_KEY "$NOWPAYMENTS_API_KEY"
             put_secret NOWPAYMENTS_IPN_SECRET "$NOWPAYMENTS_IPN_SECRET"
