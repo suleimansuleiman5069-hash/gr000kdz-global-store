@@ -76,7 +76,6 @@ export default {
               currency: "USD",
             },
           ],
-          suppliers_public: ["TOP_FLEXY", "MUCHENG", "YOUTOGAME", "G2BULK"],
           inventory_model: "zero_inventory_or_digital",
           payments: "disabled",
           version: "0.4.2",
