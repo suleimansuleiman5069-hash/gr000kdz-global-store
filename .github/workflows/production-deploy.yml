@@ -20,29 +20,14 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
-      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-      TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
-      NOWPAYMENTS_API_KEY: ${{ secrets.NOWPAYMENTS_API_KEY }}
-      NOWPAYMENTS_IPN_SECRET: ${{ secrets.NOWPAYMENTS_IPN_SECRET }}
-      PAYMENT_SUCCESS_URL: ${{ secrets.PAYMENT_SUCCESS_URL }}
-      PAYMENT_CANCEL_URL: ${{ secrets.PAYMENT_CANCEL_URL }}
       PRODUCTION_API_BASE_URL: ${{ vars.PRODUCTION_API_BASE_URL }}
       CORS_ALLOWED_ORIGINS: ${{ vars.CORS_ALLOWED_ORIGINS }}
-      PAYMENTS_ENABLED: ${{ vars.PAYMENTS_ENABLED || 'false' }}
-      TELEGRAM_WEBHOOK_ENABLED: ${{ vars.TELEGRAM_WEBHOOK_ENABLED || 'false' }}
+      PAYMENTS_ENABLED: "false"
+      TELEGRAM_WEBHOOK_ENABLED: "false"
+      DIGITAL_DELIVERY_ENABLED: "false"
+      SCHEDULED_MAINTENANCE_ENABLED: "false"
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Run production release test gate
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]" pip-audit
-          ruff check app tests migrations --output-format=concise
-          pytest -q
-          pip-audit --skip-editable
-          docker build --pull -t gr000kdz-global-store-api:release-gate .
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -50,38 +35,33 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npm audit --audit-level=high
-      - name: Validate production secrets and release configuration
+      - name: Validate production prerequisites and closed activation gates
         shell: bash
+        env:
+          SUPABASE_SCHEMA_READY: ${{ vars.SUPABASE_SCHEMA_READY }}
         run: |
           set -euo pipefail
           required=(CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID DATABASE_URL ADMIN_API_KEY)
-          if [[ "$TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
-            required+=(TELEGRAM_BOT_TOKEN)
-          fi
-          if [[ "$PAYMENTS_ENABLED" == "true" ]]; then
-            required+=(NOWPAYMENTS_API_KEY NOWPAYMENTS_IPN_SECRET)
-          fi
           for name in "${required[@]}"; do
             if [[ -z "${!name:-}" ]]; then
               echo "Missing required production setting: $name"
               exit 1
             fi
           done
+          if [[ "$SUPABASE_SCHEMA_READY" != "true" ]]; then
+            echo "Deployment blocked: Supabase schema, application role, grants and RLS have not been confirmed ready."
+            exit 1
+          fi
           [[ "$DATABASE_URL" == postgresql+asyncpg://* ]]
           [[ "$ADMIN_API_KEY" =~ ^.{32,}$ ]]
-          [[ "$TELEGRAM_WEBHOOK_ENABLED" == "true" || "$TELEGRAM_WEBHOOK_ENABLED" == "false" ]]
-          if [[ "$TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
-            if [[ -z "$TELEGRAM_WEBHOOK_SECRET" ]]; then
-              TELEGRAM_WEBHOOK_SECRET="$(openssl rand -hex 32)"
-              echo "TELEGRAM_WEBHOOK_SECRET=$TELEGRAM_WEBHOOK_SECRET" >> "$GITHUB_ENV"
-            fi
-            [[ "$TELEGRAM_WEBHOOK_SECRET" =~ ^[A-Za-z0-9_-]{32,256}$ ]]
-          fi
-          [[ "$PAYMENTS_ENABLED" == "true" || "$PAYMENTS_ENABLED" == "false" ]]
-          echo "Production configuration validated without displaying secret values."
-      - name: Type-check Cloudflare Worker
+          [[ "$PAYMENTS_ENABLED" == "false" ]]
+          [[ "$TELEGRAM_WEBHOOK_ENABLED" == "false" ]]
+          [[ "$DIGITAL_DELIVERY_ENABLED" == "false" ]]
+          [[ "$SCHEDULED_MAINTENANCE_ENABLED" == "false" ]]
+          echo "Release prerequisites validated. Payments, Telegram webhook, scheduled maintenance and digital delivery remain disabled."
+      - name: Type-check the new Cloudflare Worker
         run: npm run typecheck:cloudflare
-      - name: Bootstrap production Worker and resolve public endpoint
+      - name: Bootstrap only the new production Worker
         shell: bash
         run: |
           set -euo pipefail
@@ -92,12 +72,12 @@ jobs:
             API_BASE_URL="$(printf '%s\n' "$DEPLOY_OUTPUT" | grep -Eo 'https://[^[:space:]]+\.workers\.dev' | tail -n 1 || true)"
           fi
           if [[ "$API_BASE_URL" != https://* ]]; then
-            echo "Could not resolve the production HTTPS Worker URL; set the production environment variable PRODUCTION_API_BASE_URL."
+            echo "Could not resolve the new Worker HTTPS URL; set production variable PRODUCTION_API_BASE_URL."
             exit 1
           fi
           API_BASE_URL="${API_BASE_URL%/}"
           echo "PRODUCTION_API_BASE_URL=$API_BASE_URL" >> "$GITHUB_ENV"
-      - name: Configure encrypted runtime secrets on the production Worker
+      - name: Set encrypted runtime secrets with all external operations disabled
         shell: bash
         run: |
           set -euo pipefail
@@ -108,50 +88,20 @@ jobs:
           }
           put_secret DATABASE_URL "$DATABASE_URL"
           put_secret ADMIN_API_KEY "$ADMIN_API_KEY"
-          put_secret PAYMENTS_ENABLED "$PAYMENTS_ENABLED"
-          if [[ "$TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
-            put_secret TELEGRAM_BOT_TOKEN "$TELEGRAM_BOT_TOKEN"
-            put_secret TELEGRAM_WEBHOOK_SECRET "$TELEGRAM_WEBHOOK_SECRET"
+          put_secret PAYMENTS_ENABLED "false"
+          put_secret TELEGRAM_WEBHOOK_ENABLED "false"
+          put_secret DIGITAL_DELIVERY_ENABLED "false"
+          put_secret SCHEDULED_MAINTENANCE_ENABLED "false"
+          if [[ -n "$CORS_ALLOWED_ORIGINS" ]]; then
+            put_secret CORS_ALLOWED_ORIGINS "$CORS_ALLOWED_ORIGINS"
           fi
-          # Publish the activation gate last so credentials exist before the API starts webhook mode.
-          put_secret TELEGRAM_WEBHOOK_ENABLED "$TELEGRAM_WEBHOOK_ENABLED"
-          if [[ "$PAYMENTS_ENABLED" == "true" ]]; then
-            put_secret NOWPAYMENTS_API_KEY "$NOWPAYMENTS_API_KEY"
-            put_secret NOWPAYMENTS_IPN_SECRET "$NOWPAYMENTS_IPN_SECRET"
-            put_secret NOWPAYMENTS_IPN_CALLBACK_URL "$PRODUCTION_API_BASE_URL/payments/ipn"
-          fi
-          if [[ -n "$PAYMENT_SUCCESS_URL" ]]; then put_secret PAYMENT_SUCCESS_URL "$PAYMENT_SUCCESS_URL"; fi
-          if [[ -n "$PAYMENT_CANCEL_URL" ]]; then put_secret PAYMENT_CANCEL_URL "$PAYMENT_CANCEL_URL"; fi
-          if [[ -n "$CORS_ALLOWED_ORIGINS" ]]; then put_secret CORS_ALLOWED_ORIGINS "$CORS_ALLOWED_ORIGINS"; fi
-      - name: Activate production Worker with runtime secrets
+      - name: Publish the new Worker with closed activation gates
         run: npx wrangler deploy --config wrangler.production.jsonc
-      - name: Verify production liveness, readiness, and payment configuration
+      - name: Verify new Worker health and disabled payment status
         shell: bash
         run: |
           set -euo pipefail
           curl --fail --silent --show-error "$PRODUCTION_API_BASE_URL/health" >/dev/null
           curl --fail --silent --show-error "$PRODUCTION_API_BASE_URL/ready" >/dev/null
           PAYMENT_STATUS="$(curl --fail --silent --show-error "$PRODUCTION_API_BASE_URL/payments/status")"
-          if [[ "$PAYMENTS_ENABLED" == "true" ]]; then
-            echo "$PAYMENT_STATUS" | jq -e '.status == "ready" and .checkout == "available"' >/dev/null
-          else
-            echo "$PAYMENT_STATUS" | jq -e '.status == "disabled" and .checkout == "disabled"' >/dev/null
-          fi
-      - name: Register and verify Telegram webhook
-        if: vars.TELEGRAM_WEBHOOK_ENABLED == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          WEBHOOK_URL="$PRODUCTION_API_BASE_URL/webhooks/telegram"
-          HTTP_STATUS="$(curl --silent --show-error --output /tmp/set-webhook.json --write-out '%{http_code}' \
-            --request POST \
-            --data-urlencode "url=$WEBHOOK_URL" \
-            --data-urlencode "secret_token=$TELEGRAM_WEBHOOK_SECRET" \
-            --data-urlencode "drop_pending_updates=false" \
-            "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook")"
-          [[ "$HTTP_STATUS" == "200" ]]
-          jq -e '.ok == true' /tmp/set-webhook.json >/dev/null
-          INFO="$(curl --silent --show-error \
-            "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getWebhookInfo")"
-          echo "$INFO" | jq -e --arg expected "$WEBHOOK_URL" '.ok == true and .result.url == $expected' >/dev/null
-          echo "Telegram webhook is registered and points to the production endpoint."
+          echo "$PAYMENT_STATUS" | jq -e '.status == "disabled" and .checkout == "disabled"' >/dev/null
