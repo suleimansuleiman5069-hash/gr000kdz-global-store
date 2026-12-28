@@ -194,6 +194,18 @@ jobs:
             NOINHERIT NOREPLICATION NOBYPASSRLS;
           SQL
           unset APP_ROLE_PASSWORD
+      - name: Apply Admin Control Center SQL migration on isolated PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261228150000_admin_control_center.sql
+      - name: Verify Admin Control Center RLS and grants
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/admin_control_center_rls_test.sql
       - name: Verify dedicated application role grants on isolated PostgreSQL
         run: |
           PGPASSWORD=postgres psql \
