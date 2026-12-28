@@ -14,12 +14,11 @@ from app.core.models import AuditEvent, Product, Supplier, SupplierOffer
 from app.core.profit_engine import calculate_sell_price
 from app.core.security import require_admin
 from app.core.supplier_matching import (
-    SupplierOffer as ScoredOffer,
     composite_supplier_score,
     match_suppliers,
     relative_cost_score,
+    SupplierOffer as ScoredOffer,
 )
-
 from app.modules.products.service import normalize_country_code
 
 router = APIRouter(prefix="/suppliers", tags=["suppliers"], dependencies=[Depends(require_admin)])
