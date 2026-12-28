@@ -118,9 +118,9 @@ export class ApiContainer extends DurableObject<Env> {
           DATABASE_URL: env.DATABASE_URL,
           ADMIN_API_KEY: env.ADMIN_API_KEY,
           CORS_ALLOWED_ORIGINS: env.CORS_ALLOWED_ORIGINS ?? "",
+          TELEGRAM_CHANNEL_USERNAME: env.TELEGRAM_CHANNEL_USERNAME ?? "",
           ...(telegramWebhookEnabled ? {
             TELEGRAM_BOT_TOKEN: env.TELEGRAM_BOT_TOKEN!,
-            TELEGRAM_CHANNEL_USERNAME: env.TELEGRAM_CHANNEL_USERNAME ?? "",
             TELEGRAM_WEBHOOK_SECRET: env.TELEGRAM_WEBHOOK_SECRET!,
           } : {}),
           ...(adminTelegramWebhookEnabled ? {
