@@ -86,3 +86,9 @@ Do not use the Supabase `postgres` owner connection as the production API `DATAB
 4. Verify the script output: `bypass_rls=false`, `policy_count=16`, and all privilege flags false.
 5. Set the GitHub production environment secret `DATABASE_URL` to the async PostgreSQL connection string for `gr000kdz_app` (not `postgres`).
 6. The app role has explicit SELECT/INSERT/UPDATE grants only where required; audit events and ledgers are append-only. It cannot run migrations; schema changes remain an administrative operation.
+
+
+## Official Telegram channel
+- `TELEGRAM_CHANNEL_USERNAME` — public channel destination, e.g. `@channel_name`; required only when `CHANNEL_PUBLISHING_ENABLED=true`.
+- `CHANNEL_PUBLISHING_ENABLED` — GitHub production environment variable, defaults to `false`. It is an explicit activation gate, not a secret.
+- AI provider API keys are not GitHub environment secrets. They are entered through the private Admin Bot, encrypted in the provider vault, and require `PROVIDER_SECRET_ENCRYPTION_KEY` at runtime.
