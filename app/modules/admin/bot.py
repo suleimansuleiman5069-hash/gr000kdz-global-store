@@ -13,6 +13,7 @@ from aiogram.filters import Command, CommandStart
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy import desc, func, select
 
+from app.core.config import settings
 from app.core.database import database_schema_is_ready, get_session_factory
 from app.core.models import (
     DigitalDeliveryOutbox,
@@ -663,7 +664,7 @@ async def admin_set_attributes(message: Message) -> None:
         attributes = json.loads(parts[2])
         if target_telegram_id <= 0 or not isinstance(attributes, dict):
             raise ValueError("Invalid Telegram ID or JSON object.")
-    except (ValueError, json.JSONDecodeError) as exc:
+    except (TypeError, ValueError, json.JSONDecodeError) as exc:
         await message.answer(f"Invalid attributes: {exc}")
         return
     factory = get_session_factory()
@@ -1033,7 +1034,7 @@ async def admin_provider_config(message: Message) -> None:
     try:
         config = json.loads(raw_config)
         if not isinstance(config, dict):
-            raise ValueError("Configuration must be a JSON object.")
+            raise TypeError("Configuration must be a JSON object.")
     except (ValueError, json.JSONDecodeError) as exc:
         await message.answer(f"Invalid provider configuration: {exc}")
         return
