@@ -10,6 +10,7 @@ from app.core.database import Base
 import app.core.models
 import app.modules.admin.models  # noqa: F401
 import app.modules.promotions.models  # noqa: F401
+import app.modules.integrations.models  # noqa: F401
 
 
 config = context.config
