@@ -131,6 +131,18 @@ jobs:
             "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
             -v ON_ERROR_STOP=1 \
             -f supabase/migrations/20261226170000_supplier_offer_registry.sql
+      - name: Extend Order Guardian status constraint
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261228133000_order_digital_delivery_status.sql
+      - name: Normalize supplier offer constraints
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261228140000_supplier_offer_constraint_names.sql
       - name: Apply Telegram order identity SQL migration
         run: |
           PGPASSWORD=postgres psql \
@@ -308,6 +320,18 @@ jobs:
             "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
             -v ON_ERROR_STOP=1 \
             -f supabase/tests/support_notification_permissions_test.sql
+      - name: Expand catalog product type constraint
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261228233000_product_type_catalog_expansion.sql
+      - name: Verify expanded catalog product types and RLS
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/product_type_catalog_expansion_test.sql
       - name: Verify dedicated application role grants on isolated PostgreSQL
         run: |
           PGPASSWORD=postgres psql \
