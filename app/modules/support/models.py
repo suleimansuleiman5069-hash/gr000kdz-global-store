@@ -1,8 +1,8 @@
 from datetime import datetime
-from uuid import UUID, uuid4
+from uuid import UUID as PyUUID, uuid4
 
 from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, String, Text, func
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -23,17 +23,17 @@ class SupportTicket(Base):
         Index("ix_support_tickets_customer_created", "telegram_id", "created_at"),
     )
 
-    id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid4)
+    id: Mapped[PyUUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
     telegram_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("telegram_users.telegram_id", ondelete="RESTRICT"), nullable=False
     )
-    order_id: Mapped[UUID | None] = mapped_column(
+    order_id: Mapped[PyUUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("orders.id", ondelete="RESTRICT")
     )
     subject: Mapped[str] = mapped_column(String(160), nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="open", server_default="open")
     priority: Mapped[str] = mapped_column(String(16), nullable=False, default="normal", server_default="normal")
-    assigned_admin_id: Mapped[object | None] = mapped_column(
+    assigned_admin_id: Mapped[PyUUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("admin_users.id", ondelete="RESTRICT")
     )
     last_message_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
