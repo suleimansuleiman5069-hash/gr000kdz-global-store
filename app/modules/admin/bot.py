@@ -374,9 +374,7 @@ async def admin_promos(message: Message) -> None:
                 f"{code.code} · {stats['status']} · users {stats['unique_users']} · "
                 f"uses {stats['total_uses']} · expiry {stats['expires_at'].isoformat()}"
             )
-    await message.answer("GR000KdZ PROMO CODES
-" + "
-".join(rows))
+    await message.answer("GR000KdZ PROMO CODES\n" + "\n".join(rows))
 
 
 @admin_dp.message(Command("promo-status"))
@@ -432,8 +430,7 @@ async def admin_promo_create(message: Message) -> None:
     if len(parts) != 8:
         await message.answer(
             "Format: /promo-create CODE percent|fixed VALUE MAX_TOTAL|unlimited "
-            "MAX_PER_USER START_ISO EXPIRY_ISO
-"
+            "MAX_PER_USER START_ISO EXPIRY_ISO\n"
             "Percent VALUE is a percentage (e.g. 20). Fixed VALUE is USD minor units."
         )
         return
@@ -539,10 +536,8 @@ async def admin_promo_activate(message: Message) -> None:
         await message.answer(str(exc))
         return
     await message.answer(
-        f"Activation request created for {promo.code}.
-"
-        f"Request ID: <code>{request.id}</code>
-"
+        f"Activation request created for {promo.code}.\n"
+        f"Request ID: <code>{request.id}</code>\n"
         "Two different authorized administrators must approve it. The requester cannot vote.",
         parse_mode="HTML",
     )
@@ -571,9 +566,7 @@ async def admin_approvals(message: Message) -> None:
         f"{item.id} · {item.action_code} · {item.status} · {item.resource_type}:{item.resource_id}"
         for item in requests
     ]
-    await message.answer("APPROVAL CENTER
-" + "
-".join(rows))
+    await message.answer("APPROVAL CENTER\n" + "\n".join(rows))
 
 
 @admin_dp.message(Command("approve"))
