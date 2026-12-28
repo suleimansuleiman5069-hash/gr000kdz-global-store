@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.modules.admin.models import AdminRolePermission, AdminSession, AdminUser, AdminUserPermissionOverride
+from app.modules.admin.models import (\n    AdminApprovalRequest, AdminAuthAttempt, AdminAuditLog, AdminInvitation, AdminRole,\n    AdminRolePermission, AdminSession, AdminUser, AdminUserPermissionOverride, AdminUserRole,\n)
 
 _password_hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2, hash_len=32, salt_len=16)
 ADMIN_SESSION_HOURS = 8
@@ -140,3 +140,176 @@ async def revoke_admin_sessions(session: AsyncSession, user_id: UUID) -> int:
     for record in records:
         record.revoked_at = now
     return len(records)
+
+
+LOGIN_WINDOW_MINUTES = 15
+LOGIN_FAILURE_LIMIT = 5
+LOGIN_LOCK_MINUTES = 15
+
+
+async def login_is_locked(session: AsyncSession, telegram_user_id: int) -> bool:
+    attempt = await session.get(AdminAuthAttempt, telegram_user_id)
+    if attempt is None:
+        return False
+    now = datetime.now(UTC)
+    if attempt.locked_until and attempt.locked_until > now:
+        return True
+    if now - attempt.window_started_at > timedelta(minutes=LOGIN_WINDOW_MINUTES):
+        attempt.failed_attempts = 0
+        attempt.window_started_at = now
+        attempt.locked_until = None
+    return False
+
+
+async def record_failed_login(session: AsyncSession, telegram_user_id: int) -> None:
+    now = datetime.now(UTC)
+    attempt = await session.get(AdminAuthAttempt, telegram_user_id)
+    if attempt is None:
+        attempt = AdminAuthAttempt(telegram_user_id=telegram_user_id, failed_attempts=1, window_started_at=now)
+        session.add(attempt)
+        return
+    if now - attempt.window_started_at > timedelta(minutes=LOGIN_WINDOW_MINUTES):
+        attempt.failed_attempts = 0
+        attempt.window_started_at = now
+        attempt.locked_until = None
+    attempt.failed_attempts += 1
+    if attempt.failed_attempts >= LOGIN_FAILURE_LIMIT:
+        attempt.locked_until = now + timedelta(minutes=LOGIN_LOCK_MINUTES)
+
+
+async def clear_login_failures(session: AsyncSession, telegram_user_id: int) -> None:
+    attempt = await session.get(AdminAuthAttempt, telegram_user_id)
+    if attempt is not None:
+        await session.delete(attempt)
+
+
+async def bootstrap_super_admin(
+    session: AsyncSession, *, telegram_user_id: int, bootstrap_token: str, password: str
+) -> tuple[AdminUser, str]:
+    expected = settings.admin_bootstrap_token
+    if not expected or not secrets.compare_digest(bootstrap_token, expected):
+        raise ValueError("Invalid bootstrap authorization")
+    existing = await session.scalar(
+        select(AdminUser.id)
+        .join(AdminUserRole, AdminUserRole.user_id == AdminUser.id)
+        .join(AdminRole, AdminRole.id == AdminUserRole.role_id)
+        .where(AdminRole.code == "super_admin")
+        .limit(1)
+    )
+    if existing is not None:
+        raise ValueError("Super Admin bootstrap has already been completed")
+    if await session.scalar(select(AdminUser.id).where(AdminUser.telegram_user_id == telegram_user_id)):
+        raise ValueError("This Telegram identity is already registered")
+    role = await session.scalar(select(AdminRole).where(AdminRole.code == "super_admin"))
+    if role is None:
+        raise RuntimeError("Admin role registry is not initialized")
+    secret = pyotp.random_base32()
+    user = AdminUser(
+        telegram_user_id=telegram_user_id,
+        password_hash=hash_admin_password(password),
+        mfa_secret_ciphertext=encrypt_mfa_secret(secret),
+        mfa_enabled=False,
+        status="invited",
+    )
+    session.add(user)
+    await session.flush()
+    session.add(AdminUserRole(user_id=user.id, role_id=role.id, granted_by=user.id))
+    session.add(AdminAuditLog(
+        actor_id=user.id,
+        action_code="admin.bootstrap.created",
+        resource_type="admin_user",
+        resource_id=str(user.id),
+        event_metadata={"telegram_user_id": telegram_user_id},
+    ))
+    return user, secret
+
+
+async def create_admin_invitation(
+    session: AsyncSession, *, telegram_user_id: int, role_code: str, invited_by: AdminUser
+) -> str:
+    if role_code not in {"operations_admin", "finance_admin", "critical_approver"}:
+        raise ValueError("This role cannot be assigned through a standard invitation")
+    role = await session.scalar(select(AdminRole).where(AdminRole.code == role_code))
+    if role is None:
+        raise RuntimeError("Admin role registry is not initialized")
+    existing = await session.scalar(select(AdminUser.id).where(AdminUser.telegram_user_id == telegram_user_id))
+    if existing is not None:
+        raise ValueError("This Telegram identity already has an administrator account")
+    raw_token = secrets.token_urlsafe(32)
+    session.add(AdminInvitation(
+        telegram_user_id=telegram_user_id,
+        role_id=role.id,
+        token_hash=hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
+        invited_by=invited_by.id,
+        expires_at=datetime.now(UTC) + timedelta(hours=24),
+    ))
+    session.add(AdminAuditLog(
+        actor_id=invited_by.id,
+        action_code="admin.invitation.created",
+        resource_type="admin_invitation",
+        resource_id=str(telegram_user_id),
+        event_metadata={"role": role_code},
+    ))
+    return raw_token
+
+
+async def accept_admin_invitation(
+    session: AsyncSession, *, telegram_user_id: int, invitation_token: str, password: str
+) -> tuple[AdminUser, str]:
+    token_hash = hashlib.sha256(invitation_token.encode("utf-8")).hexdigest()
+    invitation = await session.scalar(
+        select(AdminInvitation).where(
+            AdminInvitation.token_hash == token_hash,
+            AdminInvitation.telegram_user_id == telegram_user_id,
+            AdminInvitation.status == "pending",
+            AdminInvitation.expires_at > datetime.now(UTC),
+        )
+    )
+    if invitation is None:
+        raise ValueError("Invitation is invalid or expired")
+    if await session.scalar(select(AdminUser.id).where(AdminUser.telegram_user_id == telegram_user_id)):
+        raise ValueError("This Telegram identity already has an administrator account")
+    secret = pyotp.random_base32()
+    user = AdminUser(
+        telegram_user_id=telegram_user_id,
+        password_hash=hash_admin_password(password),
+        mfa_secret_ciphertext=encrypt_mfa_secret(secret),
+        mfa_enabled=False,
+        status="invited",
+        created_by=invitation.invited_by,
+    )
+    session.add(user)
+    await session.flush()
+    session.add(AdminUserRole(user_id=user.id, role_id=invitation.role_id, granted_by=invitation.invited_by))
+    invitation.status = "accepted"
+    invitation.accepted_at = datetime.now(UTC)
+    session.add(AdminAuditLog(
+        actor_id=invitation.invited_by,
+        action_code="admin.invitation.accepted",
+        resource_type="admin_user",
+        resource_id=str(user.id),
+        event_metadata={"telegram_user_id": telegram_user_id},
+    ))
+    return user, secret
+
+
+async def activate_admin_after_mfa(
+    session: AsyncSession, *, telegram_user_id: int, code: str
+) -> bool:
+    user = await session.scalar(
+        select(AdminUser).where(AdminUser.telegram_user_id == telegram_user_id, AdminUser.status == "invited")
+    )
+    if user is None or not user.mfa_secret_ciphertext:
+        return False
+    if not verify_mfa_code(user.mfa_secret_ciphertext, code):
+        return False
+    user.mfa_enabled = True
+    user.status = "active"
+    session.add(AdminAuditLog(
+        actor_id=user.id,
+        action_code="admin.mfa.activated",
+        resource_type="admin_user",
+        resource_id=str(user.id),
+        event_metadata={},
+    ))
+    return True
