@@ -16,6 +16,13 @@ from app.core.ledger_service import (
     post_ledger_transaction,
 )
 from app.core.models import AuditEvent, LedgerAccount, LedgerEntry, LedgerTransaction
+from app.modules.payments.ledger import (
+    PAYMENT_CLEARING_ACCOUNT,
+    UNFULFILLED_ORDERS_ACCOUNT,
+    post_fulfillment_revenue,
+    post_payment_capture,
+    post_payment_refund,
+)
 from app.modules.accounting.router import (
     LedgerAccountInput,
     LedgerLineInput,
@@ -356,3 +363,73 @@ async def test_ledger_posting_uses_savepoint_inside_existing_domain_transaction(
         )
     )
     assert persisted_count == 0
+
+
+
+@pytest.mark.asyncio
+async def test_payment_capture_and_refund_journals_are_double_entry_and_idempotent(db_session):
+    order_id = uuid.uuid4()
+    capture = await post_payment_capture(
+        db_session,
+        order_id=order_id,
+        payment_id="payment-ledger-test-001",
+        amount_minor=1250,
+        currency="USD",
+    )
+    capture_replay = await post_payment_capture(
+        db_session,
+        order_id=order_id,
+        payment_id="payment-ledger-test-001",
+        amount_minor=1250,
+        currency="USD",
+    )
+    assert capture == capture_replay
+    capture_entries = (await db_session.scalars(
+        select(LedgerEntry).where(LedgerEntry.transaction_id == uuid.UUID(capture["transaction_id"]))
+    )).all()
+    assert {(entry.account_code, entry.debit_minor, entry.credit_minor) for entry in capture_entries} == {
+        (PAYMENT_CLEARING_ACCOUNT, 1250, 0),
+        (UNFULFILLED_ORDERS_ACCOUNT, 0, 1250),
+    }
+
+    refund = await post_payment_refund(
+        db_session,
+        order_id=order_id,
+        payment_id="payment-ledger-test-001",
+        amount_minor=1250,
+        currency="USD",
+    )
+    refund_replay = await post_payment_refund(
+        db_session,
+        order_id=order_id,
+        payment_id="payment-ledger-test-001",
+        amount_minor=1250,
+        currency="USD",
+    )
+    assert refund == refund_replay
+    refund_entries = (await db_session.scalars(
+        select(LedgerEntry).where(LedgerEntry.transaction_id == uuid.UUID(refund["transaction_id"]))
+    )).all()
+    assert {(entry.account_code, entry.debit_minor, entry.credit_minor) for entry in refund_entries} == {
+        (UNFULFILLED_ORDERS_ACCOUNT, 1250, 0),
+        (PAYMENT_CLEARING_ACCOUNT, 0, 1250),
+    }
+
+
+@pytest.mark.asyncio
+async def test_completed_fulfillment_releases_customer_liability_to_sales(db_session):
+    order_id = uuid.uuid4()
+    result = await post_fulfillment_revenue(
+        db_session, order_id=order_id, amount_minor=2500, currency="USD"
+    )
+    replay = await post_fulfillment_revenue(
+        db_session, order_id=order_id, amount_minor=2500, currency="USD"
+    )
+    assert result == replay
+    entries = (await db_session.scalars(
+        select(LedgerEntry).where(LedgerEntry.transaction_id == uuid.UUID(result["transaction_id"]))
+    )).all()
+    assert {(entry.account_code, entry.debit_minor, entry.credit_minor) for entry in entries} == {
+        (UNFULFILLED_ORDERS_ACCOUNT, 2500, 0),
+        ("REVENUE:SALES", 0, 2500),
+    }
