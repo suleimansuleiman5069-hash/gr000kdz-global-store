@@ -15,7 +15,7 @@ from sqlalchemy import desc, func, select
 
 from app.core.database import database_schema_is_ready, get_session_factory
 from app.core.models import (
-    LedgerAccount, LedgerTransaction, Order, Product, Referral, RewardRedemption,
+    DigitalDeliveryOutbox, LedgerAccount, LedgerTransaction, Order, Product, Referral, RewardRedemption,
     Supplier, SupplierOffer, TelegramUser,
 )
 from app.modules.admin.approvals import (
