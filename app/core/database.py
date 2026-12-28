@@ -174,15 +174,19 @@ async def database_schema_is_ready() -> bool:
                 'digital_delivery_outbox', 'idempotency_records', 'ledger_accounts',
                 'ledger_entries', 'ledger_transactions', 'loyalty_ledger_entries',
                 'loyalty_monthly_notices', 'orders', 'products', 'referrals',
-                'reward_redemptions', 'suppliers', 'telegram_users', 'supplier_offers'
+                'reward_redemptions', 'suppliers', 'telegram_users', 'supplier_offers',
+                'admin_roles', 'admin_permissions', 'admin_role_permissions', 'admin_users',
+                'admin_user_roles', 'admin_user_permission_overrides', 'admin_sessions',
+                'admin_invitations', 'admin_approval_requests', 'admin_approval_votes',
+                'admin_audit_logs', 'admin_auth_attempts'
               ])
-          ) = 17
+          ) = 29
           AND (
             SELECT count(*)
             FROM pg_policies
             WHERE schemaname = 'public'
               AND 'gr000kdz_app' = ANY(roles)
-          ) = 17
+          ) = 29
           AND EXISTS (
             SELECT 1
             FROM public.digital_assets a
