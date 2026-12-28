@@ -20,10 +20,10 @@ from app.core.models import (
     AgentApplication,
     AuditEvent,
     DigitalDeliveryOutbox,
-    LedgerEntry,
-    LoyaltyLedgerEntry,
     LedgerAccount,
+    LedgerEntry,
     LedgerTransaction,
+    LoyaltyLedgerEntry,
     Order,
     Product,
     Referral,
@@ -32,7 +32,11 @@ from app.core.models import (
     SupplierOffer,
     TelegramUser,
 )
-from app.core.order_guardian import InvalidOrderTransition, OrderTransitionAuthorizationError, validate_order_transition
+from app.core.order_guardian import (
+    InvalidOrderTransition,
+    OrderTransitionAuthorizationError,
+    validate_order_transition,
+)
 from app.modules.admin.approvals import (
     ApprovalError,
     cast_approval_vote,
@@ -76,10 +80,10 @@ from app.modules.integrations.service import (
 )
 from app.modules.marketing.models import MarketingContentDraft
 from app.modules.marketing.service import MarketingError, content_digest, create_ai_channel_draft
-from app.modules.notifications.models import NotificationDelivery
 from app.modules.loyalty.service import apply_agent_review, review_redemption
-from app.modules.products.service import PRODUCT_TYPES, product_publication_error
+from app.modules.notifications.models import NotificationDelivery
 from app.modules.notifications.service import deliver_telegram_notification
+from app.modules.products.service import PRODUCT_TYPES, product_publication_error
 from app.modules.promotions.models import PromoCampaign, PromoCode
 from app.modules.promotions.service import (
     PromoCodeError,
