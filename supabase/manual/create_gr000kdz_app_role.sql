@@ -59,6 +59,7 @@ GRANT SELECT, INSERT, UPDATE ON public.admin_telegram_updates TO gr000kdz_app;
 GRANT SELECT, INSERT, UPDATE ON public.promo_campaigns, public.promo_codes, public.promo_redemptions TO gr000kdz_app;
 GRANT SELECT, INSERT, UPDATE ON public.integration_providers, public.integration_secrets TO gr000kdz_app;
 GRANT SELECT, INSERT ON public.integration_test_runs, public.integration_provider_config_versions TO gr000kdz_app;
+GRANT SELECT, INSERT, UPDATE ON public.marketing_content_drafts TO gr000kdz_app;
 
 -- The application is a trusted server-side principal, not a client role.
 -- Explicit RLS policies permit only this dedicated backend role; SQL grants above
@@ -90,7 +91,7 @@ BEGIN
     'admin_user_roles', 'admin_user_permission_overrides', 'admin_user_attributes', 'admin_sessions',
     'admin_invitations', 'admin_approval_requests', 'admin_approval_votes',
     'admin_audit_logs', 'admin_auth_attempts', 'admin_telegram_updates', 'promo_campaigns', 'promo_codes', 'promo_redemptions',
-    'integration_providers', 'integration_secrets', 'integration_test_runs', 'integration_provider_config_versions'
+    'integration_providers', 'integration_secrets', 'integration_test_runs', 'integration_provider_config_versions', 'marketing_content_drafts'
   ] LOOP
     policy_name := CASE WHEN table_name LIKE 'admin_%' THEN 'admin_app_access' WHEN table_name LIKE 'promo_%' THEN 'promo_app_access' WHEN table_name LIKE 'integration_%' THEN 'integration_app_access' ELSE table_name || '_gr000kdz_app_all' END;
     IF NOT EXISTS (
@@ -161,8 +162,8 @@ BEGIN
   IF (
     SELECT count(*) FROM pg_policies
     WHERE schemaname = 'public' AND 'gr000kdz_app' = ANY(roles)
-  ) <> 38 THEN
-    RAISE EXCEPTION 'Expected exactly 38 explicit application-role RLS policies';
+  ) <> 39 THEN
+    RAISE EXCEPTION 'Expected exactly 39 explicit application-role RLS policies';
   END IF;
 
   IF NOT has_table_privilege('gr000kdz_app','public.supplier_offers','SELECT')
