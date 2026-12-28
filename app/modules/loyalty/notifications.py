@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from aiogram import Bot
+from aiogram.exceptions import TelegramAPIError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -128,7 +129,7 @@ async def notify_monthly_points_expiry(
             )
             try:
                 await bot.send_message(chat_id=telegram_id, text=message)
-            except Exception as exc:
+            except TelegramAPIError as exc:
                 notice.status = "failed"
                 notice.last_error = type(exc).__name__[:255]
                 session.add(AuditEvent(
@@ -203,7 +204,7 @@ async def retry_monthly_points_notice(
     bot = Bot(token=settings.telegram_bot_token)
     try:
         await bot.send_message(chat_id=telegram_id, text=message)
-    except Exception as exc:
+    except TelegramAPIError as exc:
         notice.status = "failed"
         notice.last_error = type(exc).__name__[:255]
         session.add(AuditEvent(
