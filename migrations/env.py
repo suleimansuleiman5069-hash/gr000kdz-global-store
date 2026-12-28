@@ -9,7 +9,7 @@ from app.core.config import settings
 from app.core.database import Base
 import app.core.models
 import app.modules.admin.models
-import app.modules.promotions.models  # noqa: F401
+import app.modules.promotions.models
 import app.modules.integrations.models  # noqa: F401
 
 
