@@ -47,12 +47,14 @@ The Admin Bot does not permit manual payment confirmation, refund completion, su
 
 - `/customers [TELEGRAM_ID_OR_USERNAME]`
 - `/customer TELEGRAM_ID`
+- `/customer-suspend TELEGRAM_ID REASON`
+- `/customer-unsuspend TELEGRAM_ID REVIEW_REASON`
 - `/agents`
 - `/agent-review TELEGRAM_ID approve|reject`
 - `/redemptions`
 - `/redemption-review REDEMPTION_UUID approve|reject`
 
-VIP level and loyalty points are derived from qualified activity and the immutable loyalty ledger; the Admin Bot does not offer manual point or VIP overrides.
+Customer suspension is reversible and audited. Suspended accounts cannot create new orders, submit agent applications, or request reward redemptions; support remains available. VIP level and loyalty points are derived from qualified activity and the immutable loyalty ledger; the Admin Bot does not offer manual point or VIP overrides.
 
 ## Reporting and notifications
 
