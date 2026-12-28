@@ -13,11 +13,11 @@ from app.core.database import get_session
 from app.core.models import AuditEvent, Product, Supplier, SupplierOffer
 from app.core.profit_engine import calculate_sell_price
 from app.core.security import require_admin
+from app.core.supplier_matching import SupplierOffer as ScoredOffer
 from app.core.supplier_matching import (
     composite_supplier_score,
     match_suppliers,
     relative_cost_score,
-    SupplierOffer as ScoredOffer,
 )
 from app.modules.products.service import normalize_country_code
 
