@@ -4,6 +4,12 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      deploy_production:
+        description: "Deploy to production after all CI and security gates pass"
+        required: false
+        default: false
+        type: boolean
   schedule:
     - cron: "0 */6 * * *"
 
@@ -307,7 +313,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   deploy-production:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy_production == true))
     needs:
       - test
       - ledger-integration
