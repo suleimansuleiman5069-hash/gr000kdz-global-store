@@ -313,9 +313,7 @@ async def process_nowpayments_ipn(
             or metadata.get("nowpayments_refund_completed") is True
         ):
             return {"status": "duplicate"}
-        prior_capture_known = (
-            order.payment_status == "confirmed" or metadata.get("payment_verified") is True
-        )
+        prior_capture_known = bool(metadata.get("ledger_capture_transaction_id"))
         previous_status = order.status
         if prior_capture_known and order.status == OrderStatus.PAYMENT_CONFIRMED.value:
             try:
