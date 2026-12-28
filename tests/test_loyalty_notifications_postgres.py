@@ -51,37 +51,37 @@ async def test_monthly_notice_batches_do_not_starve_users_after_first_batch(monk
     now = datetime(2026, 12, 31, 20, 0, tzinfo=UTC)
 
     try:
-        async with factory() as session:
-            async with session.begin():
-                session.add_all(
-                    TelegramUser(telegram_id=telegram_id, username=f"batch_{index}")
-                    for index, telegram_id in enumerate(telegram_ids)
+        async with factory() as session, session.begin():
+            session.add_all(
+                TelegramUser(telegram_id=telegram_id, username=f"batch_{index}")
+                for index, telegram_id in enumerate(telegram_ids)
+            )
+            await session.flush()
+            session.add_all(
+                LoyaltyLedgerEntry(
+                    id=uuid4(),
+                    telegram_id=telegram_id,
+                    points_delta=1,
+                    cycle_month=cycle_month,
+                    entry_type="batch_test",
+                    status="posted",
+                    idempotency_key=f"monthly-notice-batch:{uuid4().hex}",
                 )
-                session.add_all(
-                    LoyaltyLedgerEntry(
-                        id=uuid4(),
-                        telegram_id=telegram_id,
-                        points_delta=1,
-                        cycle_month=cycle_month,
-                        entry_type="batch_test",
-                        status="posted",
-                        idempotency_key=f"monthly-notice-batch:{uuid4().hex}",
-                    )
-                    for telegram_id in positive_ids
+                for telegram_id in positive_ids
+            )
+            session.add_all(
+                LoyaltyLedgerEntry(
+                    id=uuid4(),
+                    telegram_id=telegram_id,
+                    points_delta=delta,
+                    cycle_month=cycle_month,
+                    entry_type="zero_balance_batch_test",
+                    status="posted",
+                    idempotency_key=f"monthly-notice-zero:{uuid4().hex}",
                 )
-                session.add_all(
-                    LoyaltyLedgerEntry(
-                        id=uuid4(),
-                        telegram_id=telegram_id,
-                        points_delta=delta,
-                        cycle_month=cycle_month,
-                        entry_type="zero_balance_batch_test",
-                        status="posted",
-                        idempotency_key=f"monthly-notice-zero:{uuid4().hex}",
-                    )
-                    for telegram_id in zero_balance_ids
-                    for delta in (1, -1)
-                )
+                for telegram_id in zero_balance_ids
+                for delta in (1, -1)
+            )
 
         async with factory() as session:
             first_batch = await notifications.notify_monthly_points_expiry(
@@ -100,30 +100,29 @@ async def test_monthly_notice_batches_do_not_starve_users_after_first_batch(monk
         assert not set(delivered).intersection(zero_balance_ids)
 
     finally:
-        async with factory() as session:
-            async with session.begin():
-                notice_ids = select(cast(LoyaltyMonthlyNotice.id, String)).where(
+        async with factory() as session, session.begin():
+            notice_ids = select(cast(LoyaltyMonthlyNotice.id, String)).where(
+                LoyaltyMonthlyNotice.telegram_id.in_(telegram_ids),
+                LoyaltyMonthlyNotice.cycle_month == cycle_month,
+            )
+            await session.execute(
+                delete(AuditEvent).where(AuditEvent.resource_id.in_(notice_ids))
+            )
+            await session.execute(
+                delete(LoyaltyMonthlyNotice).where(
                     LoyaltyMonthlyNotice.telegram_id.in_(telegram_ids),
                     LoyaltyMonthlyNotice.cycle_month == cycle_month,
                 )
-                await session.execute(
-                    delete(AuditEvent).where(AuditEvent.resource_id.in_(notice_ids))
+            )
+            await session.execute(
+                delete(LoyaltyLedgerEntry).where(
+                    LoyaltyLedgerEntry.telegram_id.in_(telegram_ids),
+                    LoyaltyLedgerEntry.cycle_month == cycle_month,
                 )
-                await session.execute(
-                    delete(LoyaltyMonthlyNotice).where(
-                        LoyaltyMonthlyNotice.telegram_id.in_(telegram_ids),
-                        LoyaltyMonthlyNotice.cycle_month == cycle_month,
-                    )
-                )
-                await session.execute(
-                    delete(LoyaltyLedgerEntry).where(
-                        LoyaltyLedgerEntry.telegram_id.in_(telegram_ids),
-                        LoyaltyLedgerEntry.cycle_month == cycle_month,
-                    )
-                )
-                await session.execute(
-                    delete(TelegramUser).where(TelegramUser.telegram_id.in_(telegram_ids))
-                )
+            )
+            await session.execute(
+                delete(TelegramUser).where(TelegramUser.telegram_id.in_(telegram_ids))
+            )
         await engine.dispose()
 
 
@@ -157,16 +156,16 @@ async def test_reviewed_monthly_notice_retry_is_audited_and_idempotently_statefu
     cycle_month = "2026-12"
 
     try:
-        async with factory() as session:
-            async with session.begin():
-                session.add(TelegramUser(telegram_id=telegram_id, username="notice_retry_test"))
-                session.add(LoyaltyMonthlyNotice(
-                    id=notice_id,
-                    telegram_id=telegram_id,
-                    cycle_month=cycle_month,
-                    points_snapshot=7,
-                    status="retry_pending",
-                ))
+        async with factory() as session, session.begin():
+            session.add(TelegramUser(telegram_id=telegram_id, username="notice_retry_test"))
+            await session.flush()
+            session.add(LoyaltyMonthlyNotice(
+                id=notice_id,
+                telegram_id=telegram_id,
+                cycle_month=cycle_month,
+                points_snapshot=7,
+                status="retry_pending",
+            ))
 
         async with factory() as session:
             result = await notifications.retry_monthly_points_notice(
@@ -197,15 +196,14 @@ async def test_reviewed_monthly_notice_retry_is_audited_and_idempotently_statefu
             assert audit.event_metadata["reconciliation_reference"] == "support-case-2026-12-001"
 
     finally:
-        async with factory() as session:
-            async with session.begin():
-                await session.execute(
-                    delete(AuditEvent).where(AuditEvent.resource_id == str(notice_id))
-                )
-                await session.execute(
-                    delete(LoyaltyMonthlyNotice).where(LoyaltyMonthlyNotice.id == notice_id)
-                )
-                await session.execute(
-                    delete(TelegramUser).where(TelegramUser.telegram_id == telegram_id)
-                )
+        async with factory() as session, session.begin():
+            await session.execute(
+                delete(AuditEvent).where(AuditEvent.resource_id == str(notice_id))
+            )
+            await session.execute(
+                delete(LoyaltyMonthlyNotice).where(LoyaltyMonthlyNotice.id == notice_id)
+            )
+            await session.execute(
+                delete(TelegramUser).where(TelegramUser.telegram_id == telegram_id)
+            )
         await engine.dispose()

@@ -4,8 +4,8 @@ Revision ID: 20261226_0009
 Revises: 20261226_0008
 Create Date: 2026-12-26
 """
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "20261226_0009"
 down_revision = "20261226_0008"

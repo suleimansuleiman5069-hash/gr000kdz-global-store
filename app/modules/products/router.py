@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,11 +14,9 @@ from app.core.models import AuditEvent, Product, Supplier, SupplierOffer
 from app.core.profit_engine import calculate_sell_price, validate_profit
 from app.core.security import require_admin
 from app.modules.products.service import (
-    customer_product_view,
-    get_customer_product_by_sku,
-    list_customer_products,
-    normalize_country_code,
     PRODUCT_TYPES,
+    customer_product_view,
+    normalize_country_code,
     product_publication_error,
 )
 
@@ -149,7 +147,7 @@ async def update_product_price(
             detail="Supplier offer currency must match the product's verified USD pricing currency",
         )
 
-    minor_unit = Decimal("100")
+    minor_unit = Decimal(100)
     supplier_cost = Decimal(offer.supplier_cost_minor) / minor_unit
     shipping_cost = Decimal(offer.shipping_cost_minor) / minor_unit
     fees = Decimal(offer.mandatory_fees_minor) / minor_unit

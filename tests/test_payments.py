@@ -179,6 +179,7 @@ async def test_ipn_rejects_amount_mismatch(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_invoice_amount_is_derived_from_persisted_order(monkeypatch):
+    monkeypatch.setattr(config, "PAYMENT_LEDGER_POSTING_IMPLEMENTED", True)
     monkeypatch.setattr(settings, "payments_enabled", True)
     monkeypatch.setattr(settings, "nowpayments_api_key", "test-api-key")
     monkeypatch.setattr(settings, "nowpayments_api_url", "https://api.nowpayments.io/v1")
@@ -236,6 +237,7 @@ async def test_invoice_amount_is_derived_from_persisted_order(monkeypatch):
 
 
 def test_payment_configuration_rejects_untrusted_api_host(monkeypatch):
+    monkeypatch.setattr(config, "PAYMENT_LEDGER_POSTING_IMPLEMENTED", True)
     monkeypatch.setattr(settings, "payments_enabled", True)
     monkeypatch.setattr(settings, "nowpayments_api_key", "test-api-key")
     monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-ipn-secret")

@@ -1,12 +1,11 @@
-from pydantic import Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
-
+import pydantic
+import pydantic_settings
 
 PAYMENT_LEDGER_POSTING_IMPLEMENTED: bool = False
 
 
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
+class Settings(pydantic_settings.BaseSettings):
+    model_config = pydantic_settings.SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
 
     app_env: str = "development"
     database_url: str = ""
@@ -15,7 +14,7 @@ class Settings(BaseSettings):
     admin_api_key: str | None = None
     jwt_signing_key: str | None = None
     cors_allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
-    minimum_profit_rate: float = Field(default=0.15, gt=0, lt=1)
+    minimum_profit_rate: float = pydantic.Field(default=0.15, gt=0, lt=1)
     log_level: str = "INFO"
 
     # Payments (NOWPayments)
