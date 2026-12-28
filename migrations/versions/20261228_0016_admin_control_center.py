@@ -159,7 +159,7 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()))
     op.create_index("ix_admin_audit_resource_created", "admin_audit_logs", ["resource_type", "resource_id", "created_at"])
     op.execute("""
-      CREATE FUNCTION reject_admin_audit_mutation() RETURNS trigger LANGUAGE plpgsql AS $
+      CREATE FUNCTION reject_admin_audit_mutation() RETURNS trigger LANGUAGE plpgsql AS $admin$
       BEGIN RAISE EXCEPTION 'admin_audit_logs is append-only'; END; $admin$;
     """)
     op.execute("""
