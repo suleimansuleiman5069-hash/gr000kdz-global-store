@@ -25,6 +25,22 @@ def test_telegram_user_model_contains_only_minimal_identity_fields() -> None:
     }
 
 
+@pytest.mark.asyncio
+async def test_telegram_user_model_matches_postgres_schema(telegram_user_session) -> None:
+    factory, _telegram_id = telegram_user_session
+    engine = factory.kw["bind"]
+    async with engine.connect() as connection:
+        database_columns = await connection.run_sync(
+            lambda sync_connection: {
+                column["name"]
+                for column in inspect(sync_connection).get_columns("telegram_users")
+            }
+        )
+
+    model_columns = set(inspect(TelegramUser).columns.keys())
+    assert database_columns == model_columns
+
+
 @pytest_asyncio.fixture
 async def telegram_user_session():
     database_url = os.getenv("TEST_DATABASE_URL")
