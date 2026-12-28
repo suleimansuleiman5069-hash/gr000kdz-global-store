@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from itertools import pairwise
 import re
+from itertools import pairwise
 from uuid import UUID
 
 from sqlalchemy import select
