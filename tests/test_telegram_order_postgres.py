@@ -16,11 +16,12 @@ from app.modules.orders.telegram_service import (
 
 
 @pytest.mark.asyncio
-async def test_telegram_order_is_unpaid_and_idempotent() -> None:
+async def test_telegram_order_is_unpaid_and_idempotent(monkeypatch) -> None:
     database_url = os.getenv("TEST_DATABASE_URL")
     if not database_url:
         pytest.skip("TEST_DATABASE_URL is not configured")
 
+    monkeypatch.setattr("app.core.config.settings.supplier_dispatch_enabled", True)
     engine = create_async_engine(database_url, pool_pre_ping=True)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     telegram_id = 8_100_000_000_000_000_000 + (uuid4().int % 100_000_000_000_000_000)
@@ -52,6 +53,7 @@ async def test_telegram_order_is_unpaid_and_idempotent() -> None:
                         "pricing_verified": True,
                         "pricing_source_offer_id": str(offer_id),
                         "pricing_verified_cost_reference": "test-offer-verification",
+                        "pricing_review_reference": "test-pricing-review",
                         "pricing_review_reference": "test-pricing-review",
                         "pricing_components_minor": {
                             "supplier_cost": 1000,
