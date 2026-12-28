@@ -57,6 +57,8 @@ GRANT SELECT, INSERT ON public.admin_approval_votes, public.admin_audit_logs TO 
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.admin_auth_attempts TO gr000kdz_app;
 GRANT SELECT, INSERT, UPDATE ON public.admin_telegram_updates TO gr000kdz_app;
 GRANT SELECT, INSERT, UPDATE ON public.promo_campaigns, public.promo_codes, public.promo_redemptions TO gr000kdz_app;
+GRANT SELECT, INSERT, UPDATE ON public.integration_providers, public.integration_secrets TO gr000kdz_app;
+GRANT SELECT, INSERT ON public.integration_test_runs TO gr000kdz_app;
 
 -- The application is a trusted server-side principal, not a client role.
 -- Explicit RLS policies permit only this dedicated backend role; SQL grants above
@@ -87,9 +89,10 @@ BEGIN
     'admin_roles', 'admin_permissions', 'admin_role_permissions', 'admin_users',
     'admin_user_roles', 'admin_user_permission_overrides', 'admin_user_attributes', 'admin_sessions',
     'admin_invitations', 'admin_approval_requests', 'admin_approval_votes',
-    'admin_audit_logs', 'admin_auth_attempts', 'admin_telegram_updates', 'promo_campaigns', 'promo_codes', 'promo_redemptions'
+    'admin_audit_logs', 'admin_auth_attempts', 'admin_telegram_updates', 'promo_campaigns', 'promo_codes', 'promo_redemptions',
+    'integration_providers', 'integration_secrets', 'integration_test_runs'
   ] LOOP
-    policy_name := CASE WHEN table_name LIKE 'admin_%' THEN 'admin_app_access' WHEN table_name LIKE 'promo_%' THEN 'promo_app_access' ELSE table_name || '_gr000kdz_app_all' END;
+    policy_name := CASE WHEN table_name LIKE 'admin_%' THEN 'admin_app_access' WHEN table_name LIKE 'promo_%' THEN 'promo_app_access' WHEN table_name LIKE 'integration_%' THEN 'integration_app_access' ELSE table_name || '_gr000kdz_app_all' END;
     IF NOT EXISTS (
       SELECT 1
       FROM pg_policies
@@ -158,8 +161,8 @@ BEGIN
   IF (
     SELECT count(*) FROM pg_policies
     WHERE schemaname = 'public' AND 'gr000kdz_app' = ANY(roles)
-  ) <> 34 THEN
-    RAISE EXCEPTION 'Expected exactly 34 explicit application-role RLS policies';
+  ) <> 37 THEN
+    RAISE EXCEPTION 'Expected exactly 37 explicit application-role RLS policies';
   END IF;
 
   IF NOT has_table_privilege('gr000kdz_app','public.supplier_offers','SELECT')
