@@ -1,4 +1,5 @@
 """Provider registration, encrypted credentials and sandbox/health tests."""
+# ruff: noqa: I001
 from __future__ import annotations
 
 import hashlib
