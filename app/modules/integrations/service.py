@@ -14,7 +14,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.modules.admin.models import AdminAuditLog, AdminUser
-from app.modules.integrations.models import IntegrationProvider, IntegrationSecret, IntegrationTestRun
+from app.modules.integrations.models import (
+    IntegrationProvider, IntegrationProviderConfigVersion, IntegrationSecret, IntegrationTestRun,
+)
 
 
 class ProviderError(ValueError):
@@ -111,6 +113,33 @@ def _validate_provider_config(adapter_code: str, environment: str, config: dict)
     return result
 
 
+
+
+def _provider_config_hash(config: dict) -> str:
+    canonical = json.dumps(config, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+async def _record_provider_version(
+    session: AsyncSession,
+    *,
+    provider: IntegrationProvider,
+    changed_by: AdminUser,
+    change_type: str,
+) -> IntegrationProviderConfigVersion:
+    version = IntegrationProviderConfigVersion(
+        provider_id=provider.id,
+        version=provider.config_version,
+        config=dict(provider.config or {}),
+        config_hash=_provider_config_hash(provider.config or {}),
+        change_type=change_type,
+        changed_by=changed_by.id,
+    )
+    session.add(version)
+    await session.flush()
+    return version
+
+
 def _config_hash(provider: IntegrationProvider, secret_rows: list[IntegrationSecret]) -> str:
     secret_fingerprints = sorted(
         (row.secret_name, hashlib.sha256(row.ciphertext.encode("utf-8")).hexdigest())
@@ -164,6 +193,10 @@ async def create_provider(
         updated_by=created_by.id,
     )
     session.add(record)
+    await session.flush()
+    await _record_provider_version(
+        session, provider=record, changed_by=created_by, change_type="provider_created"
+    )
     session.add(AdminAuditLog(
         actor_id=created_by.id,
         action_code="integration.provider.created",
@@ -194,6 +227,10 @@ async def update_provider_config(
     provider.config = _validate_provider_config(provider.adapter_code, environment, config)
     provider.status = "draft"
     provider.updated_by = updated_by.id
+    provider.config_version += 1
+    await _record_provider_version(
+        session, provider=provider, changed_by=updated_by, change_type="config_updated"
+    )
     session.add(AdminAuditLog(
         actor_id=updated_by.id,
         action_code="integration.provider.config_updated",
@@ -244,6 +281,10 @@ async def upsert_provider_secret(
         record.created_by = updated_by.id
     provider.status = "draft"
     provider.updated_by = updated_by.id
+    provider.config_version += 1
+    await _record_provider_version(
+        session, provider=provider, changed_by=updated_by, change_type="secret_rotated"
+    )
     session.add(AdminAuditLog(
         actor_id=updated_by.id,
         action_code="integration.secret.rotated",
@@ -441,6 +482,67 @@ async def disable_provider(
         resource_type="integration_provider",
         resource_id=f"{provider.provider_code}:{environment}",
         event_metadata={"environment": environment},
+    ))
+    await session.flush()
+    return provider
+
+
+async def get_provider_config_history(
+    session: AsyncSession, *, provider_code: str, environment: str, limit: int = 10
+) -> list[IntegrationProviderConfigVersion]:
+    provider = await session.scalar(
+        select(IntegrationProvider).where(
+            IntegrationProvider.provider_code == provider_code.lower(),
+            IntegrationProvider.environment == environment,
+        )
+    )
+    if provider is None:
+        raise ProviderError("Provider was not found.")
+    return list((await session.scalars(
+        select(IntegrationProviderConfigVersion)
+        .where(IntegrationProviderConfigVersion.provider_id == provider.id)
+        .order_by(desc(IntegrationProviderConfigVersion.version).desc())
+        .limit(max(1, min(limit, 25)))
+    )).all())
+
+
+async def rollback_provider_config(
+    session: AsyncSession,
+    *,
+    provider_code: str,
+    environment: str,
+    target_version: int,
+    updated_by: AdminUser,
+) -> IntegrationProvider:
+    provider = await session.scalar(
+        select(IntegrationProvider).where(
+            IntegrationProvider.provider_code == provider_code.lower(),
+            IntegrationProvider.environment == environment,
+        ).with_for_update()
+    )
+    if provider is None:
+        raise ProviderError("Provider was not found.")
+    version = await session.scalar(
+        select(IntegrationProviderConfigVersion).where(
+            IntegrationProviderConfigVersion.provider_id == provider.id,
+            IntegrationProviderConfigVersion.version == target_version,
+        )
+    )
+    if version is None:
+        raise ProviderError("Provider configuration version was not found.")
+    provider.config = dict(version.config)
+    provider.config_version += 1
+    provider.status = "draft"
+    provider.updated_by = updated_by.id
+    await _record_provider_version(
+        session, provider=provider, changed_by=updated_by, change_type="rollback"
+    )
+    session.add(AdminAuditLog(
+        actor_id=updated_by.id,
+        action_code="integration.provider.config_rolled_back",
+        resource_type="integration_provider",
+        resource_id=f"{provider.provider_code}:{environment}",
+        event_metadata={"restored_from_version": target_version, "new_version": provider.config_version},
     ))
     await session.flush()
     return provider
