@@ -539,7 +539,11 @@ async def admin_approve(message: Message) -> None:
     except ApprovalError as exc:
         await message.answer(str(exc))
         return
-    await message.answer(f"Vote recorded. Request status: {request.status}.")
+    await message.answer(
+        "Approval request expired; no vote was recorded."
+        if request.status == "expired"
+        else f"Vote recorded. Request status: {request.status}."
+    )
 
 
 @admin_dp.message(Command("reject"))
@@ -571,7 +575,11 @@ async def admin_reject(message: Message) -> None:
     except ApprovalError as exc:
         await message.answer(str(exc))
         return
-    await message.answer(f"Rejection recorded. Request status: {request.status}.")
+    await message.answer(
+        "Approval request expired; no vote was recorded."
+        if request.status == "expired"
+        else f"Rejection recorded. Request status: {request.status}."
+    )
 
 
 @admin_dp.message(Command("approval-execute"))
