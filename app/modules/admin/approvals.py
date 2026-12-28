@@ -134,7 +134,7 @@ async def cast_approval_vote(
                 AdminApprovalVote.decision == "approve",
             )
         ) or 0
-        if approvals + 1 >= request.required_approvals:
+        if approvals >= request.required_approvals:
             request.status = "approved"
     session.add(AdminAuditLog(
         actor_id=approver.id,
@@ -183,6 +183,8 @@ async def execute_approved_request(
         )
         if promo is None or promo.expires_at <= datetime.now(UTC):
             raise ApprovalError("Promo code is missing or expired.")
+        if request.resource_id != promo.code:
+            raise ApprovalError("Approval resource does not match the promo code.")
         if promo.max_total_uses is not None:
             uses = await session.scalar(
                 select(func.count()).select_from(PromoRedemption).where(
