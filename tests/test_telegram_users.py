@@ -12,7 +12,33 @@ from app.modules.users.service import upsert_telegram_user
 
 def test_telegram_user_model_contains_only_minimal_identity_fields() -> None:
     columns = set(inspect(TelegramUser).columns.keys())
-    assert columns == {"telegram_id", "username", "created_at", "updated_at"}
+    assert columns == {
+        "telegram_id",
+        "username",
+        "referral_code",
+        "referred_by_telegram_id",
+        "vip_level",
+        "vip_expires_at",
+        "agent_status",
+        "created_at",
+        "updated_at",
+    }
+
+
+@pytest.mark.asyncio
+async def test_telegram_user_model_matches_postgres_schema(telegram_user_session) -> None:
+    factory, _telegram_id = telegram_user_session
+    engine = factory.kw["bind"]
+    async with engine.connect() as connection:
+        database_columns = await connection.run_sync(
+            lambda sync_connection: {
+                column["name"]
+                for column in inspect(sync_connection).get_columns("telegram_users")
+            }
+        )
+
+    model_columns = set(inspect(TelegramUser).columns.keys())
+    assert database_columns == model_columns
 
 
 @pytest_asyncio.fixture
@@ -41,12 +67,10 @@ async def test_telegram_start_registration_is_idempotent_and_updates_username(
 ) -> None:
     factory, telegram_id = telegram_user_session
 
-    async with factory() as session:
-        async with session.begin():
-            first_id = await upsert_telegram_user(session, telegram_id, "@first_name")
-    async with factory() as session:
-        async with session.begin():
-            replay_id = await upsert_telegram_user(session, telegram_id, "updated_name")
+    async with factory() as session, session.begin():
+        first_id = await upsert_telegram_user(session, telegram_id, "@first_name")
+    async with factory() as session, session.begin():
+        replay_id = await upsert_telegram_user(session, telegram_id, "updated_name")
 
     assert first_id == telegram_id
     assert replay_id == telegram_id

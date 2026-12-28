@@ -5,9 +5,10 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
+from app.core.config import settings
 from app.modules.products.router import ProductAvailabilityUpdate, ProductCreate, ProductPriceUpdate
-from app.modules.products.service import PRODUCT_TYPES
 from app.modules.products.service import (
+    PRODUCT_TYPES,
     customer_product_type,
     customer_product_view,
     is_product_available,
@@ -31,7 +32,8 @@ def test_unverified_or_unknown_availability_is_never_customer_visible() -> None:
     )
 
 
-def test_verified_worldwide_product_is_visible_without_country() -> None:
+def test_verified_worldwide_product_is_visible_without_country(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "supplier_dispatch_enabled", True)
     item = product({
         "availability_verified": True,
         "availability_verification_reference": "market-check-2026-001",
@@ -46,7 +48,8 @@ def test_verified_worldwide_product_is_visible_without_country() -> None:
     assert is_product_available(item, "dz")
 
 
-def test_worldwide_exclusions_require_a_known_destination() -> None:
+def test_worldwide_exclusions_require_a_known_destination(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "supplier_dispatch_enabled", True)
     item = product({
         "availability_verified": True,
         "availability_verification_reference": "market-check-2026-001",
@@ -61,7 +64,8 @@ def test_worldwide_exclusions_require_a_known_destination() -> None:
     assert is_product_available(item, "DZ")
 
 
-def test_country_limited_product_requires_matching_country() -> None:
+def test_country_limited_product_requires_matching_country(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "supplier_dispatch_enabled", True)
     item = product({
         "availability_verified": True,
         "availability_verification_reference": "market-check-2026-001",
@@ -187,7 +191,8 @@ class _FakeSession:
 
 
 @pytest.mark.asyncio
-async def test_destination_picker_lists_only_live_verified_supplier_markets() -> None:
+async def test_destination_picker_lists_only_live_verified_supplier_markets(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "supplier_dispatch_enabled", True)
     offer_id = uuid4()
     first = product({
         "availability_verified": True,
@@ -313,7 +318,8 @@ def test_price_update_rejects_client_supplied_cost_components() -> None:
 
 
 @pytest.mark.asyncio
-async def test_product_publication_fails_closed_without_current_supplier_offer() -> None:
+async def test_product_publication_fails_closed_without_current_supplier_offer(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "supplier_dispatch_enabled", True)
     from app.modules.products.service import product_publication_error
 
     candidate = SimpleNamespace(

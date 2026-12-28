@@ -6,9 +6,9 @@ Without a destination country, only verified worldwide products are eligible.
 from __future__ import annotations
 
 import re
-from pathlib import Path
 from datetime import UTC, datetime
 from decimal import Decimal
+from pathlib import Path
 from uuid import UUID
 
 from sqlalchemy import select

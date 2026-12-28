@@ -25,5 +25,12 @@ def test_telegram_order_lifecycle_stops_at_unpaid_payment_pending() -> None:
 
 
 def test_order_model_keeps_payment_and_fulfillment_states_explicit() -> None:
-    assert "PAYMENT_CONFIRMED" in str(Order.__table__.constraints)
-    assert "SUPPLIER_SUBMITTED" in str(Order.__table__.constraints)
+    status_constraint = next(
+        constraint
+        for constraint in Order.__table__.constraints
+        if constraint.name == "orders_guardian_status_ck"
+    )
+    status_sql = str(status_constraint.sqltext)
+    assert "PAYMENT_CONFIRMED" in status_sql
+    assert "DIGITAL_DELIVERY_PENDING" in status_sql
+    assert "SUPPLIER_SUBMITTED" in status_sql

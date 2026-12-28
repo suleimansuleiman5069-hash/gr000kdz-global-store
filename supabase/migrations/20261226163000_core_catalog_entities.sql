@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS public.orders (
   product_sku varchar(64) NOT NULL REFERENCES public.products(sku) ON DELETE RESTRICT,
   supplier_id uuid REFERENCES public.suppliers(id) ON DELETE RESTRICT,
   destination_country varchar(2) NOT NULL CHECK (destination_country ~ '^[A-Z]{2}$'),
-  status varchar(48) NOT NULL DEFAULT 'PAYMENT_PENDING' CHECK (status IN ('CREATED','PRICE_VALIDATED','PAYMENT_PENDING','PAYMENT_CONFIRMED','SUPPLIER_SUBMITTED','PROCESSING','COMPLETED','FAILED','REFUND_PENDING','REFUNDED')),
+  status varchar(48) NOT NULL DEFAULT 'PAYMENT_PENDING' CHECK (status IN ('CREATED','PRICE_VALIDATED','PAYMENT_PENDING','PAYMENT_CONFIRMED','DIGITAL_DELIVERY_PENDING','SUPPLIER_SUBMITTED','PROCESSING','COMPLETED','FAILED','REFUND_PENDING','REFUNDED')),
   amount_minor bigint NOT NULL DEFAULT 0 CHECK (amount_minor >= 0),
   currency varchar(3) NOT NULL DEFAULT 'USD' CHECK (currency ~ '^[A-Z]{3}$'),
   payment_status varchar(32) NOT NULL DEFAULT 'unpaid' CHECK (payment_status IN ('unpaid','pending','confirmed','failed','refunded')),

@@ -1,5 +1,5 @@
-from collections.abc import AsyncGenerator
 import hashlib
+from collections.abc import AsyncGenerator
 from pathlib import Path
 
 from sqlalchemy import text
@@ -86,7 +86,7 @@ async def database_schema_is_ready() -> bool:
           VALUES
             ('products'), ('orders'), ('digital_assets'), ('telegram_users'),
             ('referrals'), ('loyalty_ledger_entries'), ('reward_redemptions'),
-            ('agent_applications'), ('digital_delivery_outbox'), ('loyalty_monthly_notices'), ('supplier_offers')
+            ('agent_applications'), ('digital_delivery_outbox'), ('loyalty_monthly_notices'), ('supplier_offers'), ('admin_roles'), ('admin_permissions'), ('admin_role_permissions'), ('admin_users'), ('admin_user_roles'), ('admin_user_permission_overrides'), ('admin_user_attributes'), ('admin_sessions'), ('admin_invitations'), ('admin_approval_requests'), ('admin_approval_votes'), ('admin_audit_logs'), ('admin_auth_attempts'), ('admin_telegram_updates'), ('promo_campaigns'), ('promo_codes'), ('promo_redemptions'), ('integration_providers'), ('integration_secrets'), ('integration_test_runs'), ('integration_provider_config_versions')
         ),
         missing_tables AS (
           SELECT 1
@@ -105,7 +105,16 @@ async def database_schema_is_ready() -> bool:
             ('telegram_users', 'agent_status'),
             ('loyalty_ledger_entries', 'cycle_month'),
             ('loyalty_monthly_notices', 'last_attempt_at'),
-            ('digital_delivery_outbox', 'last_attempt_at')
+            ('digital_delivery_outbox', 'last_attempt_at'),
+            ('admin_users', 'telegram_user_id'), ('admin_users', 'password_hash'),
+            ('admin_users', 'mfa_secret_ciphertext'), ('admin_users', 'mfa_enabled'),
+            ('admin_users', 'status'), ('admin_sessions', 'expires_at'),
+            ('admin_approval_requests', 'required_approvals'), ('admin_approval_requests', 'payload_hash'),
+            ('admin_approval_votes', 'approver_id'), ('admin_audit_logs', 'action_code'),
+            ('admin_auth_attempts', 'locked_until'), ('admin_telegram_updates', 'update_id'), ('admin_user_attributes', 'attributes'), ('promo_codes', 'code'),
+            ('promo_codes', 'expires_at'), ('promo_codes', 'max_total_uses'),
+            ('promo_redemptions', 'idempotency_key'), ('promo_redemptions', 'status'), ('integration_providers', 'provider_code'),
+            ('integration_secrets', 'ciphertext'), ('integration_secrets', 'updated_by'), ('integration_test_runs', 'status'), ('integration_provider_config_versions', 'config_hash'),\n            ('integration_provider_config_versions', 'version')
         ),
         missing_columns AS (
           SELECT 1
@@ -168,15 +177,19 @@ async def database_schema_is_ready() -> bool:
                 'digital_delivery_outbox', 'idempotency_records', 'ledger_accounts',
                 'ledger_entries', 'ledger_transactions', 'loyalty_ledger_entries',
                 'loyalty_monthly_notices', 'orders', 'products', 'referrals',
-                'reward_redemptions', 'suppliers', 'telegram_users', 'supplier_offers'
+                'reward_redemptions', 'suppliers', 'telegram_users', 'supplier_offers',
+                'admin_roles', 'admin_permissions', 'admin_role_permissions', 'admin_users',
+                'admin_user_roles', 'admin_user_permission_overrides', 'admin_user_attributes', 'admin_sessions',
+                'admin_invitations', 'admin_approval_requests', 'admin_approval_votes',
+                'admin_audit_logs', 'admin_auth_attempts', 'promo_campaigns', 'promo_codes', 'promo_redemptions'
               ])
-          ) = 17
+          ) = 38
           AND (
             SELECT count(*)
             FROM pg_policies
             WHERE schemaname = 'public'
               AND 'gr000kdz_app' = ANY(roles)
-          ) = 17
+          ) = 38
           AND EXISTS (
             SELECT 1
             FROM public.digital_assets a
@@ -194,6 +207,17 @@ async def database_schema_is_ready() -> bool:
           AND NOT has_table_privilege(current_user, 'public.ledger_entries', 'DELETE')
           AND NOT has_table_privilege(current_user, 'public.ledger_transactions', 'UPDATE')
           AND NOT has_table_privilege(current_user, 'public.ledger_transactions', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.admin_audit_logs', 'UPDATE')
+          AND NOT has_table_privilege(current_user, 'public.admin_audit_logs', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.admin_telegram_updates', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.integration_test_runs', 'UPDATE')
+          AND NOT has_table_privilege(current_user, 'public.integration_test_runs', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.integration_provider_config_versions', 'UPDATE')
+          AND NOT has_table_privilege(current_user, 'public.integration_provider_config_versions', 'DELETE')
+          AND NOT has_table_privilege('anon', 'public.admin_users', 'SELECT')
+          AND NOT has_table_privilege('authenticated', 'public.admin_users', 'SELECT')
+          AND NOT has_table_privilege(current_user, 'public.promo_codes', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.promo_redemptions', 'DELETE')
           AND NOT has_table_privilege(current_user, 'public.loyalty_ledger_entries', 'UPDATE')
           AND NOT has_table_privilege(current_user, 'public.loyalty_ledger_entries', 'DELETE')
           AND NOT has_table_privilege(current_user, 'public.orders', 'DELETE')
