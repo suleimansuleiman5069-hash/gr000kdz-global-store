@@ -392,20 +392,16 @@ async def admin_promo_status(message: Message) -> None:
     )
     total_discount = f"{stats['total_discount_minor'] / 100:.2f} {stats['currency']}"
     await message.answer(
-        f"PROMO: {stats['code']}\
-Status: {stats['status']}\
-"
-        f"Discount: {discount}\
-Unique users: {stats['unique_users']}\
-"
-        f"Confirmed uses: {stats['total_uses']}\
-Reserved uses: {stats['reserved_uses']}\
-"
-        f"Remaining uses: {remaining}\
-Total discounts: {total_discount}\
-"
-        f"Expires: {stats['expires_at'].isoformat()}\
-Time to expiry: {hours} hours"
+        f"PROMO: {stats['code']}\n"
+        f"Status: {stats['status']}\n"
+        f"Discount: {discount}\n"
+        f"Unique users: {stats['unique_users']}\n"
+        f"Confirmed uses: {stats['total_uses']}\n"
+        f"Reserved uses: {stats['reserved_uses']}\n"
+        f"Remaining uses: {remaining}\n"
+        f"Total discounts: {total_discount}\n"
+        f"Expires: {stats['expires_at'].isoformat()}\n"
+        f"Time to expiry: {hours} hours"
     )
 
 
