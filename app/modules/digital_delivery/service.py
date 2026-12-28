@@ -376,12 +376,15 @@ async def reconcile_digital_delivery_ledger(
         or order.status != OrderStatus.DIGITAL_DELIVERY_PENDING.value
     ):
         raise ValueError("Order is not eligible for fulfillment ledger reconciliation.")
-    journal = await post_fulfillment_revenue(
-        session,
-        order_id=order.id,
-        amount_minor=order.amount_minor,
-        currency=order.currency,
-    )
+    try:
+        journal = await post_fulfillment_revenue(
+            session,
+            order_id=order.id,
+            amount_minor=order.amount_minor,
+            currency=order.currency,
+        )
+    except (LedgerAccountNotFound, LedgerIdempotencyConflict, ValueError):
+        raise ValueError("Ledger journal could not be reconciled; inspect the finance and audit records.") from None
     previous_status = order.status
     order.status = validate_order_transition(
         order.status, OrderStatus.COMPLETED, completion_verified=True
