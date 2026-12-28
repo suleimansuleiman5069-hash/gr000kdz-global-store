@@ -11,12 +11,18 @@ Never commit secret values. Never print secret values in logs, CI output, or rep
 | `DATABASE_URL` | API + migrations | Prefer Supabase Postgres connection string with `postgresql+asyncpg://` |
 | `TELEGRAM_BOT_TOKEN` | Telegram Bot API | Server-side only; never expose to clients |
 | `TELEGRAM_WEBHOOK_SECRET` | Telegram webhook authentication | 32–256 characters; sent as the Telegram secret-token header |
-| `ADMIN_TELEGRAM_BOT_TOKEN` | Dedicated admin Telegram bot | Separate bot token; run with the `admin-bot` Compose profile |
-| `ADMIN_TELEGRAM_IDS` | Admin bot authorization | Comma-separated numeric Telegram user IDs; empty or malformed values deny access. Never use usernames as authorization. |
+| `ADMIN_TELEGRAM_BOT_TOKEN` | Dedicated admin Telegram bot | Separate bot token; never reuse the customer bot token |
+| `ADMIN_TELEGRAM_MODE` | Admin bot transport | `webhook` (default) uses the API webhook; `polling` enables the optional `admin-bot` Compose profile. Use exactly one mode per bot token. |
+| `ADMIN_TELEGRAM_WEBHOOK_SECRET` | Admin Telegram webhook authentication | Required in webhook mode; 32–256 characters |
+| `ADMIN_MFA_ENCRYPTION_KEY` | Admin MFA secret encryption | Fernet key; keep in secret manager only |
+| `ADMIN_BOOTSTRAP_TOKEN` | Initial Super Admin bootstrap | One-time secret; rotate/remove after bootstrap |
+| `PROVIDER_SECRET_ENCRYPTION_KEY` | Provider credential vault | Fernet key; keep in secret manager only |
 | `JWT_SIGNING_KEY` | Auth tokens if enabled | Must be long random; not the default |
 | `APP_ENV` | Runtime mode | `development` / `production` |
 | `MINIMUM_PROFIT_RATE` | Pricing | Non-secret config |
 | `LOG_LEVEL` | Logging | Non-secret config |
+
+The Admin Bot reuses the existing database-backed administrator identities, MFA, sessions, RBAC/ABAC permissions, approval workflow, and immutable audit log. Do not add a second Telegram-ID allowlist or a second dispatcher. In polling mode, the runner removes the webhook without dropping pending updates; in webhook mode, only the API webhook endpoint consumes updates.
 
 ## Supabase-related (if used by API or CI)
 
@@ -47,7 +53,6 @@ Payment provider secrets must **not** be added until explicit authorization and 
 
 Repository → Settings → Secrets and variables → Actions → New repository secret.
 
-
 ## Cloudflare production deployment
 
 | Name | Type | Purpose |
@@ -61,7 +66,6 @@ Repository → Settings → Secrets and variables → Actions → New repository
 | `PAYMENTS_ENABLED` | GitHub environment variable | Defaults to `false`; remains false until provider approval and all payment controls are ready |
 
 The production workflow deploys the bot/API with checkout disabled by default. It requires `NOWPAYMENTS_API_KEY` and `NOWPAYMENTS_IPN_SECRET` only if `PAYMENTS_ENABLED=true`, configures the HTTPS IPN callback, and verifies the payment-status endpoint. Because the code-controlled ledger gate remains false, checkout remains unavailable and the release gate fails if someone tries to enable payments prematurely. A webhook secret is generated at deployment time if none is supplied.
-
 
 ## Required database runtime role
 
