@@ -47,6 +47,7 @@ PERMISSIONS = {
     "system.configure": "Manage validated system configuration",
     "approvals.read": "View approval requests",
     "approvals.decide": "Approve or reject assigned requests",
+    "approvals.execute": "Execute approved administrative actions",
 }
 ROLE_PERMISSIONS = {
     "super_admin": tuple(PERMISSIONS),
