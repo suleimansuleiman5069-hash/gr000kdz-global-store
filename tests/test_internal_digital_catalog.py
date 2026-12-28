@@ -43,9 +43,10 @@ def test_internal_digital_products_are_available_worldwide_without_supplier_offe
 
 def test_internal_digital_customer_view_uses_existing_published_price():
     view = customer_product_view(_internal_product())
-    assert view["pricing_verified"] is True
     assert view["final_price_minor"] == 900
+    assert view["price_basis"] == "all_in_final_price"
     assert view["currency"] == "USD"
+    assert "pricing_verified" not in view
 
 
 def test_worldwide_destination_is_a_valid_internal_scope_code():
