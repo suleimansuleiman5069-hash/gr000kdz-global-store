@@ -1887,6 +1887,8 @@ async def admin_support_assign(message: Message) -> None:
             )
             if target is None or ticket is None:
                 raise SupportError("Active administrator or support ticket was not found.")
+            if not await has_admin_permission(session, target.id, "support.manage"):
+                raise SupportError("The selected administrator does not have support.manage permission.")
             ticket.assigned_admin_id = target.id
             ticket.updated_at = datetime.now(UTC)
             session.add(AdminAuditLog(
