@@ -115,7 +115,7 @@ def test_product_detail_back_navigation_preserves_destination() -> None:
 
 def test_product_detail_order_action_requires_selected_country_and_stays_under_limit() -> None:
     product_id = str(uuid4())
-    token = "aB_cD-123456789012"
+    token = "test-order-token"
     local = product_detail_keyboard(
         "ar", "digital", 0, "DZ", product_id=product_id, request_token=token
     )
