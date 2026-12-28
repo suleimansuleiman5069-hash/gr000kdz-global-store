@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
 from aiogram import Bot
-from aiogram.exceptions import TelegramAPIError
+from aiogram.exceptions import TelegramAPIError, TelegramNetworkError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,20 +32,22 @@ async def deliver_telegram_notification(
     session.add(delivery)
     await session.commit()
 
-    bot = Bot(token=settings.telegram_bot_token)
+    bot = None
     try:
+        bot = Bot(token=settings.telegram_bot_token)
         await bot.send_message(chat_id=recipient_telegram_id, text=message)
+    except (TelegramNetworkError, TimeoutError, OSError) as exc:
+        delivery.status = "unknown"
+        delivery.error_code = type(exc).__name__[:128]
     except TelegramAPIError as exc:
         delivery.status = "failed"
-        delivery.error_code = type(exc).__name__[:128]
-    except (TimeoutError, OSError) as exc:
-        delivery.status = "unknown"
         delivery.error_code = type(exc).__name__[:128]
     else:
         delivery.status = "sent"
         delivery.sent_at = datetime.now(UTC)
         delivery.error_code = None
     finally:
-        await bot.session.close()
+        if bot is not None:
+            await bot.session.close()
     await session.commit()
     return delivery
