@@ -167,7 +167,8 @@ INSERT INTO public.admin_permissions(code, description) VALUES
 ('system.read','View system health and settings'),
 ('system.configure','Manage validated system configuration'),
 ('approvals.read','View approval requests'),
-('approvals.decide','Approve or reject assigned requests');
+('approvals.decide','Approve or reject assigned requests'),
+('approvals.execute','Execute approved administrative actions');
 
 INSERT INTO public.admin_role_permissions(role_id, permission_code)
 SELECT r.id, p.code
