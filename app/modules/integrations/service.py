@@ -82,7 +82,16 @@ def _validate_provider_config(adapter_code: str, environment: str, config: dict)
     result = dict(config)
     expected = NOWPAYMENTS_URLS[environment]
     public_base = (settings.public_api_base_url or "").rstrip("/")
-    if not public_base.startswith("https://"):
+    parsed_public_base = urlparse(public_base)
+    if (
+        parsed_public_base.scheme != "https"
+        or not parsed_public_base.hostname
+        or parsed_public_base.username
+        or parsed_public_base.password
+        or parsed_public_base.path not in ("", "/")
+        or parsed_public_base.query
+        or parsed_public_base.fragment
+    ):
         raise ProviderError("PUBLIC_API_BASE_URL must be configured as a public HTTPS origin.")
     expected_callback = public_base + "/payments/ipn"
     api_base = result.get("api_base_url", expected)
@@ -140,6 +149,9 @@ async def create_provider(
         )
     ):
         raise ProviderError("Provider already exists in this environment.")
+    provider_config = _validate_provider_config(
+        adapter_code, environment, {"api_base_url": NOWPAYMENTS_URLS[environment]}
+    )
     record = IntegrationProvider(
         provider_code=code,
         display_name=display_name.strip()[:128],
@@ -147,10 +159,7 @@ async def create_provider(
         adapter_code=adapter_code,
         environment=environment,
         status="draft",
-        config={
-            "api_base_url": NOWPAYMENTS_URLS[environment],
-            "ipn_callback_url": ((settings.public_api_base_url or "").rstrip("/") + "/payments/ipn"),
-        },
+        config=provider_config,
         created_by=created_by.id,
         updated_by=created_by.id,
     )
