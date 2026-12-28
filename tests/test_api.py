@@ -1,7 +1,9 @@
+from socket import gaierror
 from unittest.mock import AsyncMock
 
 from fastapi.testclient import TestClient
 
+from app.core.database import database_is_ready
 from app.main import app
 
 client = TestClient(app)
@@ -19,6 +21,23 @@ def test_ready_fails_closed_without_database(monkeypatch) -> None:
     monkeypatch.setattr("app.main.database_is_ready", AsyncMock(return_value=False))
     response = client.get("/ready")
     assert response.status_code == 503
+
+
+
+async def test_database_readiness_fails_closed_on_dns_error(monkeypatch) -> None:
+    class FailedConnection:
+        async def __aenter__(self):
+            raise gaierror("temporary DNS resolution failure")
+
+        async def __aexit__(self, exc_type, exc, traceback):
+            return None
+
+    class FailedEngine:
+        def connect(self):
+            return FailedConnection()
+
+    monkeypatch.setattr("app.core.database.get_engine", FailedEngine)
+    assert await database_is_ready() is False
 
 
 def test_pricing_endpoint() -> None:
