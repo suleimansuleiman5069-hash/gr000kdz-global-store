@@ -266,6 +266,12 @@ jobs:
             "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
             -v ON_ERROR_STOP=1 \
             -f supabase/migrations/20261228200000_ai_provider_registry.sql
+      - name: Verify AI provider registry constraint
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/ai_provider_registry_test.sql
       - name: Verify dedicated application role grants on isolated PostgreSQL
         run: |
           PGPASSWORD=postgres psql \
