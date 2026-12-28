@@ -51,12 +51,10 @@ async def test_telegram_start_registration_is_idempotent_and_updates_username(
 ) -> None:
     factory, telegram_id = telegram_user_session
 
-    async with factory() as session:
-        async with session.begin():
-            first_id = await upsert_telegram_user(session, telegram_id, "@first_name")
-    async with factory() as session:
-        async with session.begin():
-            replay_id = await upsert_telegram_user(session, telegram_id, "updated_name")
+    async with factory() as session, session.begin():
+        first_id = await upsert_telegram_user(session, telegram_id, "@first_name")
+    async with factory() as session, session.begin():
+        replay_id = await upsert_telegram_user(session, telegram_id, "updated_name")
 
     assert first_id == telegram_id
     assert replay_id == telegram_id
