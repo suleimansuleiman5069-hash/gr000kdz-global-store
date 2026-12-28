@@ -1,7 +1,8 @@
 import pydantic
 import pydantic_settings
 
-PAYMENT_LEDGER_POSTING_IMPLEMENTED: bool = False
+# Double-entry capture and refund journals are implemented and covered by PostgreSQL integration tests.
+PAYMENT_LEDGER_POSTING_IMPLEMENTED: bool = True
 
 
 class Settings(pydantic_settings.BaseSettings):
