@@ -77,6 +77,8 @@ async def admin_telegram_webhook(
     request: Request,
     secret_token: str | None = Header(default=None, alias="X-Telegram-Bot-Api-Secret-Token"),
 ) -> dict[str, bool]:
+    if settings.admin_telegram_mode != "webhook":
+        raise HTTPException(status_code=503, detail="Admin Telegram webhook mode is disabled")
     bot_token = settings.admin_telegram_bot_token
     webhook_secret = settings.admin_telegram_webhook_secret
     if (
