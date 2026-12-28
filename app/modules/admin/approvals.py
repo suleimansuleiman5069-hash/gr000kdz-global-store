@@ -108,8 +108,17 @@ async def cast_approval_vote(
         return request
     if request.requested_by == approver.id:
         raise ApprovalError("The requester cannot approve their own request.")
-    if not await has_admin_permission(session, approver.id, "approvals.decide"):
-        raise ApprovalError("You do not have approval authority.")
+    approval_context = {
+        "requester_id": str(request.requested_by),
+        "resource_type": request.resource_type,
+        "environment": "production",
+        "amount_minor": request.payload.get("amount_minor"),
+        "country": request.payload.get("country"),
+    }
+    if not await has_admin_permission(
+        session, approver.id, "approvals.decide", context=approval_context
+    ):
+        raise ApprovalError("You do not have approval authority for this resource or scope.")
     existing = await session.scalar(
         select(AdminApprovalVote.id).where(
             AdminApprovalVote.request_id == request.id,
@@ -150,7 +159,12 @@ async def cast_approval_vote(
 async def execute_approved_request(
     session: AsyncSession, *, request_id: UUID, executor: AdminUser
 ) -> AdminApprovalRequest:
-    if not await has_admin_permission(session, executor.id, "approvals.execute"):
+    if not await has_admin_permission(
+        session,
+        executor.id,
+        "approvals.execute",
+        context={"environment": "production"},
+    ):
         raise ApprovalError("You do not have authority to execute approved actions.")
     request = await session.scalar(
         select(AdminApprovalRequest).where(AdminApprovalRequest.id == request_id).with_for_update()
