@@ -111,7 +111,9 @@ def evaluate_abac_attributes(
 ) -> bool:
     if not context:
         return True
-    if permission_code == "approvals.decide" and str(context.get("requester_id")) == str(user_id):
+    if permission_code == "approvals.decide" and (
+        context.get("requester_id") is None or str(context.get("requester_id")) == str(user_id)
+    ):
         return False
     allowed_environments = attributes.get("allowed_environments") or []
     environment = context.get("environment")
