@@ -15,6 +15,7 @@ class Settings(pydantic_settings.BaseSettings):
     admin_telegram_webhook_secret: str | None = None
     admin_mfa_encryption_key: str | None = None
     provider_secret_encryption_key: str | None = None
+    public_api_base_url: str | None = None
     admin_bootstrap_token: str | None = None
     admin_api_key: str | None = None
     jwt_signing_key: str | None = None
