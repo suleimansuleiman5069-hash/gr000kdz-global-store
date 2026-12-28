@@ -748,6 +748,7 @@ ADMIN_SECTIONS = (
     ("security", "Security", "security.read"),
     ("audit", "Audit Logs", "security.read"),
     ("integrations", "Provider Integrations", "system.read"),
+    ("ai", "AI Content & Providers", "system.read"),
     ("config", "Configuration", "system.read"),
     ("health", "System Health", "system.read"),
     ("notifications", "Notifications", "system.read"),
@@ -942,6 +943,39 @@ async def admin_panel_section(callback: CallbackQuery) -> None:
         elif section_key == "health":
             ready = await database_schema_is_ready()
             body = f"Database schema readiness: {'READY' if ready else 'NOT READY'}\nAdmin webhook: {'configured' if settings.admin_telegram_bot_token and settings.admin_telegram_webhook_secret else 'not configured'}"
+        elif section_key == "ai":
+            ai_providers = (await session.scalars(
+                select(IntegrationProvider)
+                .where(IntegrationProvider.category == "ai")
+                .order_by(IntegrationProvider.provider_code, IntegrationProvider.environment)
+            )).all()
+            if ai_providers:
+                lines = []
+                for item in ai_providers:
+                    latest = await session.scalar(
+                        select(IntegrationTestRun)
+                        .where(IntegrationTestRun.provider_id == item.id)
+                        .order_by(desc(IntegrationTestRun.created_at))
+                        .limit(1)
+                    )
+                    lines.append(
+                        f"{item.provider_code}/{item.environment}: {item.status}; "
+                        f"model={item.config.get('model', 'unset')}; "
+                        f"API key={'stored' if latest and latest.status == 'passed' else 'not verified'}"
+                    )
+                provider_summary = "\\n".join(lines)
+            else:
+                provider_summary = "No AI providers configured."
+            body = (
+                "AI CONTENT PROVIDERS\\n" + provider_summary
+                + "\\n\\nSecure setup (Super Admin / system.configure):"
+                + "\\n1. /provider-add openai ai openai_compatible production"
+                + '\\n2. /provider-config openai production {"api_base_url":"https://api.openai.com/v1","model":"gpt-4.1-mini"}'
+                + "\\n3. /provider-secret openai production API_KEY YOUR_KEY"
+                + "\\n4. /provider-test openai production"
+                + "\\n5. /provider-activate openai production (two-person approval)"
+                + "\\nThe key is encrypted at rest and never displayed. AI generation/publication is not enabled by provider setup alone."
+            )
         elif section_key == "notifications":
             body = "Notification engine configuration and delivery monitoring are not yet connected to this panel."
         elif section_key == "support":
@@ -958,7 +992,11 @@ async def admin_panel_section(callback: CallbackQuery) -> None:
 
 
 def _provider_permission(category: str) -> str:
-    return "payments.configure" if category == "payment" else "suppliers.manage"
+    if category == "payment":
+        return "payments.configure"
+    if category == "ai":
+        return "system.configure"
+    return "suppliers.manage"
 
 
 @admin_dp.message(Command("providers"))
@@ -994,7 +1032,7 @@ async def admin_provider_add(message: Message) -> None:
         return
     parts = (message.text or "").split(maxsplit=4)
     if len(parts) != 5:
-        await message.answer("Format: /provider-add CODE payment|supplier ADAPTER sandbox|production")
+        await message.answer("Format: /provider-add CODE payment|supplier|ai ADAPTER sandbox|production")
         return
     _, code, category, adapter_code, environment = parts
     permission = _provider_permission(category)
@@ -1018,7 +1056,11 @@ async def admin_provider_add(message: Message) -> None:
         return
     await message.answer(
         f"Provider {provider.provider_code} ({environment}) created as DRAFT. "
-        "Add API_KEY and IPN_SECRET with /provider-secret; the HTTPS callback is derived from PUBLIC_API_BASE_URL. Then run /provider-test."
+        + (
+            "Store API_KEY with /provider-secret, then run /provider-test. AI provider activation requires two-person approval."
+            if category == "ai"
+            else "Add API_KEY and IPN_SECRET with /provider-secret; the HTTPS callback is derived from PUBLIC_API_BASE_URL. Then run /provider-test."
+        )
     )
 
 
@@ -1082,7 +1124,7 @@ async def admin_provider_secret(message: Message) -> None:
         await message.answer("Credential message could not be deleted. No secret was stored; retry securely.")
         return
     if len(parts) != 5:
-        await message.answer("Format: /provider-secret CODE sandbox|production API_KEY|IPN_SECRET VALUE")
+        await message.answer("Format: /provider-secret CODE sandbox|production API_KEY|IPN_SECRET VALUE (AI adapters accept API_KEY only)")
         return
     _, code, environment, secret_name, secret_value = parts
     factory = get_session_factory()
