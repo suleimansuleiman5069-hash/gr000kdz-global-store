@@ -127,9 +127,7 @@ async def admin_bootstrap(message: Message) -> None:
         return
     await message.answer(
         "Owner identity created in pending state. Add this TOTP secret to your authenticator app, "
-        "then send /verify-mfa CODE. Delete this message after enrolling the authenticator; do not share this secret.
-
-"
+        "then send /verify-mfa CODE. Delete this message after enrolling the authenticator; do not share this secret.\n"
         f"TOTP secret: <code>{mfa_secret}</code>",
         parse_mode="HTML",
     )
@@ -161,9 +159,7 @@ async def admin_accept_invitation(message: Message) -> None:
         return
     await message.answer(
         "Invitation accepted. Add this TOTP secret to your authenticator app, "
-        "then send /verify-mfa CODE. Do not share this secret.
-
-"
+        "then send /verify-mfa CODE. Do not share this secret.\n"
         f"TOTP secret: <code>{mfa_secret}</code>",
         parse_mode="HTML",
     )
@@ -290,9 +286,7 @@ async def admin_invite(message: Message) -> None:
         return
     await message.answer(
         "Invitation created. Share this one-time token with the intended Telegram user. "
-        "It expires in 24 hours and is bound to the numeric Telegram ID. Delete this message after sharing the token.
-
-"
+        "It expires in 24 hours and is bound to the numeric Telegram ID. Delete this message after sharing the token.\n"
         f"<code>{token}</code>",
         parse_mode="HTML",
     )
@@ -322,16 +316,9 @@ async def admin_dashboard(message: Message) -> None:
             select(func.count()).select_from(AdminApprovalRequest).where(AdminApprovalRequest.status == "pending")
         ) or 0
     await message.answer(
-        "GR000KdZ · ADMIN OVERVIEW
-"
-        f"Customers: {users}
-Products: {products}
-Suppliers: {suppliers}
-"
-        f"Orders: {orders}
-Pending approvals: {pending}
-
-"
+        "GR000KdZ · ADMIN OVERVIEW\n"
+        f"Customers: {users}\nProducts: {products}\nSuppliers: {suppliers}\n"
+        f"Orders: {orders}\nPending approvals: {pending}\n\n"
         "Live database counts. Financial totals and provider readiness are not inferred."
     )
 
