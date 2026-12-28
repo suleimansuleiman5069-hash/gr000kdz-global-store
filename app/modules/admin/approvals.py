@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.admin.models import AdminApprovalRequest, AdminApprovalVote, AdminAuditLog, AdminUser
 from app.modules.admin.service import has_admin_permission
-from app.modules.promotions.models import PromoCode
+from app.modules.promotions.models import PromoCode, PromoRedemption
 
 
 SENSITIVE_PAYLOAD_KEYS = {
@@ -100,10 +100,12 @@ async def cast_approval_vote(
     if request is None:
         raise ApprovalError("Approval request was not found.")
     now = datetime.now(UTC)
-    if request.status != "pending" or request.expires_at <= now:
-        if request.status == "pending" and request.expires_at <= now:
-            request.status = "expired"
+    if request.status != "pending":
         raise ApprovalError("Approval request is no longer pending.")
+    if request.expires_at <= now:
+        request.status = "expired"
+        await session.flush()
+        return request
     if request.requested_by == approver.id:
         raise ApprovalError("The requester cannot approve their own request.")
     if not await has_admin_permission(session, approver.id, "approvals.decide"):
@@ -122,6 +124,7 @@ async def cast_approval_vote(
         decision=decision,
         reason=(reason or "")[:1000] or None,
     ))
+    await session.flush()
     if decision == "reject":
         request.status = "rejected"
     else:
@@ -159,8 +162,16 @@ async def execute_approved_request(
     if request.status != "approved":
         raise ApprovalError("The request has not received both approvals.")
     if approval_payload_hash(request.payload) != request.payload_hash:
-        request.status = "failed"
         raise ApprovalError("Approval payload integrity check failed.")
+    approved_votes = await session.scalar(
+        select(func.count()).select_from(AdminApprovalVote).where(
+            AdminApprovalVote.request_id == request.id,
+            AdminApprovalVote.decision == "approve",
+            AdminApprovalVote.approver_id != request.requested_by,
+        )
+    ) or 0
+    if approved_votes < request.required_approvals:
+        raise ApprovalError("Two independent approvals are required before execution.")
     if request.action_code == "promo.activate":
         code_id = request.payload.get("promo_code_id")
         try:
@@ -174,10 +185,19 @@ async def execute_approved_request(
             raise ApprovalError("Promo code is missing or expired.")
         if promo.max_total_uses is not None:
             uses = await session.scalar(
-                select(func.count()).select_from(PromoCode).where(PromoCode.id == promo.id)
-            )
-            if uses is None:
-                raise ApprovalError("Promo usage state could not be verified.")
+                select(func.count()).select_from(PromoRedemption).where(
+                    PromoRedemption.promo_code_id == promo.id,
+                    PromoRedemption.status.in_(("reserved", "consumed")),
+                )
+            ) or 0
+            if uses >= promo.max_total_uses:
+                raise ApprovalError("Promo usage limit has already been reached.")
+        if promo.campaign_id:
+            from app.modules.promotions.models import PromoCampaign
+            campaign = await session.get(PromoCampaign, promo.campaign_id)
+            now = datetime.now(UTC)
+            if campaign is None or campaign.status != "active" or campaign.starts_at > now or campaign.ends_at <= now:
+                raise ApprovalError("The promo campaign is not active.")
         promo.status = "active"
     else:
         raise ApprovalError("No execution handler is registered for this action.")
