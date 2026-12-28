@@ -1,0 +1,393 @@
+"""Provider registration, encrypted credentials and sandbox/health tests."""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from urllib.parse import urlparse
+from uuid import UUID
+
+import httpx
+from cryptography.fernet import Fernet, InvalidToken
+from sqlalchemy import desc, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.modules.admin.models import AdminAuditLog, AdminUser
+from app.modules.integrations.models import IntegrationProvider, IntegrationSecret, IntegrationTestRun
+
+
+class ProviderError(ValueError):
+    """Provider configuration or verification failed."""
+
+
+NOWPAYMENTS_URLS = {
+    "sandbox": "https://api-sandbox.nowpayments.io/v1",
+    "production": "https://api.nowpayments.io/v1",
+}
+NOWPAYMENTS_CONFIG_KEYS = {
+    "api_base_url",
+    "ipn_callback_url",
+    "payment_success_url",
+    "payment_cancel_url",
+}
+SUPPORTED_ADAPTERS = {
+    ("payment", "nowpayments"): "NOWPayments payment adapter",
+}
+
+
+def _vault() -> Fernet:
+    key = settings.provider_secret_encryption_key
+    if not key:
+        raise ProviderError("Provider Secret Vault is not configured.")
+    try:
+        return Fernet(key.encode("ascii"))
+    except (ValueError, UnicodeEncodeError):
+        raise ProviderError("Provider Secret Vault key is invalid.") from None
+
+
+def encrypt_provider_secret(value: str) -> str:
+    if not isinstance(value, str) or not 8 <= len(value) <= 4096:
+        raise ProviderError("Provider secret must contain 8–4096 characters.")
+    return _vault().encrypt(value.encode("utf-8")).decode("ascii")
+
+
+def decrypt_provider_secret(ciphertext: str) -> str:
+    try:
+        return _vault().decrypt(ciphertext.encode("ascii")).decode("utf-8")
+    except (InvalidToken, ValueError, UnicodeError):
+        raise ProviderError("Provider secret could not be decrypted; verify the vault key version.") from None
+
+
+def _validate_https_url(value: str, *, allowed_hosts: set[str] | None = None) -> str:
+    parsed = urlparse(value)
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+        or (allowed_hosts is not None and parsed.hostname not in allowed_hosts)
+    ):
+        raise ProviderError("Provider URL is not an approved HTTPS endpoint.")
+    return value.rstrip("/")
+
+
+def _validate_provider_config(adapter_code: str, environment: str, config: dict) -> dict:
+    if adapter_code != "nowpayments":
+        raise ProviderError("No tested adapter is registered for this provider.")
+    if not isinstance(config, dict) or set(config) - NOWPAYMENTS_CONFIG_KEYS:
+        raise ProviderError("Unsupported provider configuration key.")
+    result = dict(config)
+    expected = NOWPAYMENTS_URLS[environment]
+    api_base = result.get("api_base_url", expected)
+    allowed_host = "api-sandbox.nowpayments.io" if environment == "sandbox" else "api.nowpayments.io"
+    if api_base != expected:
+        _validate_https_url(api_base, allowed_hosts={allowed_host})
+        if api_base != expected:
+            raise ProviderError("NOWPayments API base URL must match the selected environment.")
+    result["api_base_url"] = expected
+    callback = result.get("ipn_callback_url")
+    if callback:
+        result["ipn_callback_url"] = _validate_https_url(callback)
+    for key in ("payment_success_url", "payment_cancel_url"):
+        if result.get(key):
+            result[key] = _validate_https_url(result[key])
+    return result
+
+
+def _config_hash(provider: IntegrationProvider, secret_rows: list[IntegrationSecret]) -> str:
+    secret_fingerprints = sorted(
+        (row.secret_name, hashlib.sha256(row.ciphertext.encode("utf-8")).hexdigest())
+        for row in secret_rows
+    )
+    material = json.dumps(
+        {"provider": provider.provider_code, "adapter": provider.adapter_code,
+         "environment": provider.environment, "config": provider.config,
+         "secret_fingerprints": secret_fingerprints},
+        sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+    )
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()
+
+
+async def create_provider(
+    session: AsyncSession,
+    *,
+    provider_code: str,
+    display_name: str,
+    category: str,
+    adapter_code: str,
+    environment: str,
+    created_by: AdminUser,
+) -> IntegrationProvider:
+    code = provider_code.strip().lower()
+    if not re.fullmatch(r"[a-z0-9_-]{3,64}", code):
+        raise ProviderError("Provider code must be 3–64 lowercase letters, numbers, underscore or hyphen.")
+    if environment not in NOWPAYMENTS_URLS:
+        raise ProviderError("Environment must be sandbox or production.")
+    if (category, adapter_code) not in SUPPORTED_ADAPTERS:
+        raise ProviderError("No compatible tested adapter is registered for this category.")
+    if await session.scalar(
+        select(IntegrationProvider.id).where(
+            IntegrationProvider.provider_code == code,
+            IntegrationProvider.environment == environment,
+        )
+    ):
+        raise ProviderError("Provider already exists in this environment.")
+    record = IntegrationProvider(
+        provider_code=code,
+        display_name=display_name.strip()[:128],
+        category=category,
+        adapter_code=adapter_code,
+        environment=environment,
+        status="draft",
+        config={"api_base_url": NOWPAYMENTS_URLS[environment]},
+        created_by=created_by.id,
+        updated_by=created_by.id,
+    )
+    session.add(record)
+    session.add(AdminAuditLog(
+        actor_id=created_by.id,
+        action_code="integration.provider.created",
+        resource_type="integration_provider",
+        resource_id=f"{code}:{environment}",
+        event_metadata={"category": category, "adapter_code": adapter_code, "environment": environment},
+    ))
+    await session.flush()
+    return record
+
+
+async def update_provider_config(
+    session: AsyncSession,
+    *,
+    provider_code: str,
+    environment: str,
+    config: dict,
+    updated_by: AdminUser,
+) -> IntegrationProvider:
+    provider = await session.scalar(
+        select(IntegrationProvider).where(
+            IntegrationProvider.provider_code == provider_code.lower(),
+            IntegrationProvider.environment == environment,
+        ).with_for_update()
+    )
+    if provider is None:
+        raise ProviderError("Provider was not found.")
+    provider.config = _validate_provider_config(provider.adapter_code, environment, config)
+    provider.status = "draft"
+    provider.updated_by = updated_by.id
+    session.add(AdminAuditLog(
+        actor_id=updated_by.id,
+        action_code="integration.provider.config_updated",
+        resource_type="integration_provider",
+        resource_id=f"{provider.provider_code}:{environment}",
+        event_metadata={"config_keys": sorted(provider.config)},
+    ))
+    await session.flush()
+    return provider
+
+
+async def upsert_provider_secret(
+    session: AsyncSession,
+    *,
+    provider_code: str,
+    environment: str,
+    secret_name: str,
+    secret_value: str,
+    updated_by: AdminUser,
+) -> IntegrationProvider:
+    provider = await session.scalar(
+        select(IntegrationProvider).where(
+            IntegrationProvider.provider_code == provider_code.lower(),
+            IntegrationProvider.environment == environment,
+        ).with_for_update()
+    )
+    if provider is None:
+        raise ProviderError("Provider was not found.")
+    if provider.adapter_code == "nowpayments" and secret_name not in {"API_KEY", "IPN_SECRET"}:
+        raise ProviderError("NOWPayments accepts API_KEY and IPN_SECRET secrets only.")
+    ciphertext = encrypt_provider_secret(secret_value)
+    record = await session.scalar(
+        select(IntegrationSecret).where(
+            IntegrationSecret.provider_id == provider.id,
+            IntegrationSecret.secret_name == secret_name,
+        ).with_for_update()
+    )
+    if record is None:
+        record = IntegrationSecret(
+            provider_id=provider.id,
+            secret_name=secret_name,
+            ciphertext=ciphertext,
+            created_by=updated_by.id,
+        )
+        session.add(record)
+    else:
+        record.ciphertext = ciphertext
+        record.created_by = updated_by.id
+    provider.status = "draft"
+    provider.updated_by = updated_by.id
+    session.add(AdminAuditLog(
+        actor_id=updated_by.id,
+        action_code="integration.secret.rotated",
+        resource_type="integration_provider",
+        resource_id=f"{provider.provider_code}:{environment}",
+        event_metadata={"secret_name": secret_name},
+    ))
+    await session.flush()
+    return provider
+
+
+async def get_provider_secret(
+    session: AsyncSession, *, provider_id: UUID, secret_name: str
+) -> str | None:
+    row = await session.scalar(
+        select(IntegrationSecret).where(
+            IntegrationSecret.provider_id == provider_id,
+            IntegrationSecret.secret_name == secret_name,
+        )
+    )
+    return decrypt_provider_secret(row.ciphertext) if row else None
+
+
+async def list_providers(session: AsyncSession) -> list[IntegrationProvider]:
+    return list((await session.scalars(
+        select(IntegrationProvider).order_by(
+            IntegrationProvider.provider_code, IntegrationProvider.environment
+        )
+    )).all())
+
+
+async def test_provider_connection(
+    session: AsyncSession,
+    *,
+    provider_code: str,
+    environment: str,
+    executed_by: AdminUser,
+) -> IntegrationTestRun:
+    provider = await session.scalar(
+        select(IntegrationProvider).where(
+            IntegrationProvider.provider_code == provider_code.lower(),
+            IntegrationProvider.environment == environment,
+        ).with_for_update()
+    )
+    if provider is None:
+        raise ProviderError("Provider was not found.")
+    if provider.adapter_code != "nowpayments":
+        raise ProviderError("No connection test is registered for this adapter.")
+    secrets_rows = list((await session.scalars(
+        select(IntegrationSecret).where(IntegrationSecret.provider_id == provider.id)
+    )).all())
+    secret_map = {row.secret_name: row for row in secrets_rows}
+    api_key_row = secret_map.get("API_KEY")
+    ipn_secret_row = secret_map.get("IPN_SECRET")
+    passed = False
+    details: dict = {"adapter": provider.adapter_code, "environment": environment}
+    config_hash = _config_hash(provider, secrets_rows)
+    if not api_key_row or not ipn_secret_row:
+        details["reason"] = "required_credentials_missing"
+    else:
+        api_key = decrypt_provider_secret(api_key_row.ciphertext)
+        api_base = _validate_provider_config(provider.adapter_code, environment, provider.config)["api_base_url"]
+        try:
+            async with httpx.AsyncClient(timeout=12.0) as client:
+                status_response = await client.get(f"{api_base}/status")
+                currencies_response = await client.get(
+                    f"{api_base}/currencies", headers={"x-api-key": api_key}
+                )
+            status_response.raise_for_status()
+            currencies_response.raise_for_status()
+            currencies_data = currencies_response.json()
+            currencies = currencies_data.get("currencies") if isinstance(currencies_data, dict) else None
+            if not isinstance(currencies, list) or not currencies:
+                raise ProviderError("Provider returned an invalid currencies response.")
+            details.update({
+                "status_endpoint": "passed",
+                "currency_endpoint": "passed",
+                "currency_count": len(currencies),
+                "credentials_present": True,
+            })
+            passed = True
+        except (httpx.HTTPError, ValueError, TypeError, ProviderError):
+            details["reason"] = "provider_connection_or_response_failed"
+    run = IntegrationTestRun(
+        provider_id=provider.id,
+        test_code="nowpayments.read_only_connection",
+        status="passed" if passed else "failed",
+        config_hash=config_hash,
+        details=details,
+        executed_by=executed_by.id,
+    )
+    session.add(run)
+    provider.status = "tested" if passed else "draft"
+    provider.updated_by = executed_by.id
+    session.add(AdminAuditLog(
+        actor_id=executed_by.id,
+        action_code="integration.provider.tested",
+        resource_type="integration_provider",
+        resource_id=f"{provider.provider_code}:{environment}",
+        event_metadata={"test_run_id": str(run.id), "status": run.status, "test_code": run.test_code},
+    ))
+    await session.flush()
+    return run
+
+
+async def activate_provider(
+    session: AsyncSession, *, provider_id: UUID, activated_by: AdminUser
+) -> IntegrationProvider:
+    provider = await session.scalar(
+        select(IntegrationProvider).where(IntegrationProvider.id == provider_id).with_for_update()
+    )
+    if provider is None or provider.status != "tested":
+        raise ProviderError("Provider must pass a connection test before activation.")
+    secrets_rows = list((await session.scalars(
+        select(IntegrationSecret).where(IntegrationSecret.provider_id == provider.id)
+    )).all())
+    latest_test = await session.scalar(
+        select(IntegrationTestRun).where(
+            IntegrationTestRun.provider_id == provider.id,
+            IntegrationTestRun.status == "passed",
+        ).order_by(desc(IntegrationTestRun.created_at)).limit(1)
+    )
+    if latest_test is None or latest_test.config_hash != _config_hash(provider, secrets_rows):
+        raise ProviderError("Provider configuration or credentials changed after the last successful test.")
+    if provider.adapter_code == "nowpayments":
+        required = {"API_KEY", "IPN_SECRET"}
+        if not required.issubset({row.secret_name for row in secrets_rows}):
+            raise ProviderError("API_KEY and IPN_SECRET must both be configured.")
+    provider.status = "active"
+    provider.updated_by = activated_by.id
+    session.add(AdminAuditLog(
+        actor_id=activated_by.id,
+        action_code="integration.provider.activated",
+        resource_type="integration_provider",
+        resource_id=f"{provider.provider_code}:{provider.environment}",
+        event_metadata={"environment": provider.environment, "adapter_code": provider.adapter_code},
+    ))
+    await session.flush()
+    return provider
+
+
+async def get_active_nowpayments_runtime(session: AsyncSession) -> dict | None:
+    provider = await session.scalar(
+        select(IntegrationProvider).where(
+            IntegrationProvider.provider_code == "nowpayments",
+            IntegrationProvider.environment == "production",
+            IntegrationProvider.status == "active",
+        )
+    )
+    if provider is None:
+        return None
+    api_key = await get_provider_secret(session, provider_id=provider.id, secret_name="API_KEY")
+    ipn_secret = await get_provider_secret(session, provider_id=provider.id, secret_name="IPN_SECRET")
+    if not api_key or not ipn_secret:
+        raise ProviderError("Active NOWPayments provider is missing required credentials.")
+    config = _validate_provider_config(provider.adapter_code, "production", provider.config)
+    return {
+        "api_base_url": config["api_base_url"],
+        "api_key": api_key,
+        "ipn_secret": ipn_secret,
+        "ipn_callback_url": config.get("ipn_callback_url"),
+        "payment_success_url": config.get("payment_success_url"),
+        "payment_cancel_url": config.get("payment_cancel_url"),
+    }
