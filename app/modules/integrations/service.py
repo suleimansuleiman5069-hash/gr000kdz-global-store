@@ -290,6 +290,9 @@ async def test_provider_connection(
         details["reason"] = "https_ipn_callback_url_missing"
     else:
         api_key = decrypt_provider_secret(api_key_row.ciphertext)
+        ipn_secret = decrypt_provider_secret(ipn_secret_row.ciphertext)
+        if not ipn_secret:
+            raise ProviderError("IPN secret is empty.")
         api_base = _validate_provider_config(provider.adapter_code, environment, provider.config)["api_base_url"]
         try:
             async with httpx.AsyncClient(timeout=12.0) as client:
