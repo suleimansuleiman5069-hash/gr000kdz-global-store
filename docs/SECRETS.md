@@ -36,8 +36,10 @@ The Admin Bot reuses the existing database-backed administrator identities, MFA,
 
 | Name | Purpose |
 |------|---------|
-| `CLOUDFLARE_API_TOKEN` | Deploy / DNS automation |
-| `CLOUDFLARE_ACCOUNT_ID` | Account scope |
+| `CLOUDFLARE_API_TOKEN` | GitHub secret containing the existing Cloudflare Global API Key (legacy secret name retained for compatibility) |
+| `CLOUDFLARE_GLOBAL_API_KEY` | Optional preferred GitHub secret name for the Cloudflare Global API Key; takes precedence over the legacy secret above |
+| `CLOUDFLARE_EMAIL` | Cloudflare account login email paired with the Global API Key |
+| `CLOUDFLARE_ACCOUNT_ID` | Target Cloudflare account ID |
 
 ## Payments
 
@@ -51,14 +53,15 @@ Payment provider secrets must **not** be added until explicit authorization and 
 
 ## How to set (operator)
 
-Repository → Settings → Secrets and variables → Actions → New repository secret.
+Repository → Settings → Secrets and variables → Actions → New repository secret. For Global API Key authentication, configure `CLOUDFLARE_EMAIL` with the account login email. The workflow maps the existing legacy `CLOUDFLARE_API_TOKEN` secret to Wrangler's `CLOUDFLARE_API_KEY` variable and uses `X-Auth-Key` / `X-Auth-Email` for direct Cloudflare API requests. Do not configure both Global API Key and API Token authentication under the same workflow run.
 
 ## Cloudflare production deployment
 
 | Name | Type | Purpose |
 |------|------|---------|
-| `CLOUDFLARE_API_TOKEN` | GitHub secret | Deploy Worker and Container, manage Durable Object binding |
-| `CLOUDFLARE_ACCOUNT_ID` | GitHub secret | Target Cloudflare account |
+| `CLOUDFLARE_API_TOKEN` or `CLOUDFLARE_GLOBAL_API_KEY` | GitHub secret | Cloudflare Global API Key. The legacy `CLOUDFLARE_API_TOKEN` name remains supported; the preferred name is `CLOUDFLARE_GLOBAL_API_KEY`. |
+| `CLOUDFLARE_EMAIL` | GitHub secret | Cloudflare account login email required with the Global API Key. |
+| `CLOUDFLARE_ACCOUNT_ID` | GitHub secret | Target Cloudflare account ID |
 | `DATABASE_ADMIN_URL` | GitHub secret (one-time bootstrap; `DATABASE_URL` is accepted as a temporary fallback) | Trusted PostgreSQL owner/CREATEROLE connection used only to provision the least-privilege app login. Never forwarded to the Worker. |
 | `ADMIN_API_KEY` | Cloudflare Worker secret | Internal admin API and scheduled maintenance authentication; deployment verifies its binding exists without reading its value. |
 | `PRODUCTION_API_BASE_URL` | GitHub repository/environment variable (optional) | Override the default production URL `https://gr000kdz-global-store.gr00okdz.workers.dev` |
