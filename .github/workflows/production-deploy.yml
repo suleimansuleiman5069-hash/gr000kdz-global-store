@@ -204,7 +204,8 @@ jobs:
           query.setdefault("ssl", "require")
           admin_url = admin_url.set(query=query)
           password = secrets.token_hex(32)
-          engine = create_async_engine(admin_url, pool_pre_ping=True)
+          admin_connect_args = {"statement_cache_size": 0} if admin_url.port == 6543 else {}
+          engine = create_async_engine(admin_url, connect_args=admin_connect_args, pool_pre_ping=True)
 
           async def main():
               async with engine.begin() as connection:
