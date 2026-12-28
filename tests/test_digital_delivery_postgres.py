@@ -30,39 +30,38 @@ async def test_delivery_refreshes_locked_outbox_state_before_sending(monkeypatch
     order_id = uuid4()
 
     try:
-        async with factory() as session:
-            async with session.begin():
-                session.add(TelegramUser(telegram_id=telegram_id, username="delivery_lock_test"))
-                session.add(Product(
-                    sku=sku,
-                    title="Delivery lock integration test",
-                    product_type="digital",
-                    status="published",
-                    base_price_minor=100,
-                    currency="USD",
-                    product_metadata={"fulfillment_mode": "internal_digital"},
-                ))
-                await session.flush()
-                session.add(Order(
-                    id=order_id,
-                    idempotency_key=f"delivery-lock:{uuid4().hex}",
-                    telegram_id=telegram_id,
-                    product_sku=sku,
-                    destination_country="DZ",
-                    status="DIGITAL_DELIVERY_PENDING",
-                    amount_minor=100,
-                    currency="USD",
-                    payment_status="confirmed",
-                    order_metadata={},
-                ))
-                await session.flush()
-                session.add(DigitalDeliveryOutbox(
-                    id=uuid4(),
-                    order_id=order_id,
-                    telegram_id=telegram_id,
-                    status="pending",
-                    attempts=0,
-                ))
+        async with factory() as session, session.begin():
+            session.add(TelegramUser(telegram_id=telegram_id, username="delivery_lock_test"))
+            session.add(Product(
+                sku=sku,
+                title="Delivery lock integration test",
+                product_type="digital",
+                status="published",
+                base_price_minor=100,
+                currency="USD",
+                product_metadata={"fulfillment_mode": "internal_digital"},
+            ))
+            await session.flush()
+            session.add(Order(
+                id=order_id,
+                idempotency_key=f"delivery-lock:{uuid4().hex}",
+                telegram_id=telegram_id,
+                product_sku=sku,
+                destination_country="DZ",
+                status="DIGITAL_DELIVERY_PENDING",
+                amount_minor=100,
+                currency="USD",
+                payment_status="confirmed",
+                order_metadata={},
+            ))
+            await session.flush()
+            session.add(DigitalDeliveryOutbox(
+                id=uuid4(),
+                order_id=order_id,
+                telegram_id=telegram_id,
+                status="pending",
+                attempts=0,
+            ))
 
         async with factory() as stale_session:
             stale_outbox = await stale_session.scalar(
@@ -87,18 +86,17 @@ async def test_delivery_refreshes_locked_outbox_state_before_sending(monkeypatch
             assert stale_outbox.status == "sent"
 
     finally:
-        async with factory() as session:
-            async with session.begin():
-                await session.execute(
-                    delete(DigitalDeliveryOutbox).where(
-                        DigitalDeliveryOutbox.order_id == order_id
-                    )
+        async with factory() as session, session.begin():
+            await session.execute(
+                delete(DigitalDeliveryOutbox).where(
+                    DigitalDeliveryOutbox.order_id == order_id
                 )
-                await session.execute(delete(Order).where(Order.id == order_id))
-                await session.execute(delete(Product).where(Product.sku == sku))
-                await session.execute(
-                    delete(TelegramUser).where(TelegramUser.telegram_id == telegram_id)
-                )
+            )
+            await session.execute(delete(Order).where(Order.id == order_id))
+            await session.execute(delete(Product).where(Product.sku == sku))
+            await session.execute(
+                delete(TelegramUser).where(TelegramUser.telegram_id == telegram_id)
+            )
         await engine.dispose()
 
 
@@ -135,50 +133,49 @@ async def test_verified_paid_digital_order_can_be_reconciled_into_delivery_outbo
     asset_path = "app/assets/digital/DIGITAL-ZERO-CAPITAL-CHECKLIST.md"
 
     try:
-        async with factory() as session:
-            async with session.begin():
-                session.add(TelegramUser(
-                    telegram_id=telegram_id,
-                    username="digital_reconcile_test",
-                ))
-                product = Product(
-                    sku=sku,
-                    title="Digital reconciliation integration test",
-                    product_type="digital",
-                    status="published",
-                    base_price_minor=100,
-                    currency="USD",
-                    product_metadata={"fulfillment_mode": "internal_digital"},
-                )
-                session.add(product)
-                await session.flush()
-                session.add(DigitalAsset(
-                    id=asset_id,
-                    product_id=product.id,
-                    title="Approved test asset",
-                    asset_type="markdown",
-                    storage_path=asset_path,
-                    content_hash=None,
-                    license_type="original",
-                    quality_passed=True,
-                    rights_cleared=True,
-                ))
-                session.add(Order(
-                    id=order_id,
-                    idempotency_key=f"digital-reconcile:{uuid4().hex}",
-                    telegram_id=telegram_id,
-                    product_sku=sku,
-                    destination_country="WW",
-                    status="PAYMENT_CONFIRMED",
-                    amount_minor=100,
-                    currency="USD",
-                    payment_status="confirmed",
-                    order_metadata={
-                        "payment_verified": True,
-                        "nowpayments_payment_id": f"test-payment-{uuid4().hex}",
-                    },
-                ))
-                await session.flush()
+        async with factory() as session, session.begin():
+            session.add(TelegramUser(
+                telegram_id=telegram_id,
+                username="digital_reconcile_test",
+            ))
+            product = Product(
+                sku=sku,
+                title="Digital reconciliation integration test",
+                product_type="digital",
+                status="published",
+                base_price_minor=100,
+                currency="USD",
+                product_metadata={"fulfillment_mode": "internal_digital"},
+            )
+            session.add(product)
+            await session.flush()
+            session.add(DigitalAsset(
+                id=asset_id,
+                product_id=product.id,
+                title="Approved test asset",
+                asset_type="markdown",
+                storage_path=asset_path,
+                content_hash=None,
+                license_type="original",
+                quality_passed=True,
+                rights_cleared=True,
+            ))
+            session.add(Order(
+                id=order_id,
+                idempotency_key=f"digital-reconcile:{uuid4().hex}",
+                telegram_id=telegram_id,
+                product_sku=sku,
+                destination_country="WW",
+                status="PAYMENT_CONFIRMED",
+                amount_minor=100,
+                currency="USD",
+                payment_status="confirmed",
+                order_metadata={
+                    "payment_verified": True,
+                    "nowpayments_payment_id": f"test-payment-{uuid4().hex}",
+                },
+            ))
+            await session.flush()
 
         async with factory() as session:
             order = await session.scalar(select(Order).where(Order.id == order_id))
@@ -215,18 +212,17 @@ async def test_verified_paid_digital_order_can_be_reconciled_into_delivery_outbo
             assert event is not None
 
     finally:
-        async with factory() as session:
-            async with session.begin():
-                await session.execute(
-                    delete(AuditEvent).where(AuditEvent.resource_id == str(order_id))
-                )
-                await session.execute(
-                    delete(DigitalDeliveryOutbox).where(DigitalDeliveryOutbox.order_id == order_id)
-                )
-                await session.execute(delete(Order).where(Order.id == order_id))
-                await session.execute(delete(DigitalAsset).where(DigitalAsset.id == asset_id))
-                await session.execute(delete(Product).where(Product.sku == sku))
-                await session.execute(
-                    delete(TelegramUser).where(TelegramUser.telegram_id == telegram_id)
-                )
+        async with factory() as session, session.begin():
+            await session.execute(
+                delete(AuditEvent).where(AuditEvent.resource_id == str(order_id))
+            )
+            await session.execute(
+                delete(DigitalDeliveryOutbox).where(DigitalDeliveryOutbox.order_id == order_id)
+            )
+            await session.execute(delete(Order).where(Order.id == order_id))
+            await session.execute(delete(DigitalAsset).where(DigitalAsset.id == asset_id))
+            await session.execute(delete(Product).where(Product.sku == sku))
+            await session.execute(
+                delete(TelegramUser).where(TelegramUser.telegram_id == telegram_id)
+            )
         await engine.dispose()
