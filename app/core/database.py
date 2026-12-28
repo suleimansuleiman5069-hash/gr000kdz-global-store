@@ -181,7 +181,10 @@ async def database_schema_is_ready() -> bool:
                 'admin_roles', 'admin_permissions', 'admin_role_permissions', 'admin_users',
                 'admin_user_roles', 'admin_user_permission_overrides', 'admin_user_attributes', 'admin_sessions',
                 'admin_invitations', 'admin_approval_requests', 'admin_approval_votes',
-                'admin_audit_logs', 'admin_auth_attempts', 'promo_campaigns', 'promo_codes', 'promo_redemptions', 'marketing_content_drafts'
+                'admin_audit_logs', 'admin_auth_attempts', 'admin_telegram_updates',
+                'integration_providers', 'integration_secrets', 'integration_test_runs',
+                'integration_provider_config_versions',
+                'promo_campaigns', 'promo_codes', 'promo_redemptions', 'marketing_content_drafts'
               ])
           ) = 39
           AND (
