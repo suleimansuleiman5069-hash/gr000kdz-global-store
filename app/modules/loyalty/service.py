@@ -274,6 +274,8 @@ async def apply_agent_review(
     )
     if application is None or user is None:
         return None
+    if approved and user.account_status == "suspended":
+        raise ValueError("Suspended customers cannot be approved as agents.")
     now = datetime.now(UTC)
     application.status = "approved" if approved else "rejected"
     application.reviewed_at = now
