@@ -1,0 +1,49 @@
+name: Python Worker CI
+
+on:
+  push:
+    paths:
+      - "cloudflare/python_worker/**"
+      - ".github/workflows/python-worker.yml"
+  pull_request:
+    paths:
+      - "cloudflare/python_worker/**"
+      - ".github/workflows/python-worker.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-python-worker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloudflare/python_worker
+    steps:
+      - name: Diagnostics
+        run: |
+          echo "Runner: $RUNNER_NAME / $RUNNER_OS"
+          echo "SHA: $GITHUB_SHA"
+          uname -a
+          python3 --version || true
+          which uv || true
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: cloudflare/python_worker/pyproject.toml
+      - name: Install Worker dependencies
+        run: |
+          uv sync --group dev
+          uv run python -c "import fastapi, asyncpg; print('core imports ok')"
+      - name: Ruff
+        run: uv run ruff check src tests
+      - name: Unit tests
+        run: uv run pytest -q
+      - name: Build Python Worker (required)
+        run: uv run pywrangler deploy --dry-run

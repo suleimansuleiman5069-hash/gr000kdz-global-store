@@ -42,3 +42,16 @@ Optional bot process:
 7. Payment-provider selection and activation remain a separate owner decision.
 
 Never treat a GitHub commit or a successful container build as proof of production deployment.
+
+## Isolated Python Worker (non-production)
+
+The experimental Python Worker is an isolated development foundation only:
+
+- Worker name: `gr000kdz-global-store-python-api`
+- Source: `cloudflare/python_worker/`
+- It does not replace the existing `gr000kdz-global-store` Worker or the current FastAPI/Container API.
+- Current implemented endpoints are limited to liveness, readiness and disabled-payment status. Unported application routes return HTTP 501.
+- Hyperdrive and a dedicated database login have not been provisioned for this Worker. It must not be deployed to production.
+- Payments, Telegram webhook, supplier dispatch and digital delivery remain disabled.
+
+Do not promote this Worker to the production release workflow until application feature parity, isolated database integration, security review, and end-to-end tests have been completed and verified.

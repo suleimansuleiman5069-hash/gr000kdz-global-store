@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gr000kdz-global-store-python-api",
+  "main": "src/main.py",
+  "compatibility_date": "2026-12-27",
+  "compatibility_flags": ["python_workers"],
+  "workers_dev": true,
+  "observability": {
+    "enabled": true
+  }
+}
