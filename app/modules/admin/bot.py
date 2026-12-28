@@ -15,8 +15,8 @@ from app.modules.admin.models import AdminApprovalRequest, AdminUser
 from app.modules.admin.service import (
     accept_admin_invitation,
     activate_admin_after_mfa,
-    authenticate_admin,
     active_admin_session,
+    authenticate_admin,
     bootstrap_super_admin,
     clear_login_failures,
     create_admin_invitation,
