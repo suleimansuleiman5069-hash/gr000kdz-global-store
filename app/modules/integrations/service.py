@@ -420,3 +420,27 @@ async def get_active_nowpayments_runtime(session: AsyncSession) -> dict | None:
         "payment_success_url": config.get("payment_success_url"),
         "payment_cancel_url": config.get("payment_cancel_url"),
     }
+
+
+async def disable_provider(
+    session: AsyncSession, *, provider_code: str, environment: str, disabled_by: AdminUser
+) -> IntegrationProvider:
+    provider = await session.scalar(
+        select(IntegrationProvider).where(
+            IntegrationProvider.provider_code == provider_code.lower(),
+            IntegrationProvider.environment == environment,
+        ).with_for_update()
+    )
+    if provider is None:
+        raise ProviderError("Provider was not found.")
+    provider.status = "disabled"
+    provider.updated_by = disabled_by.id
+    session.add(AdminAuditLog(
+        actor_id=disabled_by.id,
+        action_code="integration.provider.disabled",
+        resource_type="integration_provider",
+        resource_id=f"{provider.provider_code}:{environment}",
+        event_metadata={"environment": environment},
+    ))
+    await session.flush()
+    return provider
