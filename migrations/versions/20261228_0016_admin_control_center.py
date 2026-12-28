@@ -180,7 +180,7 @@ def upgrade() -> None:
           'admin_approval_votes', 'admin_audit_logs', 'admin_auth_attempts'
         ] LOOP
           EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', table_name);
-          REVOKE ALL ON TABLE public.admin_roles FROM PUBLIC;
+          EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', table_name);
           FOREACH db_role IN ARRAY ARRAY['anon', 'authenticated', 'service_role', 'gr000kdz_app'] LOOP
             IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = db_role) THEN
               EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', table_name, db_role);
