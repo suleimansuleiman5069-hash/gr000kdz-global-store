@@ -135,6 +135,17 @@ CREATE TRIGGER admin_audit_logs_immutable
 BEFORE UPDATE OR DELETE ON public.admin_audit_logs
 FOR EACH ROW EXECUTE FUNCTION public.reject_admin_audit_mutation();
 
+CREATE OR REPLACE FUNCTION public.reject_admin_approval_payload_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $approval$
+BEGIN
+  RAISE EXCEPTION 'admin_approval_requests payload is immutable';
+END;
+$approval$;
+CREATE TRIGGER admin_approval_payload_immutable
+BEFORE UPDATE OF action_code, resource_type, resource_id, payload, payload_hash, requested_by, required_approvals
+ON public.admin_approval_requests
+FOR EACH ROW EXECUTE FUNCTION public.reject_admin_approval_payload_mutation();
+
 INSERT INTO public.admin_roles(id, code, name, description) VALUES
 ('00000000-0000-4000-8000-000000000001', 'super_admin', 'Super Admin', 'Platform owner'),
 ('00000000-0000-4000-8000-000000000002', 'operations_admin', 'Operations Admin', 'Daily operations'),
