@@ -35,16 +35,6 @@ def upgrade() -> None:
         sa.Column("suspension_reason", sa.String(length=500), nullable=True),
         schema="public",
     )
-    op.create_foreign_key(
-        "fk_telegram_users_suspended_by_admin",
-        "telegram_users",
-        "admin_users",
-        ["suspended_by_admin_id"],
-        ["id"],
-        source_schema="public",
-        referent_schema="public",
-        ondelete="RESTRICT",
-    )
     op.create_check_constraint(
         "telegram_users_account_status_ck",
         "telegram_users",
@@ -80,7 +70,6 @@ def downgrade() -> None:
     op.drop_index("ix_telegram_users_account_status_created", table_name="telegram_users", schema="public")
     op.drop_constraint("telegram_users_suspension_state_ck", "telegram_users", schema="public", type_="check")
     op.drop_constraint("telegram_users_account_status_ck", "telegram_users", schema="public", type_="check")
-    op.drop_constraint("fk_telegram_users_suspended_by_admin", "telegram_users", schema="public", type_="foreignkey")
     op.drop_column("telegram_users", "suspension_reason", schema="public")
     op.drop_column("telegram_users", "suspended_by_admin_id", schema="public")
     op.drop_column("telegram_users", "suspended_at", schema="public")
