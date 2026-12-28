@@ -47,6 +47,15 @@ from app.modules.admin.service import (
     set_admin_attributes,
     set_admin_permission_override,
 )
+from app.modules.integrations.models import IntegrationProvider, IntegrationTestRun
+from app.modules.integrations.service import (
+    ProviderError,
+    create_provider,
+    list_providers,
+    test_provider_connection,
+    update_provider_config,
+    upsert_provider_secret,
+)
 from app.modules.promotions.models import PromoCampaign, PromoCode
 from app.modules.promotions.service import (
     PromoCodeError,
@@ -904,3 +913,244 @@ async def admin_panel_section(callback: CallbackQuery) -> None:
         reply_markup=keyboard,
     )
     await callback.answer()
+
+
+
+def _provider_permission(category: str) -> str:
+    return "payments.configure" if category == "payment" else "suppliers.manage"
+
+
+@admin_dp.message(Command("providers"))
+async def admin_providers(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    factory = get_session_factory()
+    async with factory() as session:
+        user = await _authorized_admin(session, message.from_user.id, "system.read")
+        if user is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        providers = await list_providers(session)
+        rows = []
+        for provider in providers:
+            latest = await session.scalar(
+                select(IntegrationTestRun)
+                .where(IntegrationTestRun.provider_id == provider.id)
+                .order_by(desc(IntegrationTestRun.created_at))
+                .limit(1)
+            )
+            test_status = latest.status if latest else "not-tested"
+            rows.append(
+                f"{provider.provider_code} · {provider.category} · {provider.environment} · "
+                f"{provider.status} · test: {test_status}"
+            )
+    await message.answer("INTEGRATION PROVIDERS\n" + ("\n".join(rows) if rows else "No providers registered."))
+
+
+@admin_dp.message(Command("provider-add"))
+async def admin_provider_add(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=4)
+    if len(parts) != 5:
+        await message.answer("Format: /provider-add CODE payment|supplier ADAPTER sandbox|production")
+        return
+    _, code, category, adapter_code, environment = parts
+    permission = _provider_permission(category)
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            user = await _authorized_admin(session, message.from_user.id, permission)
+            if user is None:
+                raise ProviderError("Access denied or authentication required.")
+            provider = await create_provider(
+                session,
+                provider_code=code,
+                display_name=code.replace("_", " ").title(),
+                category=category,
+                adapter_code=adapter_code,
+                environment=environment,
+                created_by=user,
+            )
+    except ProviderError as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(
+        f"Provider {provider.provider_code} ({environment}) created as DRAFT. "
+        "Add credentials with /provider-secret, set the HTTPS callback with /provider-config, then run /provider-test."
+    )
+
+
+@admin_dp.message(Command("provider-config"))
+async def admin_provider_config(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=3)
+    if len(parts) != 4:
+        await message.answer("Format: /provider-config CODE sandbox|production JSON")
+        return
+    _, code, environment, raw_config = parts
+    try:
+        config = json.loads(raw_config)
+        if not isinstance(config, dict):
+            raise ValueError("Configuration must be a JSON object.")
+    except (ValueError, json.JSONDecodeError) as exc:
+        await message.answer(f"Invalid provider configuration: {exc}")
+        return
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            provider = await session.scalar(
+                select(IntegrationProvider).where(
+                    IntegrationProvider.provider_code == code.lower(),
+                    IntegrationProvider.environment == environment,
+                )
+            )
+            if provider is None:
+                raise ProviderError("Provider was not found.")
+            user = await _authorized_admin(
+                session, message.from_user.id, _provider_permission(provider.category)
+            )
+            if user is None:
+                raise ProviderError("Access denied or authentication required.")
+            provider = await update_provider_config(
+                session,
+                provider_code=code,
+                environment=environment,
+                config=config,
+                updated_by=user,
+            )
+    except ProviderError as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(
+        f"Provider configuration updated for {provider.provider_code}. "
+        "Its status was reset to DRAFT and a new connection test is required."
+    )
+
+
+@admin_dp.message(Command("provider-secret"))
+async def admin_provider_secret(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    raw_text = message.text or ""
+    parts = raw_text.split(maxsplit=4)
+    try:
+        await message.delete()
+    except TelegramAPIError:
+        await message.answer("Credential message could not be deleted. No secret was stored; retry securely.")
+        return
+    if len(parts) != 5:
+        await message.answer("Format: /provider-secret CODE sandbox|production API_KEY|IPN_SECRET VALUE")
+        return
+    _, code, environment, secret_name, secret_value = parts
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            provider = await session.scalar(
+                select(IntegrationProvider).where(
+                    IntegrationProvider.provider_code == code.lower(),
+                    IntegrationProvider.environment == environment,
+                )
+            )
+            if provider is None:
+                raise ProviderError("Provider was not found.")
+            user = await _authorized_admin(
+                session, message.from_user.id, _provider_permission(provider.category)
+            )
+            if user is None:
+                raise ProviderError("Access denied or authentication required.")
+            await upsert_provider_secret(
+                session,
+                provider_code=code,
+                environment=environment,
+                secret_name=secret_name.upper(),
+                secret_value=secret_value,
+                updated_by=user,
+            )
+    except ProviderError as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(
+        f"Credential {secret_name.upper()} encrypted and stored for {code} ({environment}). "
+        "The provider was reset to DRAFT; run a new test. The credential value is never displayed."
+    )
+
+
+@admin_dp.message(Command("provider-test"))
+async def admin_provider_test(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) != 3:
+        await message.answer("Format: /provider-test CODE sandbox|production")
+        return
+    _, code, environment = parts
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            provider = await session.scalar(
+                select(IntegrationProvider).where(
+                    IntegrationProvider.provider_code == code.lower(),
+                    IntegrationProvider.environment == environment,
+                )
+            )
+            if provider is None:
+                raise ProviderError("Provider was not found.")
+            user = await _authorized_admin(session, message.from_user.id, "system.configure")
+            if user is None:
+                raise ProviderError("Only an authorized Super Admin can run provider tests.")
+            run = await test_provider_connection(
+                session, provider_code=code, environment=environment, executed_by=user
+            )
+    except ProviderError as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(
+        f"Provider test {run.status.upper()}. Test ID: {run.id}. "
+        "Only read-only status and currency endpoints were tested; no invoice or payment was created."
+    )
+
+
+@admin_dp.message(Command("provider-activate"))
+async def admin_provider_activate(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) != 3:
+        await message.answer("Format: /provider-activate CODE sandbox|production")
+        return
+    _, code, environment = parts
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            provider = await session.scalar(
+                select(IntegrationProvider).where(
+                    IntegrationProvider.provider_code == code.lower(),
+                    IntegrationProvider.environment == environment,
+                )
+            )
+            if provider is None:
+                raise ProviderError("Provider was not found.")
+            user = await _authorized_admin(
+                session, message.from_user.id, _provider_permission(provider.category)
+            )
+            if user is None:
+                raise ProviderError("Access denied or authentication required.")
+            request = await create_approval_request(
+                session,
+                requester=user,
+                action_code="provider.activate",
+                resource_type="integration_provider",
+                resource_id=f"{provider.provider_code}:{provider.environment}",
+                payload={"provider_id": str(provider.id)},
+            )
+    except (ProviderError, ApprovalError) as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(
+        f"Provider activation requested for {code} ({environment}).\n"
+        f"Approval ID: <code>{request.id}</code>\n"
+        "Two independent administrators must approve. Super Admin executes after approval.",
+        parse_mode="HTML",
+    )
