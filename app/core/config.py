@@ -46,10 +46,7 @@ class Settings(pydantic_settings.BaseSettings):
         return bool(
             self.payments_enabled
             and PAYMENT_LEDGER_POSTING_IMPLEMENTED
-            and self.nowpayments_api_key
-            and self.nowpayments_ipn_secret
-            and self.nowpayments_ipn_callback_url
-            and self.nowpayments_ipn_callback_url.startswith("https://")
+
         )
 
 
