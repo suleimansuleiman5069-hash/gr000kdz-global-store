@@ -14,8 +14,8 @@ from app.core.models import AuditEvent, Product, Supplier, SupplierOffer
 from app.core.profit_engine import calculate_sell_price, validate_profit
 from app.core.security import require_admin
 from app.modules.products.service import (
-    customer_product_view,
     PRODUCT_TYPES,
+    customer_product_view,
     normalize_country_code,
     product_publication_error,
 )
