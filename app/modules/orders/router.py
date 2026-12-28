@@ -1,4 +1,5 @@
 import hashlib
+from itertools import pairwise
 import json
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -8,8 +9,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
-from app.core.order_guardian import initial_order_states
 from app.core.models import AuditEvent, Order
+from app.core.order_guardian import initial_order_states
 from app.core.security import require_admin
 from app.modules.products.service import get_customer_product_by_sku, normalize_country_code
 
@@ -84,7 +85,7 @@ async def create_order(payload: OrderCreate, session: AsyncSession = Depends(get
             "status": initial_states[0].value,
         },
     ))
-    for source_state, target_state in zip(initial_states, initial_states[1:]):
+    for source_state, target_state in pairwise(initial_states):
         session.add(AuditEvent(
             actor_id="order_guardian",
             action="order.state.transitioned",
