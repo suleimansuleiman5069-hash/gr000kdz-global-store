@@ -1155,7 +1155,11 @@ async def admin_provider_test(message: Message) -> None:
     await message.answer(
         f"Provider test {run.status.upper()}. Test ID: {run.id}. "
         + (
-            "Sandbox test invoice created; no real payment was made."
+            (
+                "Sandbox test invoice created; no real payment was made."
+                if run.status == "passed"
+                else "Sandbox test failed; no real payment was made."
+            )
             if environment == "sandbox"
             else "Production test used read-only status and currency endpoints; no invoice or payment was created."
         )
