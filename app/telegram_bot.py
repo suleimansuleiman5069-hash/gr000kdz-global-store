@@ -26,6 +26,7 @@ from app.modules.orders.telegram_service import (
 )
 from app.modules.products.service import (
     PRODUCT_TYPES,
+    PRODUCT_TYPES,
     customer_product_type,
     get_customer_product_by_id,
     list_customer_countries,
