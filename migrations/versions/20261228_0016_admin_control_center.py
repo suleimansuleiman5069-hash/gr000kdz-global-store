@@ -142,6 +142,12 @@ def upgrade() -> None:
         sa.UniqueConstraint("request_id", "approver_id", name="uq_admin_approval_one_vote_per_admin"),
         sa.CheckConstraint("decision IN ('approve','reject')", name="admin_approval_vote_decision_ck"))
     op.create_index("ix_admin_approval_votes_approver", "admin_approval_votes", ["approver_id", "created_at"])
+    op.create_table("admin_auth_attempts",
+        sa.Column("telegram_user_id", sa.BigInteger(), primary_key=True),
+        sa.Column("failed_attempts", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column("window_started_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column("locked_until", sa.DateTime(timezone=True)),
+        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now()))
     op.create_table("admin_audit_logs",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
         sa.Column("actor_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("admin_users.id", ondelete="RESTRICT")),
@@ -171,5 +177,5 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute("DROP TRIGGER IF EXISTS admin_audit_logs_immutable ON admin_audit_logs")
     op.execute("DROP FUNCTION IF EXISTS reject_admin_audit_mutation()")
-    for table in ("admin_audit_logs", "admin_approval_votes", "admin_approval_requests", "admin_invitations", "admin_sessions", "admin_user_permission_overrides", "admin_user_roles", "admin_users", "admin_role_permissions", "admin_permissions", "admin_roles"):
+    for table in ("admin_audit_logs", "admin_auth_attempts", "admin_approval_votes", "admin_approval_requests", "admin_invitations", "admin_sessions", "admin_user_permission_overrides", "admin_user_roles", "admin_users", "admin_role_permissions", "admin_permissions", "admin_roles"):
         op.drop_table(table)
