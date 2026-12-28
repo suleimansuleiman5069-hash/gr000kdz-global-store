@@ -8,7 +8,14 @@ import pytest
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.core.models import AuditEvent, DigitalAsset, DigitalDeliveryOutbox, Order, Product, TelegramUser
+from app.core.models import (
+    AuditEvent,
+    DigitalAsset,
+    DigitalDeliveryOutbox,
+    Order,
+    Product,
+    TelegramUser,
+)
 from app.modules.digital_delivery import service as digital_delivery_service
 from app.modules.digital_delivery.service import (
     deliver_pending_digital_order,
