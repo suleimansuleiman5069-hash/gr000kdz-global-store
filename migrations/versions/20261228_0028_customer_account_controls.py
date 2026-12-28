@@ -3,6 +3,7 @@
 Revision ID: 20261228_0028
 Revises: 20261228_0027
 """
+# ruff: noqa: I001
 import sqlalchemy as sa
 
 from alembic import op
