@@ -171,6 +171,7 @@ def upgrade() -> None:
       DO $admin$
       DECLARE
         table_name text;
+        db_role text;
       BEGIN
         FOREACH table_name IN ARRAY ARRAY[
           'admin_roles', 'admin_permissions', 'admin_role_permissions',
@@ -179,7 +180,12 @@ def upgrade() -> None:
           'admin_approval_votes', 'admin_audit_logs', 'admin_auth_attempts'
         ] LOOP
           EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', table_name);
-          EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC, anon, authenticated, service_role', table_name);
+          REVOKE ALL ON TABLE public.admin_roles FROM PUBLIC;
+          FOREACH db_role IN ARRAY ARRAY['anon', 'authenticated', 'service_role', 'gr000kdz_app'] LOOP
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = db_role) THEN
+              EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', table_name, db_role);
+            END IF;
+          END LOOP;
           IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gr000kdz_app') THEN
             EXECUTE format(
               'CREATE POLICY admin_app_access ON public.%I FOR ALL TO gr000kdz_app USING (true) WITH CHECK (true)',
@@ -198,7 +204,6 @@ def upgrade() -> None:
       END;
       $admin$;
     """)
-
     roles = sa.table("admin_roles", sa.column("id", postgresql.UUID(as_uuid=True)), sa.column("code", sa.String()), sa.column("name", sa.String()), sa.column("description", sa.Text()))
     op.bulk_insert(roles, [{"id": rid, "code": code, "name": name, "description": description} for rid, code, name, description in ROLES])
     permissions = sa.table("admin_permissions", sa.column("code", sa.String()), sa.column("description", sa.Text()))
