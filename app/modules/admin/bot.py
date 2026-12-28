@@ -352,13 +352,18 @@ async def admin_promo_status(message: Message) -> None:
             return
     remaining = "Unlimited" if stats["remaining_uses"] is None else str(stats["remaining_uses"])
     hours = stats["seconds_to_expiry"] // 3600
+    discount = (
+        f"{stats['discount_value'] / 100:.2f}%"
+        if stats["discount_type"] == "percent"
+        else f"{stats['discount_value'] / 100:.2f} USD"
+    )
+    total_discount = f"{stats['total_discount_minor'] / 100:.2f} {stats['currency']}"
     await message.answer(
-        f"PROMO: {stats['code']}\nStatus: {stats['status']}\n"
-        f"Discount: {stats['discount_type']} {stats['discount_value']}\n"
-        f"Unique users: {stats['unique_users']}\nConfirmed uses: {stats['total_uses']}\n"
-        f"Reserved uses: {stats['reserved_uses']}\nRemaining uses: {remaining}\n"
-        f"Total discount: {stats['total_discount_minor']} {stats['currency']} minor units\n"
-        f"Expires: {stats['expires_at'].isoformat()}\nTime to expiry: {hours} hours"
+        f"PROMO: {stats['code']}\\nStatus: {stats['status']}\\n"
+        f"Discount: {discount}\\nUnique users: {stats['unique_users']}\\n"
+        f"Confirmed uses: {stats['total_uses']}\\nReserved uses: {stats['reserved_uses']}\\n"
+        f"Remaining uses: {remaining}\\nTotal discounts: {total_discount}\\n"
+        f"Expires: {stats['expires_at'].isoformat()}\\nTime to expiry: {hours} hours"
     )
 
 
