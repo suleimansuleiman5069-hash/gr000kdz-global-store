@@ -51,6 +51,7 @@ GRANT SELECT, INSERT, UPDATE ON public.digital_assets,
 GRANT SELECT ON public.admin_roles, public.admin_permissions, public.admin_role_permissions TO gr000kdz_app;
 GRANT SELECT, INSERT, UPDATE ON public.admin_users TO gr000kdz_app;
 GRANT SELECT, INSERT, DELETE ON public.admin_user_roles, public.admin_user_permission_overrides TO gr000kdz_app;
+GRANT SELECT, INSERT, UPDATE ON public.admin_user_attributes TO gr000kdz_app;
 GRANT SELECT, INSERT, UPDATE ON public.admin_sessions, public.admin_invitations, public.admin_approval_requests TO gr000kdz_app;
 GRANT SELECT, INSERT ON public.admin_approval_votes, public.admin_audit_logs TO gr000kdz_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.admin_auth_attempts TO gr000kdz_app;
@@ -83,7 +84,7 @@ BEGIN
     'suppliers',
     'telegram_users',
     'admin_roles', 'admin_permissions', 'admin_role_permissions', 'admin_users',
-    'admin_user_roles', 'admin_user_permission_overrides', 'admin_sessions',
+    'admin_user_roles', 'admin_user_permission_overrides', 'admin_user_attributes', 'admin_sessions',
     'admin_invitations', 'admin_approval_requests', 'admin_approval_votes',
     'admin_audit_logs', 'admin_auth_attempts', 'promo_campaigns', 'promo_codes', 'promo_redemptions'
   ] LOOP
@@ -156,8 +157,8 @@ BEGIN
   IF (
     SELECT count(*) FROM pg_policies
     WHERE schemaname = 'public' AND 'gr000kdz_app' = ANY(roles)
-  ) <> 32 THEN
-    RAISE EXCEPTION 'Expected exactly 32 explicit application-role RLS policies';
+  ) <> 33 THEN
+    RAISE EXCEPTION 'Expected exactly 33 explicit application-role RLS policies';
   END IF;
 
   IF NOT has_table_privilege('gr000kdz_app','public.supplier_offers','SELECT')
