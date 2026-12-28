@@ -18,6 +18,11 @@ from app.modules.loyalty.service import (
     request_redemption,
     submit_agent_application,
 )
+from app.modules.support.service import (
+    SupportError,
+    add_customer_ticket_message,
+    create_customer_ticket,
+)
 from app.modules.orders.telegram_service import (
     TelegramOrderConflict,
     TelegramProductUnavailable,
@@ -624,11 +629,59 @@ async def status(message: Message) -> None:
 
 @dp.message(Command("support"))
 async def support(message: Message) -> None:
-    language = language_for(message.from_user.language_code if message.from_user else None)
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2:
+        await message.answer(
+            "To open a support ticket, send /support followed by your message.\\n"
+            "لفتح تذكرة دعم، أرسل /support ثم اكتب مشكلتك.\\n"
+            "Pour ouvrir un ticket, envoyez /support suivi de votre message."
+        )
+        return
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            ticket = await create_customer_ticket(
+                session, telegram_id=message.from_user.id, body=parts[1]
+            )
+    except SupportError as exc:
+        await message.answer(str(exc))
+        return
     await message.answer(
-        tr(language, "support_text"),
-        reply_markup=main_menu_keyboard(language),
+        f"Your support ticket was created: {ticket.id}\\n"
+        f"تم إنشاء تذكرة الدعم: {ticket.id}\\n"
+        f"Votre ticket d'assistance a été créé : {ticket.id}\\n"
+        "Use /support-reply TICKET_UUID MESSAGE to add details."
     )
+
+
+@dp.message(Command("support-reply"))
+async def support_reply(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) != 3:
+        await message.answer("Format: /support-reply TICKET_UUID MESSAGE")
+        return
+    try:
+        ticket_id = UUID(parts[1])
+    except ValueError:
+        await message.answer("Invalid ticket UUID.")
+        return
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            await add_customer_ticket_message(
+                session,
+                telegram_id=message.from_user.id,
+                ticket_id=ticket_id,
+                body=parts[2],
+            )
+    except SupportError as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer("Your message was added to the support ticket.")
 
 
 async def main() -> None:
