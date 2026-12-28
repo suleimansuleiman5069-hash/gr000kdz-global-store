@@ -1774,9 +1774,9 @@ async def admin_support_ticket(message: Message) -> None:
         for item in messages
     ]
     response = (
-        f"Ticket: {ticket.id}\\nStatus: {ticket.status}\\nPriority: {ticket.priority}\\n"
-        f"Customer: {ticket.telegram_id}\\nSubject: {ticket.subject}\\n\\n"
-        + ("\\n".join(lines) if lines else "No messages.")
+        f"Ticket: {ticket.id}\nStatus: {ticket.status}\nPriority: {ticket.priority}\n"
+        f"Customer: {ticket.telegram_id}\nSubject: {ticket.subject}\n\n"
+        + ("\n".join(lines) if lines else "No messages.")
     )
     await message.answer(response[:3900])
 
