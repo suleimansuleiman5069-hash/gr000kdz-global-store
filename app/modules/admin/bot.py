@@ -1307,6 +1307,6 @@ async def admin_provider_rollback(message: Message) -> None:
     await message.answer(
         f"Rollback to configuration v{target_version} requested.\n"
         f"Approval ID: <code>{request.id}</code>\n"
-        "Two independent approvals are required. Execution creates a new version and resets the provider to DRAFT.",
+        "Two independent approvals are required. Execution restores configuration only (not credential values), creates a new version and resets the provider to DRAFT.",
         parse_mode="HTML",
     )
