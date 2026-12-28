@@ -1731,7 +1731,7 @@ async def admin_support_queue(message: Message) -> None:
         f"customer {ticket.telegram_id} · {ticket.subject[:90]}"
         for ticket in tickets
     ]
-    await message.answer("SUPPORT QUEUE\n" + "\n".join(lines))
+    await message.answer(("SUPPORT QUEUE\n" + "\n".join(lines))[:3900])
 
 
 @admin_dp.message(Command("support-ticket"))
@@ -1874,4 +1874,4 @@ async def admin_notifications(message: Message) -> None:
         f"attempts {item.attempt_count} · {item.error_code or 'no error'}"
         for item in rows
     ]
-    await message.answer("NOTIFICATION CENTER\n" + "\n".join(lines))
+    await message.answer(("NOTIFICATION CENTER\n" + "\n".join(lines))[:3900])
