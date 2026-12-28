@@ -33,9 +33,9 @@ def upgrade() -> None:
         "integration_provider_config_versions",
         ["provider_id", "created_at"],
     )
+    op.execute("ALTER TABLE public.integration_provider_config_versions ENABLE ROW LEVEL SECURITY")
+    op.execute("REVOKE ALL ON TABLE public.integration_provider_config_versions FROM PUBLIC")
     op.execute("""
-      ALTER TABLE public.integration_provider_config_versions ENABLE ROW LEVEL SECURITY;
-      REVOKE ALL ON TABLE public.integration_provider_config_versions FROM PUBLIC;
       DO $grant$
       BEGIN
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
