@@ -11,16 +11,6 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
     WHERE conrelid = 'public.telegram_users'::regclass
-      AND conname = 'fk_telegram_users_suspended_by_admin'
-  ) THEN
-    ALTER TABLE public.telegram_users
-      ADD CONSTRAINT fk_telegram_users_suspended_by_admin
-      FOREIGN KEY (suspended_by_admin_id)
-      REFERENCES public.admin_users(id) ON DELETE RESTRICT;
-  END IF;
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint
-    WHERE conrelid = 'public.telegram_users'::regclass
       AND conname = 'telegram_users_account_status_ck'
   ) THEN
     ALTER TABLE public.telegram_users
