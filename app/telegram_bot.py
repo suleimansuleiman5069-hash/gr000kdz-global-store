@@ -683,8 +683,8 @@ async def support_ticket_detail(message: Message) -> None:
         f"{item.sender_type}: {item.body[:500]}" for item in messages[-10:]
     ]
     response = (
-        f"Ticket: {ticket.id}\\nStatus: {ticket.status}\\nPriority: {ticket.priority}\\n\\n"
-        + ("\\n".join(lines) if lines else "No messages.")
+        f"Ticket: {ticket.id}\nStatus: {ticket.status}\nPriority: {ticket.priority}\n\n"
+        + ("\n".join(lines) if lines else "No messages.")
     )
     await message.answer(response[:3900])
 
