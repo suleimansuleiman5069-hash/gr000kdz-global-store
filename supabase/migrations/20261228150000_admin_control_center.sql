@@ -113,6 +113,16 @@ CREATE TABLE public.admin_approval_votes (
 );
 CREATE INDEX ix_admin_approval_votes_approver ON public.admin_approval_votes(approver_id, created_at);
 
+CREATE TABLE public.admin_telegram_updates (
+  update_id bigint PRIMARY KEY,
+  status varchar(16) NOT NULL DEFAULT 'processing',
+  lease_until timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  processed_at timestamptz,
+  CONSTRAINT admin_telegram_updates_status_ck CHECK (status IN ('processing','processed'))
+);
+CREATE INDEX ix_admin_telegram_updates_lease ON public.admin_telegram_updates(status, lease_until);
+
 CREATE TABLE public.admin_auth_attempts (
   telegram_user_id bigint PRIMARY KEY,
   failed_attempts integer NOT NULL DEFAULT 0,
@@ -224,7 +234,7 @@ BEGIN
     'admin_roles', 'admin_permissions', 'admin_role_permissions',
     'admin_users', 'admin_user_roles', 'admin_user_permission_overrides', 'admin_user_attributes',
     'admin_sessions', 'admin_invitations', 'admin_approval_requests',
-    'admin_approval_votes', 'admin_audit_logs', 'admin_auth_attempts'
+    'admin_approval_votes', 'admin_audit_logs', 'admin_auth_attempts', 'admin_telegram_updates'
   ] LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', table_name);
     EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', table_name);
