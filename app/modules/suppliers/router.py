@@ -19,6 +19,7 @@ from app.core.supplier_matching import (
     match_suppliers,
     relative_cost_score,
 )
+
 from app.modules.products.service import normalize_country_code
 
 router = APIRouter(prefix="/suppliers", tags=["suppliers"], dependencies=[Depends(require_admin)])
