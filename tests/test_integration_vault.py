@@ -23,7 +23,8 @@ def test_provider_secret_vault_rejects_invalid_ciphertext(monkeypatch):
         decrypt_provider_secret("not-a-valid-fernet-token")
 
 
-def test_nowpayments_provider_url_is_pinned_to_environment():
+def test_nowpayments_provider_url_is_pinned_to_environment(monkeypatch):
+    monkeypatch.setattr(settings, "public_api_base_url", "https://api.gr000kdz.example")
     config = _validate_provider_config(
         "nowpayments", "sandbox",
         {"api_base_url": "https://api-sandbox.nowpayments.io/v1"},
