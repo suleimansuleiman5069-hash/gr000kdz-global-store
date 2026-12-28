@@ -1,7 +1,6 @@
 import pydantic
 import pydantic_settings
 
-
 PAYMENT_LEDGER_POSTING_IMPLEMENTED: bool = False
 
 
