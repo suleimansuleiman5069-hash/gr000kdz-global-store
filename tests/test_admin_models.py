@@ -14,7 +14,6 @@ from app.modules.admin.models import (
     AdminUserRole,
 )
 
-
 def test_admin_control_center_tables_are_registered():
     expected = {
         "admin_roles", "admin_permissions", "admin_role_permissions", "admin_users",
