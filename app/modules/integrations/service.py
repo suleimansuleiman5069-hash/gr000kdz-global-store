@@ -351,7 +351,8 @@ async def test_provider_connection(
         ipn_secret = decrypt_provider_secret(ipn_secret_row.ciphertext)
         if not ipn_secret:
             raise ProviderError("IPN secret is empty.")
-        api_base = _validate_provider_config(provider.adapter_code, environment, provider.config)["api_base_url"]
+        validated_config = _validate_provider_config(provider.adapter_code, environment, provider.config)
+        api_base = validated_config["api_base_url"]
         try:
             async with httpx.AsyncClient(timeout=12.0) as client:
                 status_response = await client.get(f"{api_base}/status")
@@ -377,7 +378,7 @@ async def test_provider_connection(
                         json={
                             "price_amount": 1.00,
                             "price_currency": "usd",
-                            "ipn_callback_url": provider.config["ipn_callback_url"],
+                            "ipn_callback_url": validated_config["ipn_callback_url"],
                             "order_id": f"gr000kdz-sandbox-test-{provider.id}",
                             "order_description": "GR000KdZ provider connectivity test",
                         },
