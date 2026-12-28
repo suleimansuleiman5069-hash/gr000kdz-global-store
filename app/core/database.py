@@ -189,7 +189,7 @@ async def database_schema_is_ready() -> bool:
             FROM pg_policies
             WHERE schemaname = 'public'
               AND 'gr000kdz_app' = ANY(roles)
-          ) = 38
+          ) = 39
           AND EXISTS (
             SELECT 1
             FROM public.digital_assets a
