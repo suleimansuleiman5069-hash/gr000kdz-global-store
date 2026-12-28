@@ -52,6 +52,7 @@ from app.modules.integrations.service import (
     ProviderError,
     create_provider,
     disable_provider,
+    get_provider_config_history,
     list_providers,
     test_provider_connection,
     update_provider_config,
@@ -1213,4 +1214,95 @@ async def admin_provider_disable(message: Message) -> None:
     await message.answer(
         f"Provider {provider.provider_code} ({environment}) disabled. "
         "New checkout requests using this provider are blocked."
+    )
+
+
+
+@admin_dp.message(Command("provider-history"))
+async def admin_provider_history(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) != 3:
+        await message.answer("Format: /provider-history CODE sandbox|production")
+        return
+    _, code, environment = parts
+    factory = get_session_factory()
+    try:
+        async with factory() as session:
+            provider = await session.scalar(
+                select(IntegrationProvider).where(
+                    IntegrationProvider.provider_code == code.lower(),
+                    IntegrationProvider.environment == environment,
+                )
+            )
+            if provider is None:
+                raise ProviderError("Provider was not found.")
+            user = await _authorized_admin(session, message.from_user.id, "system.read")
+            if user is None:
+                raise ProviderError("Access denied or authentication required.")
+            versions = await get_provider_config_history(
+                session, provider_code=code, environment=environment, limit=10
+            )
+    except ProviderError as exc:
+        await message.answer(str(exc))
+        return
+    rows = [
+        f"v{item.version} · {item.change_type} · {item.created_at.isoformat()} · keys: {', '.join(sorted(item.config))}"
+        for item in versions
+    ]
+    await message.answer(
+        f"CONFIG HISTORY · {code} ({environment})\n"
+        + ("\n".join(rows) if rows else "No configuration history.")
+    )
+
+
+@admin_dp.message(Command("provider-rollback"))
+async def admin_provider_rollback(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=3)
+    if len(parts) != 4:
+        await message.answer("Format: /provider-rollback CODE sandbox|production VERSION")
+        return
+    _, code, environment, version_text = parts
+    try:
+        target_version = int(version_text)
+        if target_version < 1:
+            raise ValueError
+    except ValueError:
+        await message.answer("Configuration version must be a positive integer.")
+        return
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            provider = await session.scalar(
+                select(IntegrationProvider).where(
+                    IntegrationProvider.provider_code == code.lower(),
+                    IntegrationProvider.environment == environment,
+                )
+            )
+            if provider is None:
+                raise ProviderError("Provider was not found.")
+            user = await _authorized_admin(
+                session, message.from_user.id, _provider_permission(provider.category)
+            )
+            if user is None:
+                raise ProviderError("Access denied or authentication required.")
+            request = await create_approval_request(
+                session,
+                requester=user,
+                action_code="provider.rollback",
+                resource_type="integration_provider",
+                resource_id=f"{provider.provider_code}:{provider.environment}",
+                payload={"provider_id": str(provider.id), "target_version": target_version},
+            )
+    except (ProviderError, ApprovalError) as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(
+        f"Rollback to configuration v{target_version} requested.\n"
+        f"Approval ID: <code>{request.id}</code>\n"
+        "Two independent approvals are required. Execution creates a new version and resets the provider to DRAFT.",
+        parse_mode="HTML",
     )
