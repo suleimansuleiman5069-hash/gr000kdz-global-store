@@ -10,8 +10,8 @@ from app.core.database import Base
 import app.core.models
 import app.modules.admin.models
 import app.modules.promotions.models
-import app.modules.integrations.models  # noqa: F401
-import app.modules.marketing.models
+import app.modules.integrations.models
+import app.modules.marketing.models  # noqa: F401
 
 
 config = context.config
