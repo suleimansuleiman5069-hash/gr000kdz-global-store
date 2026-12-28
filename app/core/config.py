@@ -43,11 +43,10 @@ class Settings(pydantic_settings.BaseSettings):
 
     @property
     def payments_ready(self) -> bool:
-        """Fail closed until payment capture is wired to the double-entry ledger."""
+        """Require the global kill switch and an explicitly verified ledger integration gate."""
         return bool(
             self.payments_enabled
             and PAYMENT_LEDGER_POSTING_IMPLEMENTED
-
         )
 
 
