@@ -37,6 +37,7 @@ from app.modules.support.service import (
     SupportError,
     add_customer_ticket_message,
     create_customer_ticket,
+    get_support_ticket,
 )
 from app.modules.users.service import upsert_telegram_user
 from app.telegram_ui import (
@@ -654,6 +655,38 @@ async def support(message: Message) -> None:
         f"Votre ticket d'assistance a été créé : {ticket.id}\n"
         "Use /support-reply TICKET_UUID MESSAGE to add details."
     )
+
+
+@dp.message(Command("support-ticket"))
+async def support_ticket_detail(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2:
+        await message.answer("Format: /support-ticket TICKET_UUID")
+        return
+    try:
+        ticket_id = UUID(parts[1])
+    except ValueError:
+        await message.answer("Invalid ticket UUID.")
+        return
+    factory = get_session_factory()
+    async with factory() as session:
+        result = await get_support_ticket(
+            session, ticket_id=ticket_id, telegram_id=message.from_user.id
+        )
+    if result is None:
+        await message.answer("Ticket was not found for this Telegram account.")
+        return
+    ticket, messages = result
+    lines = [
+        f"{item.sender_type}: {item.body[:500]}" for item in messages[-10:]
+    ]
+    response = (
+        f"Ticket: {ticket.id}\\nStatus: {ticket.status}\\nPriority: {ticket.priority}\\n\\n"
+        + ("\\n".join(lines) if lines else "No messages.")
+    )
+    await message.answer(response[:3900])
 
 
 @dp.message(Command("support-reply"))
