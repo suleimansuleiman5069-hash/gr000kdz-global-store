@@ -1,6 +1,7 @@
 """Dedicated Telegram control interface for GR000KdZ administrators."""
 from __future__ import annotations
 
+import json
 import logging
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
@@ -40,6 +41,8 @@ from app.modules.admin.service import (
     login_is_locked,
     record_failed_login,
     revoke_admin_sessions,
+    set_admin_attributes,
+    set_admin_permission_override,
 )
 
 logger = logging.getLogger(__name__)
@@ -606,3 +609,87 @@ async def admin_approval_execute(message: Message) -> None:
         await message.answer(str(exc))
         return
     await message.answer(f"Approved action executed. Request status: {request.status}.")
+
+
+
+@admin_dp.message(Command("admin-attributes"))
+async def admin_set_attributes(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) != 3:
+        await message.answer(
+            'Format: /admin-attributes TELEGRAM_ID JSON. '
+            'Keys: allowed_environments, allowed_countries, allowed_resource_types, max_approval_amount_minor.'
+        )
+        return
+    try:
+        target_telegram_id = int(parts[1])
+        attributes = json.loads(parts[2])
+        if target_telegram_id <= 0 or not isinstance(attributes, dict):
+            raise ValueError("Invalid Telegram ID or JSON object.")
+    except (ValueError, json.JSONDecodeError) as exc:
+        await message.answer(f"Invalid attributes: {exc}")
+        return
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            actor = await _authorized_admin(session, message.from_user.id, "security.manage")
+            if actor is None:
+                raise ValueError("Only an authorized Super Admin can manage ABAC attributes.")
+            target = await session.scalar(
+                select(AdminUser).where(AdminUser.telegram_user_id == target_telegram_id)
+            )
+            if target is None:
+                raise ValueError("Administrator was not found.")
+            record = await set_admin_attributes(
+                session, user_id=target.id, attributes=attributes, updated_by=actor
+            )
+    except ValueError as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(
+        f"ABAC attributes updated for Telegram ID {target_telegram_id}. "
+        f"Active scope keys: {', '.join(sorted(record.attributes)) or 'none'}."
+    )
+
+
+@admin_dp.message(Command("permission-set"))
+async def admin_set_permission(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=3)
+    if len(parts) != 4:
+        await message.answer("Format: /permission-set TELEGRAM_ID PERMISSION_CODE allow|deny")
+        return
+    try:
+        target_telegram_id = int(parts[1])
+        if target_telegram_id <= 0:
+            raise ValueError
+    except ValueError:
+        await message.answer("Invalid Telegram numeric ID.")
+        return
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            actor = await _authorized_admin(session, message.from_user.id, "team.manage")
+            if actor is None:
+                raise ValueError("Only an authorized Super Admin can change individual permissions.")
+            target = await session.scalar(
+                select(AdminUser).where(AdminUser.telegram_user_id == target_telegram_id)
+            )
+            if target is None:
+                raise ValueError("Administrator was not found.")
+            record = await set_admin_permission_override(
+                session,
+                user_id=target.id,
+                permission_code=parts[2],
+                effect=parts[3],
+                updated_by=actor,
+            )
+    except ValueError as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(
+        f"Permission override saved: {parts[2]} = {record.effect} for Telegram ID {target_telegram_id}."
+    )
