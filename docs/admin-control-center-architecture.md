@@ -36,3 +36,10 @@ The admin tables persist roles, permissions, per-user overrides, invitations, se
 
 ## Current adapter boundary
 NOWPayments is the only currently implemented provider adapter. The registry is extensible, but no supplier adapter is marked production-ready until its authentication, catalog, order submission, status, refund, and webhook contracts are implemented and tested. A connection record or credential alone is not evidence of supplier readiness.
+
+
+## AI provider management
+- AI providers use the same encrypted integration-secret vault as payment and supplier credentials. The first supported adapter is OpenAI-compatible chat completion with an explicit host allowlist; arbitrary endpoints and private-network URLs are rejected to prevent SSRF.
+- The Admin Bot exposes AI provider status and secure setup instructions. API keys are accepted only in a private admin command that is deleted before storage, encrypted with `PROVIDER_SECRET_ENCRYPTION_KEY`, and never returned to the panel or audit log.
+- AI provider connectivity checks are read-only `GET /models` requests. Provider activation remains subject to the existing two-person approval flow.
+- Registering or activating an AI provider does not grant permission to generate or publish public content. Channel publishing requires a separate draft, approval, destination allowlist, idempotent publication record, and explicit operator action.
