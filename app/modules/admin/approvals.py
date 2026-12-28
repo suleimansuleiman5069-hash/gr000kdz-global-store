@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.admin.models import AdminApprovalRequest, AdminApprovalVote, AdminAuditLog, AdminUser
 from app.modules.admin.service import has_admin_permission
 from app.modules.integrations.models import IntegrationProvider
+from app.modules.marketing.models import MarketingContentDraft
 from app.modules.integrations.service import activate_provider, rollback_provider_config
 from app.modules.promotions.models import PromoCode, PromoRedemption
 
@@ -21,7 +22,7 @@ SENSITIVE_PAYLOAD_KEYS = {
     "secret", "token", "password", "private_key", "api_key", "credential",
     "authorization", "webhook_secret", "mfa_secret",
 }
-SUPPORTED_ACTIONS = {"promo.activate", "provider.activate", "provider.rollback"}
+SUPPORTED_ACTIONS = {"promo.activate", "provider.activate", "provider.rollback", "channel.approve"}
 
 
 class ApprovalError(ValueError):
@@ -231,6 +232,34 @@ async def execute_approved_request(
         if request.resource_id != expected_resource:
             raise ApprovalError("Approval resource does not match the integration provider.")
         await activate_provider(session, provider_id=integration_id, activated_by=executor)
+    elif request.action_code == "channel.approve":
+        try:
+            draft_id = UUID(str(request.payload.get("draft_id")))
+        except (TypeError, ValueError):
+            raise ApprovalError("Invalid channel draft reference.") from None
+        draft = await session.scalar(
+            select(MarketingContentDraft)
+            .where(MarketingContentDraft.id == draft_id)
+            .with_for_update()
+        )
+        if draft is None or draft.status != "draft":
+            raise ApprovalError("Channel draft is missing or no longer awaiting approval.")
+        if request.resource_id != str(draft.id):
+            raise ApprovalError("Approval resource does not match the channel draft.")
+        if request.payload.get("content_hash") != draft.content_hash:
+            raise ApprovalError("Channel draft content changed after the approval request.")
+        if request.payload.get("channel_username") != draft.channel_username:
+            raise ApprovalError("Approval destination does not match the saved channel.")
+        draft.status = "approved"
+        draft.approval_request_id = request.id
+        draft.approved_at = datetime.now(UTC)
+        session.add(AdminAuditLog(
+            actor_id=executor.id,
+            action_code="marketing.content.approved",
+            resource_type="marketing_content_draft",
+            resource_id=str(draft.id),
+            event_metadata={"approval_request_id": str(request.id), "content_hash": draft.content_hash},
+        ))
     elif request.action_code == "provider.rollback":
         provider_id = request.payload.get("provider_id")
         target_version = request.payload.get("target_version")
