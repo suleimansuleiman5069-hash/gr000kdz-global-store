@@ -17,6 +17,7 @@ from app.core.models import (
     TelegramUser,
 )
 from app.modules.digital_delivery import service as digital_delivery_service
+from app.modules.payments.ledger import post_payment_capture
 from app.modules.digital_delivery.service import (
     deliver_pending_digital_order,
     enqueue_digital_delivery,
@@ -187,6 +188,16 @@ async def test_verified_paid_digital_order_can_be_reconciled_into_delivery_outbo
         async with factory() as session:
             order = await session.scalar(select(Order).where(Order.id == order_id))
             product = await session.scalar(select(Product).where(Product.sku == sku))
+            capture = await post_payment_capture(
+                session,
+                order_id=order.id,
+                payment_id=order.order_metadata["nowpayments_payment_id"],
+                amount_minor=order.amount_minor,
+                currency=order.currency,
+            )
+            order_metadata = dict(order.order_metadata or {})
+            order_metadata["ledger_capture_transaction_id"] = capture["transaction_id"]
+            order.order_metadata = order_metadata
             queued = await enqueue_digital_delivery(session, order=order, product=product)
             await session.commit()
             assert queued is True
