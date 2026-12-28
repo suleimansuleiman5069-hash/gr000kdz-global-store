@@ -8,7 +8,7 @@ Never commit secret values. Never print secret values in logs, CI output, or rep
 
 | Name | Required for | Notes |
 |------|----------------|-------|
-| `DATABASE_URL` | API + migrations | Use `postgresql+asyncpg://` for production. Percent-encode reserved characters in username/password (for example `@` as `%40`, `/` as `%2F`, and `#` as `%23`). Never log or commit the URL. |
+| `DATABASE_URL` | Cloudflare Worker runtime | Least-privilege `gr000kdz_app` connection only; stored as a Cloudflare Worker secret, never logged or committed. |
 | `TELEGRAM_BOT_TOKEN` | Telegram Bot API | Server-side only; never expose to clients |
 | `TELEGRAM_WEBHOOK_SECRET` | Telegram webhook authentication | 32–256 characters; sent as the Telegram secret-token header |
 | `ADMIN_TELEGRAM_BOT_TOKEN` | Dedicated admin Telegram bot | Separate bot token; never reuse the customer bot token |
@@ -59,13 +59,13 @@ Repository → Settings → Secrets and variables → Actions → New repository
 |------|------|---------|
 | `CLOUDFLARE_API_TOKEN` | GitHub secret | Deploy Worker and Container, manage Durable Object binding |
 | `CLOUDFLARE_ACCOUNT_ID` | GitHub secret | Target Cloudflare account |
-| `DATABASE_URL` | GitHub secret | PostgreSQL async connection string |
-| `ADMIN_API_KEY` | GitHub secret | Internal admin API and scheduled maintenance authentication |
+| `DATABASE_ADMIN_URL` | GitHub secret (one-time bootstrap; `DATABASE_URL` is accepted as a temporary fallback) | Trusted PostgreSQL owner/CREATEROLE connection used only to provision the least-privilege app login. Never forwarded to the Worker. |
+| `ADMIN_API_KEY` | Cloudflare Worker secret | Internal admin API and scheduled maintenance authentication; deployment verifies its binding exists without reading its value. |
 | `PRODUCTION_API_BASE_URL` | GitHub environment variable (optional) | Override the workers.dev URL discovered from the deployment output |
 | `CORS_ALLOWED_ORIGINS` | GitHub environment variable (optional) | Exact trusted browser origins; leave empty for Telegram-only API |
 | `PAYMENTS_ENABLED` | GitHub environment variable | Defaults to `false`; remains false until provider approval and all payment controls are ready |
 
-The production workflow deploys the bot/API with checkout disabled by default. It requires `NOWPAYMENTS_API_KEY` and `NOWPAYMENTS_IPN_SECRET` only if `PAYMENTS_ENABLED=true`, configures the HTTPS IPN callback, and verifies the payment-status endpoint. Because the code-controlled ledger gate remains false, checkout remains unavailable and the release gate fails if someone tries to enable payments prematurely.
+The production workflow deploys the bot/API with checkout disabled by default. On first deployment it provisions a random `gr000kdz_app` login from `DATABASE_ADMIN_URL`, verifies the role restrictions and 42 RLS policies, and writes the resulting `DATABASE_URL` directly to Cloudflare without printing it. The admin connection is never forwarded to the Worker. `ADMIN_API_KEY` remains a Cloudflare runtime secret. NOWPayments credentials are copied to the Worker only when `PAYMENTS_ENABLED=true`; the workflow then configures the HTTPS IPN callback and verifies the payment-status endpoint. Because the code-controlled ledger gate remains false and no production provider is active yet, checkout remains unavailable. `DIGITAL_DELIVERY_ENABLED` controls the verified internal digital-asset delivery path; `SUPPLIER_DISPATCH_ENABLED` must remain false until a provider-specific adapter and live supplier test are approved.
 
 ## Required database runtime role
 
