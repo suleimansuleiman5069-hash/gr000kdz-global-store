@@ -105,7 +105,13 @@ async def database_schema_is_ready() -> bool:
             ('telegram_users', 'agent_status'),
             ('loyalty_ledger_entries', 'cycle_month'),
             ('loyalty_monthly_notices', 'last_attempt_at'),
-            ('digital_delivery_outbox', 'last_attempt_at'),\n            ('admin_users', 'telegram_user_id'), ('admin_users', 'password_hash'),\n            ('admin_users', 'mfa_secret_ciphertext'), ('admin_users', 'mfa_enabled'),\n            ('admin_users', 'status'), ('admin_sessions', 'expires_at'),\n            ('admin_approval_requests', 'required_approvals'), ('admin_approval_requests', 'payload_hash'),\n            ('admin_approval_votes', 'approver_id'), ('admin_audit_logs', 'action_code'),\n            ('admin_auth_attempts', 'locked_until')
+            ('digital_delivery_outbox', 'last_attempt_at'),
+            ('admin_users', 'telegram_user_id'), ('admin_users', 'password_hash'),
+            ('admin_users', 'mfa_secret_ciphertext'), ('admin_users', 'mfa_enabled'),
+            ('admin_users', 'status'), ('admin_sessions', 'expires_at'),
+            ('admin_approval_requests', 'required_approvals'), ('admin_approval_requests', 'payload_hash'),
+            ('admin_approval_votes', 'approver_id'), ('admin_audit_logs', 'action_code'),
+            ('admin_auth_attempts', 'locked_until')
         ),
         missing_columns AS (
           SELECT 1
@@ -193,7 +199,11 @@ async def database_schema_is_ready() -> bool:
           AND NOT has_table_privilege(current_user, 'public.ledger_entries', 'UPDATE')
           AND NOT has_table_privilege(current_user, 'public.ledger_entries', 'DELETE')
           AND NOT has_table_privilege(current_user, 'public.ledger_transactions', 'UPDATE')
-          AND NOT has_table_privilege(current_user, 'public.ledger_transactions', 'DELETE')\n          AND NOT has_table_privilege(current_user, 'public.admin_audit_logs', 'UPDATE')\n          AND NOT has_table_privilege(current_user, 'public.admin_audit_logs', 'DELETE')\n          AND NOT has_table_privilege('anon', 'public.admin_users', 'SELECT')\n          AND NOT has_table_privilege('authenticated', 'public.admin_users', 'SELECT')
+          AND NOT has_table_privilege(current_user, 'public.ledger_transactions', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.admin_audit_logs', 'UPDATE')
+          AND NOT has_table_privilege(current_user, 'public.admin_audit_logs', 'DELETE')
+          AND NOT has_table_privilege('anon', 'public.admin_users', 'SELECT')
+          AND NOT has_table_privilege('authenticated', 'public.admin_users', 'SELECT')
           AND NOT has_table_privilege(current_user, 'public.loyalty_ledger_entries', 'UPDATE')
           AND NOT has_table_privilege(current_user, 'public.loyalty_ledger_entries', 'DELETE')
           AND NOT has_table_privilege(current_user, 'public.orders', 'DELETE')
