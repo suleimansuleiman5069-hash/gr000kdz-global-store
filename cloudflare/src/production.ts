@@ -8,6 +8,11 @@ interface Env {
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_WEBHOOK_SECRET?: string;
   TELEGRAM_WEBHOOK_ENABLED?: string;
+  ADMIN_TELEGRAM_BOT_TOKEN?: string;
+  ADMIN_TELEGRAM_WEBHOOK_SECRET?: string;
+  ADMIN_TELEGRAM_WEBHOOK_ENABLED?: string;
+  ADMIN_MFA_ENCRYPTION_KEY?: string;
+  ADMIN_BOOTSTRAP_TOKEN?: string;
   SCHEDULED_MAINTENANCE_ENABLED?: string;
   PAYMENTS_ENABLED?: string;
   DIGITAL_DELIVERY_ENABLED?: string;
@@ -65,8 +70,12 @@ export class ApiContainer extends DurableObject<Env> {
       throw new Error("Production ADMIN_API_KEY is missing or too short.");
     }
     const telegramWebhookEnabled = env.TELEGRAM_WEBHOOK_ENABLED === "true";
+    const adminTelegramWebhookEnabled = env.ADMIN_TELEGRAM_WEBHOOK_ENABLED === "true";
     if (telegramWebhookEnabled && (!env.TELEGRAM_BOT_TOKEN || !validWebhookSecret(env.TELEGRAM_WEBHOOK_SECRET))) {
       throw new Error("Telegram bot token and a valid webhook secret are required when the Telegram webhook is enabled.");
+    }
+    if (adminTelegramWebhookEnabled && (!env.ADMIN_TELEGRAM_BOT_TOKEN || !validWebhookSecret(env.ADMIN_TELEGRAM_WEBHOOK_SECRET) || !env.ADMIN_MFA_ENCRYPTION_KEY || !env.ADMIN_BOOTSTRAP_TOKEN || env.ADMIN_BOOTSTRAP_TOKEN.length < 32)) {
+      throw new Error("Admin Telegram token, webhook secret, MFA encryption key and one-time bootstrap token are required when the Admin Bot webhook is enabled.");
     }
     if (env.PAYMENTS_ENABLED === "true") {
       if (!env.NOWPAYMENTS_API_KEY || !env.NOWPAYMENTS_IPN_SECRET) {
@@ -91,6 +100,12 @@ export class ApiContainer extends DurableObject<Env> {
           ...(telegramWebhookEnabled ? {
             TELEGRAM_BOT_TOKEN: env.TELEGRAM_BOT_TOKEN!,
             TELEGRAM_WEBHOOK_SECRET: env.TELEGRAM_WEBHOOK_SECRET!,
+          } : {}),
+          ...(adminTelegramWebhookEnabled ? {
+            ADMIN_TELEGRAM_BOT_TOKEN: env.ADMIN_TELEGRAM_BOT_TOKEN!,
+            ADMIN_TELEGRAM_WEBHOOK_SECRET: env.ADMIN_TELEGRAM_WEBHOOK_SECRET!,
+            ADMIN_MFA_ENCRYPTION_KEY: env.ADMIN_MFA_ENCRYPTION_KEY!,
+            ADMIN_BOOTSTRAP_TOKEN: env.ADMIN_BOOTSTRAP_TOKEN!,
           } : {}),
           PAYMENTS_ENABLED: env.PAYMENTS_ENABLED === "true" ? "true" : "false",
           DIGITAL_DELIVERY_ENABLED: env.DIGITAL_DELIVERY_ENABLED === "true" ? "true" : "false",
