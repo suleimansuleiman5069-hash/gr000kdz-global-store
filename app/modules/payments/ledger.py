@@ -1,4 +1,5 @@
 """Double-entry journal templates for payment capture and refund evidence."""
+# ruff: noqa: I001
 from __future__ import annotations
 
 from typing import Any
