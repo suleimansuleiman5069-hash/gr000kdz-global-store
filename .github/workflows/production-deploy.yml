@@ -94,6 +94,7 @@ jobs:
             [[ "$ADMIN_BOOTSTRAP_TOKEN" =~ ^.{32,}$ ]]
             [[ ${#ADMIN_MFA_ENCRYPTION_KEY} -eq 44 ]]
             [[ "$PROVIDER_SECRET_ENCRYPTION_KEY" =~ ^[A-Za-z0-9_-]{43}=$ ]]
+            [[ "$PRODUCTION_API_BASE_URL" =~ ^https://[^/]+/?$ ]]
           fi
           [[ "$PAYMENTS_ENABLED" == "true" || "$PAYMENTS_ENABLED" == "false" ]]
           echo "Production configuration validated without displaying secret values."
