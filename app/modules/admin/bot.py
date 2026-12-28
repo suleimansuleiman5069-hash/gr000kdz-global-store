@@ -53,7 +53,7 @@ async def admin_start(message: Message) -> None:
 
 @admin_dp.message(Command("bootstrap"))
 async def admin_bootstrap(message: Message) -> None:
-    if message.from_user is None:
+    if message.from_user is None or message.chat.type != "private":
         return
     parts = (message.text or "").split(maxsplit=2)
     try:
@@ -85,7 +85,7 @@ async def admin_bootstrap(message: Message) -> None:
 
 @admin_dp.message(Command("accept"))
 async def admin_accept_invitation(message: Message) -> None:
-    if message.from_user is None:
+    if message.from_user is None or message.chat.type != "private":
         return
     parts = (message.text or "").split(maxsplit=2)
     try:
@@ -117,8 +117,12 @@ async def admin_accept_invitation(message: Message) -> None:
 
 @admin_dp.message(Command("verify-mfa"))
 async def admin_verify_mfa(message: Message) -> None:
-    if message.from_user is None:
+    if message.from_user is None or message.chat.type != "private":
         return
+    try:
+        await message.delete()
+    except Exception:
+        logger.warning("Could not delete an administrator MFA message immediately.")
     parts = (message.text or "").split(maxsplit=1)
     if len(parts) != 2:
         await message.answer("Format: /verify-mfa SIX_DIGIT_CODE")
@@ -136,7 +140,7 @@ async def admin_verify_mfa(message: Message) -> None:
 
 @admin_dp.message(Command("login"))
 async def admin_login(message: Message) -> None:
-    if message.from_user is None:
+    if message.from_user is None or message.chat.type != "private":
         return
     parts = (message.text or "").split(maxsplit=2)
     try:
@@ -173,7 +177,7 @@ async def admin_login(message: Message) -> None:
 
 @admin_dp.message(Command("logout"))
 async def admin_logout(message: Message) -> None:
-    if message.from_user is None:
+    if message.from_user is None or message.chat.type != "private":
         return
     factory = get_session_factory()
     async with factory() as session, session.begin():
@@ -186,7 +190,7 @@ async def admin_logout(message: Message) -> None:
 
 @admin_dp.message(Command("invite"))
 async def admin_invite(message: Message) -> None:
-    if message.from_user is None:
+    if message.from_user is None or message.chat.type != "private":
         return
     parts = (message.text or "").split(maxsplit=2)
     if len(parts) != 3:
@@ -228,7 +232,7 @@ async def admin_invite(message: Message) -> None:
 
 @admin_dp.message(Command("dashboard"))
 async def admin_dashboard(message: Message) -> None:
-    if message.from_user is None:
+    if message.from_user is None or message.chat.type != "private":
         return
     factory = get_session_factory()
     async with factory() as session:
