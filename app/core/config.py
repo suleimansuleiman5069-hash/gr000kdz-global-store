@@ -10,6 +10,8 @@ class Settings(pydantic_settings.BaseSettings):
     app_env: str = "development"
     database_url: str = ""
     telegram_bot_token: str | None = None
+    telegram_channel_username: str | None = None
+    channel_publishing_enabled: bool = False
     telegram_webhook_secret: str | None = None
     admin_telegram_bot_token: str | None = None
     admin_telegram_mode: str = pydantic.Field(default="webhook", pattern="^(webhook|polling)$")
