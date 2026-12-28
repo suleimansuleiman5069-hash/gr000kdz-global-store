@@ -16,29 +16,17 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
-      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-      TELEGRAM_CHANNEL_USERNAME: ${{ secrets.TELEGRAM_CHANNEL_USERNAME }}
       CHANNEL_PUBLISHING_ENABLED: ${{ vars.CHANNEL_PUBLISHING_ENABLED || 'false' }}
-      TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
-      ADMIN_TELEGRAM_BOT_TOKEN: ${{ secrets.ADMIN_TELEGRAM_BOT_TOKEN }}
-      ADMIN_TELEGRAM_WEBHOOK_SECRET: ${{ secrets.ADMIN_TELEGRAM_WEBHOOK_SECRET }}
-      ADMIN_MFA_ENCRYPTION_KEY: ${{ secrets.ADMIN_MFA_ENCRYPTION_KEY }}
-      PROVIDER_SECRET_ENCRYPTION_KEY: ${{ secrets.PROVIDER_SECRET_ENCRYPTION_KEY }}
-      PUBLIC_API_BASE_URL: ${{ vars.PRODUCTION_API_BASE_URL }}
-      ADMIN_BOOTSTRAP_TOKEN: ${{ secrets.ADMIN_BOOTSTRAP_TOKEN }}
-      NOWPAYMENTS_API_KEY: ${{ secrets.NOWPAYMENTS_API_KEY }}
-      NOWPAYMENTS_IPN_SECRET: ${{ secrets.NOWPAYMENTS_IPN_SECRET }}
-      PAYMENT_SUCCESS_URL: ${{ secrets.PAYMENT_SUCCESS_URL }}
-      PAYMENT_CANCEL_URL: ${{ secrets.PAYMENT_CANCEL_URL }}
-      PRODUCTION_API_BASE_URL: ${{ vars.PRODUCTION_API_BASE_URL }}
-      CORS_ALLOWED_ORIGINS: ${{ vars.CORS_ALLOWED_ORIGINS }}
+      PUBLIC_API_BASE_URL: ${{ vars.PRODUCTION_API_BASE_URL || 'https://gr000kdz-global-store.gr00okdz.workers.dev' }}
+      PRODUCTION_API_BASE_URL: ${{ vars.PRODUCTION_API_BASE_URL || 'https://gr000kdz-global-store.gr00okdz.workers.dev' }}
+      CORS_ALLOWED_ORIGINS: ${{ vars.CORS_ALLOWED_ORIGINS || '' }}
+      NOWPAYMENTS_API_URL: ${{ vars.NOWPAYMENTS_API_URL || 'https://api.nowpayments.io/v1' }}
       PAYMENTS_ENABLED: ${{ vars.PAYMENTS_ENABLED || 'false' }}
-      TELEGRAM_WEBHOOK_ENABLED: ${{ vars.TELEGRAM_WEBHOOK_ENABLED || 'false' }}
-      ADMIN_TELEGRAM_WEBHOOK_ENABLED: ${{ vars.ADMIN_TELEGRAM_WEBHOOK_ENABLED || 'false' }}
+      DIGITAL_DELIVERY_ENABLED: ${{ vars.DIGITAL_DELIVERY_ENABLED || 'true' }}
+      SUPPLIER_DISPATCH_ENABLED: ${{ vars.SUPPLIER_DISPATCH_ENABLED || 'false' }}
+      SCHEDULED_MAINTENANCE_ENABLED: ${{ vars.SCHEDULED_MAINTENANCE_ENABLED || 'true' }}
+      TELEGRAM_WEBHOOK_ENABLED: ${{ vars.TELEGRAM_WEBHOOK_ENABLED || 'true' }}
+      ADMIN_TELEGRAM_WEBHOOK_ENABLED: ${{ vars.ADMIN_TELEGRAM_WEBHOOK_ENABLED || 'true' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -65,10 +53,24 @@ jobs:
           npm audit --audit-level=high
       - name: Validate production secrets and release configuration
         id: preflight
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DATABASE_ADMIN_URL: ${{ secrets.DATABASE_ADMIN_URL || secrets.DATABASE_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL_USERNAME: ${{ secrets.TELEGRAM_CHANNEL_USERNAME }}
+          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+          ADMIN_TELEGRAM_BOT_TOKEN: ${{ secrets.ADMIN_TELEGRAM_BOT_TOKEN }}
+          ADMIN_TELEGRAM_WEBHOOK_SECRET: ${{ secrets.ADMIN_TELEGRAM_WEBHOOK_SECRET }}
+          ADMIN_MFA_ENCRYPTION_KEY: ${{ secrets.ADMIN_MFA_ENCRYPTION_KEY }}
+          PROVIDER_SECRET_ENCRYPTION_KEY: ${{ secrets.PROVIDER_SECRET_ENCRYPTION_KEY }}
+          ADMIN_BOOTSTRAP_TOKEN: ${{ secrets.ADMIN_BOOTSTRAP_TOKEN }}
+          NOWPAYMENTS_API_KEY: ${{ secrets.NOWPAYMENTS_API_KEY }}
+          NOWPAYMENTS_IPN_SECRET: ${{ secrets.NOWPAYMENTS_IPN_SECRET }}
         shell: bash
         run: |
           set -euo pipefail
-          required=(CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID DATABASE_URL ADMIN_API_KEY)
+          required=(CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID)
           if [[ "$TELEGRAM_WEBHOOK_ENABLED" == "true" || "$CHANNEL_PUBLISHING_ENABLED" == "true" ]]; then
             required+=(TELEGRAM_BOT_TOKEN)
           fi
@@ -82,6 +84,9 @@ jobs:
           if [[ "$ADMIN_TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
             required+=(ADMIN_TELEGRAM_BOT_TOKEN ADMIN_MFA_ENCRYPTION_KEY PROVIDER_SECRET_ENCRYPTION_KEY ADMIN_BOOTSTRAP_TOKEN PRODUCTION_API_BASE_URL TELEGRAM_BOT_TOKEN TELEGRAM_CHANNEL_USERNAME)
           fi
+          if [[ "$PAYMENTS_ENABLED" == "true" ]]; then
+            required+=(NOWPAYMENTS_API_KEY NOWPAYMENTS_IPN_SECRET)
+          fi
           missing=()
           for name in "${required[@]}"; do
             if [[ -z "${!name:-}" ]]; then
@@ -93,29 +98,46 @@ jobs:
             echo "deploy_ready=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          [[ "$DATABASE_URL" == postgresql+asyncpg://* ]]
-          python - <<'PY'
+          [[ "$PAYMENTS_ENABLED" == "true" || "$PAYMENTS_ENABLED" == "false" ]]
+          [[ "$DIGITAL_DELIVERY_ENABLED" == "true" || "$DIGITAL_DELIVERY_ENABLED" == "false" ]]
+          [[ "$SUPPLIER_DISPATCH_ENABLED" == "true" || "$SUPPLIER_DISPATCH_ENABLED" == "false" ]]
+          [[ "$SCHEDULED_MAINTENANCE_ENABLED" == "true" || "$SCHEDULED_MAINTENANCE_ENABLED" == "false" ]]
+          [[ "$CHANNEL_PUBLISHING_ENABLED" == "true" || "$CHANNEL_PUBLISHING_ENABLED" == "false" ]]
+          if [[ "$SUPPLIER_DISPATCH_ENABLED" == "true" ]]; then
+            echo "External supplier dispatch is blocked until a provider adapter, active offer, and successful live supplier test are verified."
+            exit 1
+          fi
+          if [[ "$PAYMENTS_ENABLED" == "true" && ! "$NOWPAYMENTS_API_URL" =~ ^https://[^/]+/v1/?$ ]]; then
+            echo "NOWPAYMENTS_API_URL must be an HTTPS v1 endpoint."
+            exit 1
+          fi
+          worker_secrets="$(curl --fail --silent --show-error \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/gr000kdz-global-store/secrets")"
+          echo "$worker_secrets" | jq -e '.success == true' >/dev/null
+          echo "$worker_secrets" | jq -e 'any(.result[]; .name == "ADMIN_API_KEY")' >/dev/null || {
+            echo "Cloudflare runtime ADMIN_API_KEY binding is missing; deployment is blocked."
+            exit 1
+          }
+          has_runtime_database_url="$(echo "$worker_secrets" | jq -r 'any(.result[]; .name == "DATABASE_URL")')"
+          if [[ "$has_runtime_database_url" != "true" && -z "${DATABASE_ADMIN_URL:-}" ]]; then
+            echo "A trusted DATABASE_ADMIN_URL is required for the one-time least-privilege database login bootstrap."
+            echo "deploy_ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ -n "${DATABASE_ADMIN_URL:-}" ]]; then
+            python - <<'PY'
           import os
           from sqlalchemy.engine import make_url
-
-          value = os.environ["DATABASE_URL"]
           try:
-              parsed = make_url(value)
+              parsed = make_url(os.environ["DATABASE_ADMIN_URL"])
           except Exception:
-              raise SystemExit("DATABASE_URL is malformed; verify URL encoding for reserved credential characters.") from None
-          if (
-              parsed.drivername != "postgresql+asyncpg"
-              or not parsed.host
-              or "@" in parsed.host
-              or any(char in parsed.host for char in "/?# ")
-              or not parsed.username
-              or not parsed.password
-              or parsed.port not in (None, 5432, 6543)
-          ):
-              raise SystemExit("DATABASE_URL is not a valid PostgreSQL async connection URL; credentials are not displayed.")
-          print("DATABASE_URL syntax validated; credentials redacted.")
+              raise SystemExit("DATABASE_ADMIN_URL is malformed; credentials are not displayed.") from None
+          if parsed.drivername not in {"postgresql", "postgresql+asyncpg", "postgres"} or not parsed.host or not parsed.username or not parsed.password or parsed.port not in (None, 5432, 6543):
+              raise SystemExit("DATABASE_ADMIN_URL is not a valid PostgreSQL connection URL; credentials are not displayed.")
+          print("Database bootstrap connection syntax validated; credentials redacted.")
           PY
-          [[ "$ADMIN_API_KEY" =~ ^.{32,}$ ]]
+          fi
           [[ "$TELEGRAM_WEBHOOK_ENABLED" == "true" || "$TELEGRAM_WEBHOOK_ENABLED" == "false" ]]
           if [[ "$TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
             if [[ -z "$TELEGRAM_WEBHOOK_SECRET" ]]; then
@@ -147,25 +169,121 @@ jobs:
       - name: Type-check Cloudflare Worker
         if: steps.preflight.outputs.deploy_ready == 'true'
         run: npm run typecheck:cloudflare
-      - name: Bootstrap production Worker and resolve public endpoint
+      - name: Provision least-privilege production database runtime credential
         if: steps.preflight.outputs.deploy_ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DATABASE_ADMIN_URL: ${{ secrets.DATABASE_ADMIN_URL || secrets.DATABASE_URL }}
         shell: bash
         run: |
           set -euo pipefail
-          DEPLOY_OUTPUT="$(npx wrangler deploy --config wrangler.production.jsonc 2>&1)"
-          printf '%s\n' "$DEPLOY_OUTPUT"
-          API_BASE_URL="$PRODUCTION_API_BASE_URL"
-          if [[ -z "$API_BASE_URL" ]]; then
-            API_BASE_URL="$(printf '%s\n' "$DEPLOY_OUTPUT" | grep -Eo 'https://[^[:space:]]+\.workers\.dev' | tail -n 1 || true)"
+          worker_secrets="$(curl --fail --silent --show-error --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/gr000kdz-global-store/secrets")"
+          if echo "$worker_secrets" | jq -e 'any(.result[]; .name == "DATABASE_URL")' >/dev/null; then
+            echo "Cloudflare runtime DATABASE_URL already exists; leaving it unchanged."
+            exit 0
           fi
-          if [[ "$API_BASE_URL" != https://* ]]; then
-            echo "Could not resolve the production HTTPS Worker URL; set the production environment variable PRODUCTION_API_BASE_URL."
-            exit 1
-          fi
-          API_BASE_URL="${API_BASE_URL%/}"
-          echo "PRODUCTION_API_BASE_URL=$API_BASE_URL" >> "$GITHUB_ENV"
+          python - <<'PY'
+          import asyncio
+          import os
+          import secrets
+          from sqlalchemy import text
+          from sqlalchemy.engine import make_url
+          from sqlalchemy.ext.asyncio import create_async_engine
+
+          PROJECT_REF = "ejavyfmrtowqeasvlqca"
+          raw = os.environ["DATABASE_ADMIN_URL"]
+          admin_url = make_url(raw)
+          if admin_url.drivername in {"postgresql", "postgres"}:
+              admin_url = admin_url.set(drivername="postgresql+asyncpg")
+          if admin_url.drivername != "postgresql+asyncpg":
+              raise SystemExit("Database bootstrap requires PostgreSQL asyncpg connectivity.")
+          query = dict(admin_url.query)
+          if "sslmode" in query:
+              query["ssl"] = query.pop("sslmode")
+          query.setdefault("ssl", "require")
+          admin_url = admin_url.set(query=query)
+          password = secrets.token_hex(32)
+          admin_connect_args = {"statement_cache_size": 0} if admin_url.port == 6543 else {}
+          engine = create_async_engine(admin_url, connect_args=admin_connect_args, pool_pre_ping=True)
+
+          async def main():
+              async with engine.begin() as connection:
+                  actor = (await connection.execute(text("""
+                      SELECT r.rolsuper, r.rolcreaterole
+                      FROM pg_roles r WHERE r.rolname = current_user
+                  """))).mappings().one()
+                  if not actor["rolsuper"] and not actor["rolcreaterole"]:
+                      raise SystemExit("DATABASE_ADMIN_URL must have permission to provision the application login.")
+                  role_exists = await connection.scalar(text("SELECT 1 FROM pg_roles WHERE rolname = 'gr000kdz_app'"))
+                  if not role_exists:
+                      raise SystemExit("The pre-provisioned gr000kdz_app role is missing.")
+                  statement = await connection.scalar(
+                      text("SELECT format('ALTER ROLE gr000kdz_app WITH LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS', :password)"),
+                      {"password": password},
+                  )
+                  await connection.exec_driver_sql(statement)
+                  checks = (await connection.execute(text("""
+                      SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolinherit,
+                             rolreplication, rolbypassrls,
+                             has_schema_privilege('gr000kdz_app', 'public', 'CREATE') AS schema_create,
+                             (SELECT count(*) FROM pg_policies WHERE schemaname='public' AND 'gr000kdz_app'=ANY(roles)) AS policy_count,
+                             (SELECT count(*) FROM pg_auth_members m JOIN pg_roles r ON r.oid=m.member WHERE r.rolname='gr000kdz_app') AS memberships,
+                             (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND c.relowner=(SELECT oid FROM pg_roles WHERE rolname='gr000kdz_app')) AS owned_tables,
+                             has_table_privilege('gr000kdz_app', 'public.audit_events', 'UPDATE') AS audit_update,
+                             has_table_privilege('gr000kdz_app', 'public.audit_events', 'DELETE') AS audit_delete,
+                             has_table_privilege('gr000kdz_app', 'public.ledger_entries', 'UPDATE') AS ledger_update,
+                             has_table_privilege('gr000kdz_app', 'public.ledger_entries', 'DELETE') AS ledger_delete
+                      FROM pg_roles WHERE rolname='gr000kdz_app'
+                  """))).mappings().one()
+                  if (not checks["rolcanlogin"] or checks["rolsuper"] or checks["rolcreatedb"] or
+                      checks["rolcreaterole"] or checks["rolinherit"] or checks["rolreplication"] or
+                      checks["rolbypassrls"] or checks["schema_create"] or checks["policy_count"] != 42 or
+                      checks["memberships"] != 0 or checks["owned_tables"] != 0 or
+                      checks["audit_update"] or checks["audit_delete"] or checks["ledger_update"] or checks["ledger_delete"]):
+                      raise SystemExit("The application role failed its least-privilege/RLS assertions.")
+
+              app_username = "gr000kdz_app"
+              if admin_url.host and "pooler.supabase.com" in admin_url.host:
+                  app_username = f"{app_username}.{PROJECT_REF}"
+              app_url = admin_url.set(username=app_username, password=password)
+              connect_args = {"statement_cache_size": 0} if app_url.port == 6543 else {}
+              verify_engine = create_async_engine(app_url, connect_args=connect_args, pool_pre_ping=True)
+              try:
+                  async with verify_engine.connect() as connection:
+                      current_user = await connection.scalar(text("SELECT current_user"))
+                      if current_user != "gr000kdz_app":
+                          raise SystemExit("The least-privilege database login could not be verified.")
+              finally:
+                  await verify_engine.dispose()
+              path = os.path.join(os.environ["RUNNER_TEMP"], "gr000kdz-runtime-database-url")
+              with open(path, "w", encoding="utf-8") as handle:
+                  handle.write(app_url.render_as_string(hide_password=False))
+              print("Least-privilege database login provisioned and verified; secret value suppressed.")
+
+          try:
+              asyncio.run(main())
+          finally:
+              asyncio.run(engine.dispose())
+          PY
+          npx wrangler secret put DATABASE_URL --config wrangler.production.jsonc < "$RUNNER_TEMP/gr000kdz-runtime-database-url" >/dev/null
+          rm -f "$RUNNER_TEMP/gr000kdz-runtime-database-url"
+          echo "Cloudflare runtime DATABASE_URL configured."
       - name: Configure encrypted runtime secrets on the production Worker
         if: steps.preflight.outputs.deploy_ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL_USERNAME: ${{ secrets.TELEGRAM_CHANNEL_USERNAME }}
+          ADMIN_TELEGRAM_BOT_TOKEN: ${{ secrets.ADMIN_TELEGRAM_BOT_TOKEN }}
+          ADMIN_MFA_ENCRYPTION_KEY: ${{ secrets.ADMIN_MFA_ENCRYPTION_KEY }}
+          PROVIDER_SECRET_ENCRYPTION_KEY: ${{ secrets.PROVIDER_SECRET_ENCRYPTION_KEY }}
+          ADMIN_BOOTSTRAP_TOKEN: ${{ secrets.ADMIN_BOOTSTRAP_TOKEN }}
+          NOWPAYMENTS_API_KEY: ${{ secrets.NOWPAYMENTS_API_KEY }}
+          NOWPAYMENTS_IPN_SECRET: ${{ secrets.NOWPAYMENTS_IPN_SECRET }}
+          PAYMENT_SUCCESS_URL: ${{ secrets.PAYMENT_SUCCESS_URL }}
+          PAYMENT_CANCEL_URL: ${{ secrets.PAYMENT_CANCEL_URL }}
         shell: bash
         run: |
           set -euo pipefail
@@ -174,9 +292,16 @@ jobs:
             local value="$2"
             printf '%s' "$value" | npx wrangler secret put "$name" --config wrangler.production.jsonc >/dev/null
           }
-          put_secret DATABASE_URL "$DATABASE_URL"
-          put_secret ADMIN_API_KEY "$ADMIN_API_KEY"
           put_secret PAYMENTS_ENABLED "$PAYMENTS_ENABLED"
+          put_secret DIGITAL_DELIVERY_ENABLED "$DIGITAL_DELIVERY_ENABLED"
+          put_secret SUPPLIER_DISPATCH_ENABLED "$SUPPLIER_DISPATCH_ENABLED"
+          put_secret SCHEDULED_MAINTENANCE_ENABLED "$SCHEDULED_MAINTENANCE_ENABLED"
+          if [[ "$PAYMENTS_ENABLED" == "true" ]]; then
+            put_secret NOWPAYMENTS_API_KEY "$NOWPAYMENTS_API_KEY"
+            put_secret NOWPAYMENTS_IPN_SECRET "$NOWPAYMENTS_IPN_SECRET"
+            put_secret NOWPAYMENTS_API_URL "$NOWPAYMENTS_API_URL"
+            put_secret NOWPAYMENTS_IPN_CALLBACK_URL "$PRODUCTION_API_BASE_URL/payments/ipn"
+          fi
           if [[ "$TELEGRAM_WEBHOOK_ENABLED" == "true" || "$CHANNEL_PUBLISHING_ENABLED" == "true" || "$ADMIN_TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
             put_secret TELEGRAM_BOT_TOKEN "$TELEGRAM_BOT_TOKEN"
           fi
@@ -207,6 +332,9 @@ jobs:
           if [[ -n "$CORS_ALLOWED_ORIGINS" ]]; then put_secret CORS_ALLOWED_ORIGINS "$CORS_ALLOWED_ORIGINS"; fi
       - name: Activate production Worker with runtime secrets
         if: steps.preflight.outputs.deploy_ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler deploy --config wrangler.production.jsonc
       - name: Verify production liveness, readiness, and payment configuration
         if: steps.preflight.outputs.deploy_ready == 'true'
@@ -222,7 +350,9 @@ jobs:
             echo "$PAYMENT_STATUS" | jq -e '.status == "disabled" and .checkout == "disabled"' >/dev/null
           fi
       - name: Register and verify Telegram webhook
-        if: steps.preflight.outputs.deploy_ready == 'true' && vars.TELEGRAM_WEBHOOK_ENABLED == 'true'
+        if: steps.preflight.outputs.deploy_ready == 'true' && env.TELEGRAM_WEBHOOK_ENABLED == 'true'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
@@ -238,10 +368,15 @@ jobs:
           INFO="$(curl --silent --show-error \
             "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getWebhookInfo")"
           echo "$INFO" | jq -e --arg expected "$WEBHOOK_URL" '.ok == true and .result.url == $expected' >/dev/null
+          BOT_META="$(curl --fail --silent --show-error "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getMe")"
+          BOT_USERNAME="$(echo "$BOT_META" | jq -er '.result.username')"
+          echo "Verified official Store Bot: @$BOT_USERNAME"
           echo "Telegram webhook is registered and points to the production endpoint."
 
       - name: Register and verify Admin Telegram webhook
-        if: steps.preflight.outputs.deploy_ready == 'true' && vars.ADMIN_TELEGRAM_WEBHOOK_ENABLED == 'true'
+        if: steps.preflight.outputs.deploy_ready == 'true' && env.ADMIN_TELEGRAM_WEBHOOK_ENABLED == 'true'
+        env:
+          ADMIN_TELEGRAM_BOT_TOKEN: ${{ secrets.ADMIN_TELEGRAM_BOT_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
@@ -257,4 +392,7 @@ jobs:
           INFO="$(curl --silent --show-error \
             "https://api.telegram.org/bot$ADMIN_TELEGRAM_BOT_TOKEN/getWebhookInfo")"
           echo "$INFO" | jq -e --arg expected "$WEBHOOK_URL" '.ok == true and .result.url == $expected' >/dev/null
+          BOT_META="$(curl --fail --silent --show-error "https://api.telegram.org/bot$ADMIN_TELEGRAM_BOT_TOKEN/getMe")"
+          BOT_USERNAME="$(echo "$BOT_META" | jq -er '.result.username')"
+          echo "Verified Admin Bot: @$BOT_USERNAME"
           echo "Admin Telegram webhook is registered and points to the production endpoint."

@@ -6,6 +6,8 @@ interface Env {
   ADMIN_API_KEY?: string;
   CORS_ALLOWED_ORIGINS?: string;
   TELEGRAM_BOT_TOKEN?: string;
+  TELEGRAM_CHANNEL_USERNAME?: string;
+  CHANNEL_PUBLISHING_ENABLED?: string;
   TELEGRAM_WEBHOOK_SECRET?: string;
   TELEGRAM_WEBHOOK_ENABLED?: string;
   ADMIN_TELEGRAM_BOT_TOKEN?: string;
@@ -18,6 +20,7 @@ interface Env {
   SCHEDULED_MAINTENANCE_ENABLED?: string;
   PAYMENTS_ENABLED?: string;
   DIGITAL_DELIVERY_ENABLED?: string;
+  SUPPLIER_DISPATCH_ENABLED?: string;
   NOWPAYMENTS_API_KEY?: string;
   NOWPAYMENTS_IPN_SECRET?: string;
   NOWPAYMENTS_IPN_CALLBACK_URL?: string;
@@ -115,6 +118,7 @@ export class ApiContainer extends DurableObject<Env> {
           DATABASE_URL: env.DATABASE_URL,
           ADMIN_API_KEY: env.ADMIN_API_KEY,
           CORS_ALLOWED_ORIGINS: env.CORS_ALLOWED_ORIGINS ?? "",
+          TELEGRAM_CHANNEL_USERNAME: env.TELEGRAM_CHANNEL_USERNAME ?? "",
           ...(telegramWebhookEnabled ? {
             TELEGRAM_BOT_TOKEN: env.TELEGRAM_BOT_TOKEN!,
             TELEGRAM_WEBHOOK_SECRET: env.TELEGRAM_WEBHOOK_SECRET!,
@@ -127,9 +131,10 @@ export class ApiContainer extends DurableObject<Env> {
             PUBLIC_API_BASE_URL: env.PUBLIC_API_BASE_URL!,
             ADMIN_BOOTSTRAP_TOKEN: env.ADMIN_BOOTSTRAP_TOKEN!,
           } : {}),
+          CHANNEL_PUBLISHING_ENABLED: env.CHANNEL_PUBLISHING_ENABLED === "true" ? "true" : "false",
           PAYMENTS_ENABLED: env.PAYMENTS_ENABLED === "true" ? "true" : "false",
           DIGITAL_DELIVERY_ENABLED: env.DIGITAL_DELIVERY_ENABLED === "true" ? "true" : "false",
-          SUPPLIER_DISPATCH_ENABLED: "false",
+          SUPPLIER_DISPATCH_ENABLED: env.SUPPLIER_DISPATCH_ENABLED === "true" ? "true" : "false",
           ...(env.NOWPAYMENTS_API_KEY ? { NOWPAYMENTS_API_KEY: env.NOWPAYMENTS_API_KEY } : {}),
           ...(env.NOWPAYMENTS_IPN_SECRET ? { NOWPAYMENTS_IPN_SECRET: env.NOWPAYMENTS_IPN_SECRET } : {}),
           ...(env.NOWPAYMENTS_IPN_CALLBACK_URL ? { NOWPAYMENTS_IPN_CALLBACK_URL: env.NOWPAYMENTS_IPN_CALLBACK_URL } : {}),

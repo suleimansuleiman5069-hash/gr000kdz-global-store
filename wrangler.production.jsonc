@@ -1,9 +1,17 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "gr000kdz-global-store-api",
+  "name": "gr000kdz-global-store",
   "main": "cloudflare/src/production.ts",
   "compatibility_date": "2026-12-26",
   "workers_dev": true,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": true, "persist": true, "head_sampling_rate": 0.1 },
+    "traces": { "enabled": true, "persist": true, "head_sampling_rate": 0.1 },
+    "issues": { "enabled": true }
+  },
   "triggers": { "crons": ["*/5 * * * *"] },
   "containers": [
     {
