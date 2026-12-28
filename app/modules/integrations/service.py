@@ -99,7 +99,7 @@ def _validate_provider_config(adapter_code: str, environment: str, config: dict)
         api_base = result.get("api_base_url", "https://api.openai.com/v1")
         result["api_base_url"] = _validate_https_url(api_base, allowed_hosts=AI_ALLOWED_HOSTS)
         model = result.get("model", "gpt-4.1-mini")
-        if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9._:/-]{1,128}", model):
+        if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9._:/-]{1,128}", model) or ".." in model or model.startswith("/"):
             raise ProviderError("AI model identifier is invalid.")
         result["model"] = model
         return result
