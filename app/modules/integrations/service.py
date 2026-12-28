@@ -358,24 +358,42 @@ async def test_provider_connection(
                 currencies_response = await client.get(
                     f"{api_base}/currencies", headers={"x-api-key": api_key}
                 )
-            status_response.raise_for_status()
-            currencies_response.raise_for_status()
-            currencies_data = currencies_response.json()
-            currencies = currencies_data.get("currencies") if isinstance(currencies_data, dict) else None
-            if not isinstance(currencies, list) or not currencies:
-                raise ProviderError("Provider returned an invalid currencies response.")
-            details.update({
-                "status_endpoint": "passed",
-                "currency_endpoint": "passed",
-                "currency_count": len(currencies),
-                "credentials_present": True,
-            })
+                status_response.raise_for_status()
+                currencies_response.raise_for_status()
+                currencies_data = currencies_response.json()
+                currencies = currencies_data.get("currencies") if isinstance(currencies_data, dict) else None
+                if not isinstance(currencies, list) or not currencies:
+                    raise ProviderError("Provider returned an invalid currencies response.")
+                details.update({
+                    "status_endpoint": "passed",
+                    "currency_endpoint": "passed",
+                    "currency_count": len(currencies),
+                    "credentials_present": True,
+                })
+                if environment == "sandbox":
+                    sandbox_invoice = await client.post(
+                        f"{api_base}/invoice",
+                        headers={"x-api-key": api_key, "Content-Type": "application/json"},
+                        json={
+                            "price_amount": 1.00,
+                            "price_currency": "usd",
+                            "ipn_callback_url": provider.config["ipn_callback_url"],
+                            "order_id": f"gr000kdz-sandbox-test-{provider.id}",
+                            "order_description": "GR000KdZ provider connectivity test",
+                        },
+                    )
+                    sandbox_invoice.raise_for_status()
+                    invoice_data = sandbox_invoice.json()
+                    if not isinstance(invoice_data, dict) or not invoice_data.get("invoice_url"):
+                        raise ProviderError("Sandbox did not return an invoice URL.")
+                    details["sandbox_invoice_test"] = "passed"
+                    details["sandbox_invoice_created"] = True
             passed = True
         except (httpx.HTTPError, ValueError, TypeError, ProviderError):
             details["reason"] = "provider_connection_or_response_failed"
     run = IntegrationTestRun(
         provider_id=provider.id,
-        test_code="nowpayments.read_only_connection",
+        test_code="nowpayments.sandbox_invoice" if environment == "sandbox" else "nowpayments.production_read_only",
         status="passed" if passed else "failed",
         config_hash=config_hash,
         details=details,
