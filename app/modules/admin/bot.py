@@ -763,9 +763,8 @@ async def admin_ai_channel_draft(message: Message) -> None:
         await message.answer(str(exc))
         return
     await message.answer(
-        f"AI draft created: <code>{draft.id}</code>\\n"
-        f"Status: DRAFT — not published.\\n\\n{draft.content[:2800]}",
-        parse_mode="HTML",
+        f"AI draft created: {draft.id}\\n"
+        f"Status: DRAFT — not published.\\n\\n{draft.content[:2800]}"
     )
 
 
@@ -921,6 +920,10 @@ async def admin_channel_publish(message: Message) -> None:
         if draft.channel_username != channel:
             await message.answer("Saved draft destination differs from the configured official channel.")
             return
+        if content_digest(draft.content) != draft.content_hash:
+            await message.answer("Draft content integrity check failed; publication is blocked.")
+            return
+        publisher_id = user.id
         draft.status = "publishing"
         draft.publish_attempted_at = datetime.now(UTC)
         content = draft.content
@@ -956,7 +959,7 @@ async def admin_channel_publish(message: Message) -> None:
                 draft.status = "publish_unknown"
                 draft.publish_error_code = type(exc).__name__[:64]
                 session.add(AdminAuditLog(
-                    actor_id=None,
+                    actor_id=publisher_id,
                     action_code="marketing.content.publish_unknown",
                     resource_type="marketing_content_draft",
                     resource_id=str(draft.id),
@@ -984,7 +987,7 @@ async def admin_channel_publish(message: Message) -> None:
         draft.telegram_message_id = sent.message_id
         draft.published_at = datetime.now(UTC)
         session.add(AdminAuditLog(
-            actor_id=None,
+            actor_id=publisher_id,
             action_code="marketing.content.published",
             resource_type="marketing_content_draft",
             resource_id=str(draft.id),
