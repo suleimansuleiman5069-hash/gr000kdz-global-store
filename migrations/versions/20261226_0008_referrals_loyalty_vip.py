@@ -4,8 +4,8 @@ Revision ID: 20261226_0008
 Revises: 20261226_0007
 Create Date: 2026-12-26
 """
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision = "20261226_0008"
