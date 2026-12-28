@@ -102,9 +102,6 @@ async def has_admin_permission(
         return False
     if override == "allow":
         return True
-    role_permission = select(AdminRolePermission.permission_code).join(
-        AdminRolePermission, AdminRolePermission.role_id == AdminRolePermission.role_id
-    )
     # Resolve role membership explicitly; this avoids trusting client-supplied role claims.
     from app.modules.admin.models import AdminUserRole
     statement = (
