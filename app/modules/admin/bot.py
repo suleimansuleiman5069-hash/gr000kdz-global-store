@@ -1762,11 +1762,12 @@ async def admin_support_ticket(message: Message) -> None:
         f"{item.created_at:%Y-%m-%d %H:%M UTC} · {item.sender_type}: {item.body[:1000]}"
         for item in messages
     ]
-    await message.answer(
-        f"Ticket: {ticket.id}\nStatus: {ticket.status}\nPriority: {ticket.priority}\n"
-        f"Customer: {ticket.telegram_id}\nSubject: {ticket.subject}\n\n"
-        + ("\n".join(lines) if lines else "No messages.")
+    response = (
+        f"Ticket: {ticket.id}\\nStatus: {ticket.status}\\nPriority: {ticket.priority}\\n"
+        f"Customer: {ticket.telegram_id}\\nSubject: {ticket.subject}\\n\\n"
+        + ("\\n".join(lines) if lines else "No messages.")
     )
+    await message.answer(response[:3900])
 
 
 @admin_dp.message(Command("support-reply"))
