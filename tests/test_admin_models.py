@@ -9,6 +9,7 @@ from app.modules.admin.models import (
     AdminRolePermission,
     AdminSession,
     AdminUser,
+    AdminUserAttributes,
     AdminUserPermissionOverride,
     AdminUserRole,
 )
@@ -17,7 +18,7 @@ from app.modules.admin.models import (
 def test_admin_control_center_tables_are_registered():
     expected = {
         "admin_roles", "admin_permissions", "admin_role_permissions", "admin_users",
-        "admin_user_roles", "admin_user_permission_overrides", "admin_sessions",
+        "admin_user_roles", "admin_user_permission_overrides", "admin_user_attributes", "admin_sessions",
         "admin_invitations", "admin_approval_requests", "admin_approval_votes", "admin_audit_logs", "admin_auth_attempts",
     }
     actual = {model.__tablename__ for model in (
