@@ -73,6 +73,13 @@ from app.modules.marketing.models import MarketingContentDraft
 from app.modules.marketing.service import MarketingError, content_digest, create_ai_channel_draft
 from app.modules.notifications.models import NotificationDelivery
 from app.modules.notifications.service import deliver_telegram_notification
+from app.modules.promotions.models import PromoCampaign, PromoCode
+from app.modules.promotions.service import (
+    PromoCodeError,
+    create_promo_code,
+    get_promo_code_stats,
+    set_promo_code_status,
+)
 from app.modules.support.models import SupportTicket
 from app.modules.support.service import (
     SupportError,
@@ -80,13 +87,6 @@ from app.modules.support.service import (
     get_support_ticket,
     list_support_tickets,
     set_ticket_status,
-)
-from app.modules.promotions.models import PromoCampaign, PromoCode
-from app.modules.promotions.service import (
-    PromoCodeError,
-    create_promo_code,
-    get_promo_code_stats,
-    set_promo_code_status,
 )
 
 logger = logging.getLogger(__name__)
