@@ -61,5 +61,11 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Append-only audit trigger is missing';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgname = 'admin_approval_payload_immutable' AND NOT tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'Immutable approval payload trigger is missing';
+  END IF;
 END;
 $test$;
