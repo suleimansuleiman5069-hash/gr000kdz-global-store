@@ -1,0 +1,194 @@
+"""Two-person approval workflow with immutable request payloads."""
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.admin.models import AdminApprovalRequest, AdminApprovalVote, AdminAuditLog, AdminUser
+from app.modules.admin.service import has_admin_permission
+from app.modules.promotions.models import PromoCode
+
+
+SENSITIVE_PAYLOAD_KEYS = {
+    "secret", "token", "password", "private_key", "api_key", "credential",
+    "authorization", "webhook_secret", "mfa_secret",
+}
+SUPPORTED_ACTIONS = {"promo.activate"}
+
+
+class ApprovalError(ValueError):
+    """Approval request cannot be created, decided or executed."""
+
+
+def _assert_payload_has_no_secrets(value: object, path: str = "payload") -> None:
+    if isinstance(value, dict):
+        for key, child in value.items():
+            normalized = str(key).lower().replace("-", "_")
+            if any(term in normalized for term in SENSITIVE_PAYLOAD_KEYS):
+                raise ApprovalError(f"Sensitive material is forbidden in approval payload: {path}.{key}")
+            _assert_payload_has_no_secrets(child, f"{path}.{key}")
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            _assert_payload_has_no_secrets(child, f"{path}[{index}]")
+
+
+def approval_payload_hash(payload: dict) -> str:
+    _assert_payload_has_no_secrets(payload)
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+async def create_approval_request(
+    session: AsyncSession,
+    *,
+    requester: AdminUser,
+    action_code: str,
+    resource_type: str,
+    resource_id: str | None,
+    payload: dict,
+    required_approvals: int = 2,
+    expires_in_hours: int = 24,
+) -> AdminApprovalRequest:
+    if action_code not in SUPPORTED_ACTIONS:
+        raise ApprovalError("Unsupported approval action.")
+    if required_approvals != 2:
+        raise ApprovalError("Critical administrative actions require two distinct approvers.")
+    if not 1 <= expires_in_hours <= 72:
+        raise ApprovalError("Approval expiry must be between 1 and 72 hours.")
+    payload_hash = approval_payload_hash(payload)
+    record = AdminApprovalRequest(
+        action_code=action_code,
+        resource_type=resource_type,
+        resource_id=resource_id,
+        payload=payload,
+        payload_hash=payload_hash,
+        requested_by=requester.id,
+        required_approvals=2,
+        status="pending",
+        expires_at=datetime.now(UTC) + timedelta(hours=expires_in_hours),
+    )
+    session.add(record)
+    await session.flush()
+    session.add(AdminAuditLog(
+        actor_id=requester.id,
+        action_code="admin.approval.requested",
+        resource_type=resource_type,
+        resource_id=resource_id,
+        event_metadata={"approval_request_id": str(record.id), "action_code": action_code},
+    ))
+    return record
+
+
+async def cast_approval_vote(
+    session: AsyncSession,
+    *,
+    request_id: UUID,
+    approver: AdminUser,
+    decision: str,
+    reason: str | None = None,
+) -> AdminApprovalRequest:
+    if decision not in {"approve", "reject"}:
+        raise ApprovalError("Decision must be approve or reject.")
+    request = await session.scalar(
+        select(AdminApprovalRequest).where(AdminApprovalRequest.id == request_id).with_for_update()
+    )
+    if request is None:
+        raise ApprovalError("Approval request was not found.")
+    now = datetime.now(UTC)
+    if request.status != "pending" or request.expires_at <= now:
+        if request.status == "pending" and request.expires_at <= now:
+            request.status = "expired"
+        raise ApprovalError("Approval request is no longer pending.")
+    if request.requested_by == approver.id:
+        raise ApprovalError("The requester cannot approve their own request.")
+    if not await has_admin_permission(session, approver.id, "approvals.decide"):
+        raise ApprovalError("You do not have approval authority.")
+    existing = await session.scalar(
+        select(AdminApprovalVote.id).where(
+            AdminApprovalVote.request_id == request.id,
+            AdminApprovalVote.approver_id == approver.id,
+        )
+    )
+    if existing:
+        raise ApprovalError("This administrator has already voted on this request.")
+    session.add(AdminApprovalVote(
+        request_id=request.id,
+        approver_id=approver.id,
+        decision=decision,
+        reason=(reason or "")[:1000] or None,
+    ))
+    if decision == "reject":
+        request.status = "rejected"
+    else:
+        approvals = await session.scalar(
+            select(func.count()).select_from(AdminApprovalVote).where(
+                AdminApprovalVote.request_id == request.id,
+                AdminApprovalVote.decision == "approve",
+            )
+        ) or 0
+        if approvals + 1 >= request.required_approvals:
+            request.status = "approved"
+    session.add(AdminAuditLog(
+        actor_id=approver.id,
+        action_code=f"admin.approval.{decision}",
+        resource_type=request.resource_type,
+        resource_id=request.resource_id,
+        event_metadata={"approval_request_id": str(request.id)},
+    ))
+    await session.flush()
+    return request
+
+
+async def execute_approved_request(
+    session: AsyncSession, *, request_id: UUID, executor: AdminUser
+) -> AdminApprovalRequest:
+    if not await has_admin_permission(session, executor.id, "approvals.execute"):
+        raise ApprovalError("You do not have authority to execute approved actions.")
+    request = await session.scalar(
+        select(AdminApprovalRequest).where(AdminApprovalRequest.id == request_id).with_for_update()
+    )
+    if request is None:
+        raise ApprovalError("Approval request was not found.")
+    if request.status == "executed":
+        return request
+    if request.status != "approved":
+        raise ApprovalError("The request has not received both approvals.")
+    if approval_payload_hash(request.payload) != request.payload_hash:
+        request.status = "failed"
+        raise ApprovalError("Approval payload integrity check failed.")
+    if request.action_code == "promo.activate":
+        code_id = request.payload.get("promo_code_id")
+        try:
+            promo_id = UUID(str(code_id))
+        except (TypeError, ValueError):
+            raise ApprovalError("Invalid promo code reference in approval payload.") from None
+        promo = await session.scalar(
+            select(PromoCode).where(PromoCode.id == promo_id).with_for_update()
+        )
+        if promo is None or promo.expires_at <= datetime.now(UTC):
+            raise ApprovalError("Promo code is missing or expired.")
+        if promo.max_total_uses is not None:
+            uses = await session.scalar(
+                select(func.count()).select_from(PromoCode).where(PromoCode.id == promo.id)
+            )
+            if uses is None:
+                raise ApprovalError("Promo usage state could not be verified.")
+        promo.status = "active"
+    else:
+        raise ApprovalError("No execution handler is registered for this action.")
+    request.status = "executed"
+    request.executed_at = datetime.now(UTC)
+    session.add(AdminAuditLog(
+        actor_id=executor.id,
+        action_code="admin.approval.executed",
+        resource_type=request.resource_type,
+        resource_id=request.resource_id,
+        event_metadata={"approval_request_id": str(request.id), "action_code": request.action_code},
+    ))
+    await session.flush()
+    return request
