@@ -39,13 +39,17 @@ BEGIN
     RAISE EXCEPTION 'Expected 12 application-role policies, found %', policy_count;
   END IF;
 
-  IF NOT has_table_privilege('gr000kdz_app', 'public.admin_users', 'SELECT,INSERT,UPDATE') THEN
+  IF NOT has_table_privilege('gr000kdz_app', 'public.admin_users', 'SELECT')
+     OR NOT has_table_privilege('gr000kdz_app', 'public.admin_users', 'INSERT')
+     OR NOT has_table_privilege('gr000kdz_app', 'public.admin_users', 'UPDATE') THEN
     RAISE EXCEPTION 'Application role is missing required admin_users privileges';
   END IF;
-  IF has_table_privilege('gr000kdz_app', 'public.admin_audit_logs', 'UPDATE,DELETE') THEN
+  IF has_table_privilege('gr000kdz_app', 'public.admin_audit_logs', 'UPDATE')
+     OR has_table_privilege('gr000kdz_app', 'public.admin_audit_logs', 'DELETE') THEN
     RAISE EXCEPTION 'Application role can mutate append-only admin audit logs';
   END IF;
-  IF NOT has_table_privilege('gr000kdz_app', 'public.admin_audit_logs', 'SELECT,INSERT') THEN
+  IF NOT has_table_privilege('gr000kdz_app', 'public.admin_audit_logs', 'SELECT')
+     OR NOT has_table_privilege('gr000kdz_app', 'public.admin_audit_logs', 'INSERT') THEN
     RAISE EXCEPTION 'Application role is missing audit read/append privileges';
   END IF;
   IF (SELECT count(*) FROM public.admin_roles WHERE is_system) <> 4 THEN
