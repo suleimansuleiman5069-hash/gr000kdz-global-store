@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.admin.models import AdminApprovalRequest, AdminApprovalVote, AdminAuditLog, AdminUser
 from app.modules.admin.service import has_admin_permission
 from app.modules.integrations.models import IntegrationProvider
-from app.modules.integrations.service import activate_provider
+from app.modules.integrations.service import activate_provider, rollback_provider_config
 from app.modules.promotions.models import PromoCode, PromoRedemption
 
 
@@ -20,7 +20,7 @@ SENSITIVE_PAYLOAD_KEYS = {
     "secret", "token", "password", "private_key", "api_key", "credential",
     "authorization", "webhook_secret", "mfa_secret",
 }
-SUPPORTED_ACTIONS = {"promo.activate", "provider.activate"}
+SUPPORTED_ACTIONS = {"promo.activate", "provider.activate", "provider.rollback"}
 
 
 class ApprovalError(ValueError):
@@ -230,6 +230,27 @@ async def execute_approved_request(
         if request.resource_id != expected_resource:
             raise ApprovalError("Approval resource does not match the integration provider.")
         await activate_provider(session, provider_id=integration_id, activated_by=executor)
+    elif request.action_code == "provider.rollback":
+        provider_id = request.payload.get("provider_id")
+        target_version = request.payload.get("target_version")
+        try:
+            integration_id = UUID(str(provider_id))
+            target_version = int(target_version)
+        except (TypeError, ValueError):
+            raise ApprovalError("Invalid provider rollback reference.") from None
+        provider = await session.get(IntegrationProvider, integration_id)
+        if provider is None:
+            raise ApprovalError("Integration provider was not found.")
+        expected_resource = f"{provider.provider_code}:{provider.environment}"
+        if request.resource_id != expected_resource:
+            raise ApprovalError("Approval resource does not match the integration provider.")
+        await rollback_provider_config(
+            session,
+            provider_code=provider.provider_code,
+            environment=provider.environment,
+            target_version=target_version,
+            updated_by=executor,
+        )
     else:
         raise ApprovalError("No execution handler is registered for this action.")
     request.status = "executed"
