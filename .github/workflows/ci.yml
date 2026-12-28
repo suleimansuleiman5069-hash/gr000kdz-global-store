@@ -230,6 +230,18 @@ jobs:
             "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
             -v ON_ERROR_STOP=1 \
             -f supabase/tests/integration_provider_registry_rls_test.sql
+      - name: Apply Payment Ledger Accounts SQL migration on isolated PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261228180000_payment_ledger_accounts.sql
+      - name: Verify required payment ledger accounts
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/payment_ledger_accounts_test.sql
       - name: Verify dedicated application role grants on isolated PostgreSQL
         run: |
           PGPASSWORD=postgres psql \
