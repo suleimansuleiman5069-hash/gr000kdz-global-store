@@ -78,9 +78,9 @@ from app.modules.integrations.service import (
     update_provider_config,
     upsert_provider_secret,
 )
+from app.modules.loyalty.service import apply_agent_review, review_redemption
 from app.modules.marketing.models import MarketingContentDraft
 from app.modules.marketing.service import MarketingError, content_digest, create_ai_channel_draft
-from app.modules.loyalty.service import apply_agent_review, review_redemption
 from app.modules.notifications.models import NotificationDelivery
 from app.modules.notifications.service import deliver_telegram_notification
 from app.modules.products.service import PRODUCT_TYPES, product_publication_error
