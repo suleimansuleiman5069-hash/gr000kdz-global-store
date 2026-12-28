@@ -551,7 +551,11 @@ async def rollback_provider_config(
     )
     if version is None:
         raise ProviderError("Provider configuration version was not found.")
-    provider.config = dict(version.config)
+    if _provider_config_hash(version.config) != version.config_hash:
+        raise ProviderError("Stored provider configuration history failed integrity verification.")
+    provider.config = _validate_provider_config(
+        provider.adapter_code, environment, dict(version.config)
+    )
     provider.config_version += 1
     provider.status = "draft"
     provider.updated_by = updated_by.id
