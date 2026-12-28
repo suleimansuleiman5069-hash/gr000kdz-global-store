@@ -1,5 +1,5 @@
 from app.modules.admin.models import (
-    AdminApprovalRequest, AdminApprovalVote, AdminAuditLog, AdminInvitation,
+    AdminApprovalRequest, AdminApprovalVote, AdminAuditLog, AdminAuthAttempt, AdminInvitation,
     AdminPermission, AdminRole, AdminRolePermission, AdminSession, AdminUser,
     AdminUserPermissionOverride, AdminUserRole,
 )
@@ -9,12 +9,12 @@ def test_admin_control_center_tables_are_registered():
     expected = {
         "admin_roles", "admin_permissions", "admin_role_permissions", "admin_users",
         "admin_user_roles", "admin_user_permission_overrides", "admin_sessions",
-        "admin_invitations", "admin_approval_requests", "admin_approval_votes", "admin_audit_logs",
+        "admin_invitations", "admin_approval_requests", "admin_approval_votes", "admin_audit_logs", "admin_auth_attempts",
     }
     actual = {model.__tablename__ for model in (
         AdminRole, AdminPermission, AdminRolePermission, AdminUser, AdminUserRole,
         AdminUserPermissionOverride, AdminSession, AdminInvitation,
-        AdminApprovalRequest, AdminApprovalVote, AdminAuditLog,
+        AdminApprovalRequest, AdminApprovalVote, AdminAuditLog, AdminAuthAttempt,
     )}
     assert actual == expected
 
