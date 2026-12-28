@@ -1,6 +1,6 @@
-from pydantic import Field
-
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from pydantic import Field
 
 
 PAYMENT_LEDGER_POSTING_IMPLEMENTED: bool = False
