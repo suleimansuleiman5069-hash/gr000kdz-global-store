@@ -5,8 +5,8 @@ Revises: 20261226_0015
 """
 from uuid import UUID as PyUUID
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision = "20261228_0016"
