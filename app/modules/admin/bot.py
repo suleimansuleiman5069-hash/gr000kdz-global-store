@@ -909,11 +909,17 @@ async def admin_panel_section(callback: CallbackQuery) -> None:
             logs = (await session.scalars(select(AdminAuditLog).order_by(desc(AdminAuditLog.created_at)).limit(10))).all()
             body = "Recent administrative events:\n" + ("\n".join(f"{item.created_at.isoformat()} · {item.action_code} · {item.resource_type}" for item in logs) or "No audit events")
         elif section_key == "config":
+            provider_count = await session.scalar(select(func.count()).select_from(IntegrationProvider)) or 0
+            active_provider_count = await session.scalar(
+                select(func.count()).select_from(IntegrationProvider).where(IntegrationProvider.status == "active")
+            ) or 0
             body = (
-                f"Store Telegram bot: {'configured' if settings.telegram_bot_token else 'not configured'}\n"
-                f"Admin Telegram bot: {'configured' if settings.admin_telegram_bot_token else 'not configured'}\n"
-                f"Payment checkout: {'ready' if settings.payments_ready else 'disabled'}\n"
-                "Provider credentials are never displayed in this panel."
+                f"Store Telegram bot: {'configured' if settings.telegram_bot_token else 'not configured'}\\n"
+                f"Admin Telegram bot: {'configured' if settings.admin_telegram_bot_token else 'not configured'}\\n"
+                f"Provider Secret Vault: {'configured' if settings.provider_secret_encryption_key else 'not configured'}\\n"
+                f"Registered providers: {provider_count}\\nActive providers: {active_provider_count}\\n"
+                f"Payment checkout: {'ready' if settings.payments_ready else 'disabled'}\\n"
+                "Provider credentials are encrypted and never displayed in this panel."
             )
         elif section_key == "health":
             ready = await database_schema_is_ready()
