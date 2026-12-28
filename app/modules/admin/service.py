@@ -18,6 +18,7 @@ from app.core.config import settings
 from app.modules.admin.models import (
     AdminAuthAttempt,
     AdminAuditLog,
+    AdminUserAttributes,
     AdminInvitation,
     AdminRole,
     AdminRolePermission,
@@ -100,8 +101,42 @@ async def active_admin_session(session: AsyncSession, telegram_user_id: int) -> 
     return await session.scalar(statement)
 
 
+def evaluate_abac_attributes(
+    attributes: dict,
+    *,
+    user_id: UUID,
+    permission_code: str,
+    context: dict | None = None,
+) -> bool:
+    if not context:
+        return True
+    if permission_code == "approvals.decide" and str(context.get("requester_id")) == str(user_id):
+        return False
+    allowed_environments = attributes.get("allowed_environments") or []
+    environment = context.get("environment")
+    if allowed_environments and environment and environment not in allowed_environments:
+        return False
+    allowed_countries = attributes.get("allowed_countries") or []
+    country = context.get("country")
+    if allowed_countries and country and country.upper() not in allowed_countries:
+        return False
+    allowed_resources = attributes.get("allowed_resource_types") or []
+    resource_type = context.get("resource_type")
+    if allowed_resources and resource_type and resource_type not in allowed_resources:
+        return False
+    max_amount = attributes.get("max_approval_amount_minor")
+    amount = context.get("amount_minor")
+    if max_amount is not None and amount is not None and int(amount) > int(max_amount):
+        return False
+    return True
+
+
 async def has_admin_permission(
-    session: AsyncSession, user_id: UUID, permission_code: str
+    session: AsyncSession,
+    user_id: UUID,
+    permission_code: str,
+    *,
+    context: dict | None = None,
 ) -> bool:
     override = await session.scalar(
         select(AdminUserPermissionOverride.effect).where(
@@ -111,18 +146,73 @@ async def has_admin_permission(
     )
     if override == "deny":
         return False
-    if override == "allow":
-        return True
-    # Resolve role membership explicitly; this avoids trusting client-supplied role claims.
-    from app.modules.admin.models import AdminUserRole
-    statement = (
-        select(AdminRolePermission.permission_code)
-        .join(AdminUserRole, AdminUserRole.role_id == AdminRolePermission.role_id)
-        .where(AdminUserRole.user_id == user_id, AdminRolePermission.permission_code == permission_code)
-        .limit(1)
+    if override != "allow":
+        statement = (
+            select(AdminRolePermission.permission_code)
+            .join(AdminUserRole, AdminUserRole.role_id == AdminRolePermission.role_id)
+            .where(AdminUserRole.user_id == user_id, AdminRolePermission.permission_code == permission_code)
+            .limit(1)
+        )
+        if await session.scalar(statement) is None:
+            return False
+    attributes_record = await session.get(AdminUserAttributes, user_id)
+    attributes = attributes_record.attributes if attributes_record else {}
+    return evaluate_abac_attributes(
+        attributes or {},
+        user_id=user_id,
+        permission_code=permission_code,
+        context=context,
     )
-    return await session.scalar(statement) is not None
 
+
+async def set_admin_attributes(
+    session: AsyncSession,
+    *,
+    user_id: UUID,
+    attributes: dict,
+    updated_by: AdminUser,
+) -> AdminUserAttributes:
+    allowed_keys = {
+        "allowed_environments",
+        "allowed_countries",
+        "allowed_resource_types",
+        "max_approval_amount_minor",
+    }
+    if not isinstance(attributes, dict) or set(attributes) - allowed_keys:
+        raise ValueError("Unsupported ABAC attribute.")
+    for key in ("allowed_environments", "allowed_countries", "allowed_resource_types"):
+        value = attributes.get(key, [])
+        if not isinstance(value, list) or any(not isinstance(item, str) or not item for item in value):
+            raise ValueError(f"{key} must be a list of non-empty strings.")
+    environments = attributes.get("allowed_environments", [])
+    if any(item not in {"development", "staging", "production"} for item in environments):
+        raise ValueError("Invalid environment scope.")
+    countries = [item.upper() for item in attributes.get("allowed_countries", [])]
+    if any(len(item) != 2 or not item.isalpha() for item in countries):
+        raise ValueError("Country scopes must be ISO alpha-2 codes.")
+    attributes["allowed_countries"] = countries
+    max_amount = attributes.get("max_approval_amount_minor")
+    if max_amount is not None and (not isinstance(max_amount, int) or max_amount < 0):
+        raise ValueError("Maximum approval amount must be non-negative minor units.")
+    target = await session.get(AdminUser, user_id)
+    if target is None:
+        raise ValueError("Administrator was not found.")
+    record = await session.get(AdminUserAttributes, user_id)
+    if record is None:
+        record = AdminUserAttributes(user_id=user_id, attributes=attributes, updated_by=updated_by.id)
+        session.add(record)
+    else:
+        record.attributes = attributes
+        record.updated_by = updated_by.id
+    session.add(AdminAuditLog(
+        actor_id=updated_by.id,
+        action_code="admin.abac.attributes_updated",
+        resource_type="admin_user",
+        resource_id=str(user_id),
+        event_metadata={"attribute_keys": sorted(attributes)},
+    ))
+    await session.flush()
+    return record
 
 async def authenticate_admin(
     session: AsyncSession, *, telegram_user_id: int, password: str, mfa_code: str
