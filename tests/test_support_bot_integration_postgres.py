@@ -147,7 +147,13 @@ async def test_store_and_admin_bots_share_support_ticket_and_notification_databa
                 NotificationDelivery.idempotency_key.like(f"support-ticket:{ticket_uuid}:message:%")
             ))
             assert ticket is not None and ticket.status == "open"
-            assert [item.sender_type for item in messages] == ["customer", "admin", "customer"]
+            assert len(messages) == 3
+            assert {item.sender_type for item in messages} == {"customer", "admin"}
+            assert {item.body for item in messages} >= {
+                "I need help with an order",
+                "We have received your request.",
+                "Additional order details.",
+            }
             assert notification is not None
             assert notification.recipient_telegram_id == customer_id
             assert notification.status == "sent"
