@@ -188,7 +188,7 @@ async def database_schema_is_ready() -> bool:
             FROM pg_policies
             WHERE schemaname = 'public'
               AND 'gr000kdz_app' = ANY(roles)
-          ) = 29
+          ) = 32
           AND EXISTS (
             SELECT 1
             FROM public.digital_assets a
@@ -210,6 +210,8 @@ async def database_schema_is_ready() -> bool:
           AND NOT has_table_privilege(current_user, 'public.admin_audit_logs', 'DELETE')
           AND NOT has_table_privilege('anon', 'public.admin_users', 'SELECT')
           AND NOT has_table_privilege('authenticated', 'public.admin_users', 'SELECT')
+          AND NOT has_table_privilege(current_user, 'public.promo_codes', 'DELETE')
+          AND NOT has_table_privilege(current_user, 'public.promo_redemptions', 'DELETE')
           AND NOT has_table_privilege(current_user, 'public.loyalty_ledger_entries', 'UPDATE')
           AND NOT has_table_privilege(current_user, 'public.loyalty_ledger_entries', 'DELETE')
           AND NOT has_table_privilege(current_user, 'public.orders', 'DELETE')
