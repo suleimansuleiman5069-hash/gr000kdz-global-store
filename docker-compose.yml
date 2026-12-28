@@ -37,5 +37,16 @@ services:
         condition: service_healthy
     profiles: ["bot"]
 
+  admin-bot:
+    build: .
+    command: ["python", "-m", "app.admin_telegram_bot"]
+    env_file:
+      - path: .env
+        required: false
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles: ["admin-bot"]
+
 volumes:
   postgres_data:
