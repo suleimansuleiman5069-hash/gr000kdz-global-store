@@ -51,6 +51,16 @@ async def enqueue_digital_delivery(
     metadata = product.product_metadata or {}
     if metadata.get("fulfillment_mode") != "internal_digital":
         return False
+    order_metadata = order.order_metadata or {}
+    if not order_metadata.get("ledger_capture_transaction_id"):
+        session.add(AuditEvent(
+            actor_id="accounting",
+            action="ledger.capture_missing_delivery_blocked",
+            resource_type="order",
+            resource_id=str(order.id),
+            event_metadata={"reason": "verified_payment_has_no_capture_journal"},
+        ))
+        return False
     asset = await session.scalar(
         select(DigitalAsset).where(DigitalAsset.product_id == product.id)
     )
@@ -175,6 +185,20 @@ async def deliver_pending_digital_order(
     ):
         outbox.status = "failed"
         outbox.last_error = "order_state_or_owner_mismatch"
+        await session.commit()
+        return False
+
+    order_metadata = order.order_metadata or {}
+    if not order_metadata.get("ledger_capture_transaction_id"):
+        outbox.status = "failed"
+        outbox.last_error = "ledger_capture_missing"
+        session.add(AuditEvent(
+            actor_id="accounting",
+            action="ledger.capture_missing_delivery_blocked",
+            resource_type="order",
+            resource_id=str(order.id),
+            event_metadata={"reason": "delivery_outbox_has_no_capture_journal"},
+        ))
         await session.commit()
         return False
 
