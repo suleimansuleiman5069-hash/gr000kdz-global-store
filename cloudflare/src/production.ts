@@ -12,6 +12,7 @@ interface Env {
   ADMIN_TELEGRAM_WEBHOOK_SECRET?: string;
   ADMIN_TELEGRAM_WEBHOOK_ENABLED?: string;
   ADMIN_MFA_ENCRYPTION_KEY?: string;
+  PROVIDER_SECRET_ENCRYPTION_KEY?: string;
   ADMIN_BOOTSTRAP_TOKEN?: string;
   SCHEDULED_MAINTENANCE_ENABLED?: string;
   PAYMENTS_ENABLED?: string;
@@ -27,6 +28,10 @@ interface Env {
 const PORT = 8000;
 const INACTIVITY_TIMEOUT_MS = 10 * 60 * 1000;
 const WORKER_ID = "gr000kdz-global-store-api-production";
+
+function validFernetKey(value: string | undefined): value is string {
+  return Boolean(value && /^[A-Za-z0-9_-]{43}=$/.test(value));
+}
 
 function validWebhookSecret(value: string | undefined): value is string {
   return Boolean(value && /^[A-Za-z0-9_-]{32,256}$/.test(value));
@@ -74,8 +79,8 @@ export class ApiContainer extends DurableObject<Env> {
     if (telegramWebhookEnabled && (!env.TELEGRAM_BOT_TOKEN || !validWebhookSecret(env.TELEGRAM_WEBHOOK_SECRET))) {
       throw new Error("Telegram bot token and a valid webhook secret are required when the Telegram webhook is enabled.");
     }
-    if (adminTelegramWebhookEnabled && (!env.ADMIN_TELEGRAM_BOT_TOKEN || !validWebhookSecret(env.ADMIN_TELEGRAM_WEBHOOK_SECRET) || !env.ADMIN_MFA_ENCRYPTION_KEY || !env.ADMIN_BOOTSTRAP_TOKEN || env.ADMIN_BOOTSTRAP_TOKEN.length < 32)) {
-      throw new Error("Admin Telegram token, webhook secret, MFA encryption key and one-time bootstrap token are required when the Admin Bot webhook is enabled.");
+    if (adminTelegramWebhookEnabled && (!env.ADMIN_TELEGRAM_BOT_TOKEN || !validWebhookSecret(env.ADMIN_TELEGRAM_WEBHOOK_SECRET) || !env.ADMIN_MFA_ENCRYPTION_KEY || !validFernetKey(env.PROVIDER_SECRET_ENCRYPTION_KEY) || !env.ADMIN_BOOTSTRAP_TOKEN || env.ADMIN_BOOTSTRAP_TOKEN.length < 32)) {
+      throw new Error("Admin Telegram token, webhook secret, MFA key, provider vault key and one-time bootstrap token are required when the Admin Bot webhook is enabled.");
     }
     if (env.PAYMENTS_ENABLED === "true") {
       if (!env.NOWPAYMENTS_API_KEY || !env.NOWPAYMENTS_IPN_SECRET) {
@@ -105,6 +110,7 @@ export class ApiContainer extends DurableObject<Env> {
             ADMIN_TELEGRAM_BOT_TOKEN: env.ADMIN_TELEGRAM_BOT_TOKEN!,
             ADMIN_TELEGRAM_WEBHOOK_SECRET: env.ADMIN_TELEGRAM_WEBHOOK_SECRET!,
             ADMIN_MFA_ENCRYPTION_KEY: env.ADMIN_MFA_ENCRYPTION_KEY!,
+            PROVIDER_SECRET_ENCRYPTION_KEY: env.PROVIDER_SECRET_ENCRYPTION_KEY!,
             ADMIN_BOOTSTRAP_TOKEN: env.ADMIN_BOOTSTRAP_TOKEN!,
           } : {}),
           PAYMENTS_ENABLED: env.PAYMENTS_ENABLED === "true" ? "true" : "false",
