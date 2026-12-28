@@ -67,13 +67,14 @@ async def test_referral_qualification_agent_rewards_and_redemptions():
                         currency="USD",
                         product_metadata={},
                     ),
-                    AgentApplication(
-                        id=uuid4(),
-                        telegram_id=agent_referrer,
-                        application_note="Integration test",
-                        status="pending",
-                    ),
                 ])
+                await session.flush()
+                session.add(AgentApplication(
+                    id=uuid4(),
+                    telegram_id=agent_referrer,
+                    application_note="Integration test",
+                    status="pending",
+                ))
                 session.add_all([
                     Referral(
                         id=normal_referral_id,
