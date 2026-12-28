@@ -1,5 +1,3 @@
-from uuid import uuid4
-
 import pytest
 
 from app.modules.notifications.models import NotificationDelivery
@@ -24,4 +22,3 @@ def test_support_message_body_is_trimmed_and_bounded():
 def test_notification_idempotency_key_is_required_and_unique():
     constraint_names = {item.name for item in NotificationDelivery.__table__.constraints}
     assert "uq_notification_delivery_idempotency" in constraint_names
-    assert uuid4() != uuid4()
