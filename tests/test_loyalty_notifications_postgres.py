@@ -57,6 +57,7 @@ async def test_monthly_notice_batches_do_not_starve_users_after_first_batch(monk
                     TelegramUser(telegram_id=telegram_id, username=f"batch_{index}")
                     for index, telegram_id in enumerate(telegram_ids)
                 )
+                await session.flush()
                 session.add_all(
                     LoyaltyLedgerEntry(
                         id=uuid4(),
@@ -160,6 +161,7 @@ async def test_reviewed_monthly_notice_retry_is_audited_and_idempotently_statefu
         async with factory() as session:
             async with session.begin():
                 session.add(TelegramUser(telegram_id=telegram_id, username="notice_retry_test"))
+                await session.flush()
                 session.add(LoyaltyMonthlyNotice(
                     id=notice_id,
                     telegram_id=telegram_id,
