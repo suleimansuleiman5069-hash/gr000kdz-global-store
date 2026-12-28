@@ -20,8 +20,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.ledger_service import LedgerAccountNotFound, LedgerIdempotencyConflict
 from app.core.models import AuditEvent, DigitalAsset, DigitalDeliveryOutbox, Order, Product
 from app.core.order_guardian import OrderStatus, validate_order_transition
+from app.modules.payments.ledger import post_fulfillment_revenue
 
 logger = logging.getLogger(__name__)
 _ASSET_PREFIX = "app/assets/digital/"
@@ -240,12 +242,41 @@ async def deliver_pending_digital_order(
     finally:
         await bot.session.close()
 
+    try:
+        revenue_journal = await post_fulfillment_revenue(
+            session,
+            order_id=order.id,
+            amount_minor=order.amount_minor,
+            currency=order.currency,
+        )
+    except (LedgerAccountNotFound, LedgerIdempotencyConflict, ValueError):
+        outbox.status = "sent"
+        outbox.last_error = "ledger_reconciliation_required"
+        outbox.delivered_at = datetime.now(UTC)
+        session.add(AuditEvent(
+            actor_id="accounting",
+            action="ledger.fulfillment_reconciliation_required",
+            resource_type="order",
+            resource_id=str(order.id),
+            event_metadata={
+                "delivery_confirmed": True,
+                "amount_minor": order.amount_minor,
+                "currency": order.currency,
+                "ledger_posted": False,
+            },
+        ))
+        await session.commit()
+        return True
+
     previous_status = order.status
     order.status = validate_order_transition(
         order.status,
         OrderStatus.COMPLETED,
         completion_verified=True,
     ).value
+    metadata = dict(order.order_metadata or {})
+    metadata["ledger_revenue_transaction_id"] = revenue_journal["transaction_id"]
+    order.order_metadata = metadata
     outbox.status = "sent"
     outbox.last_error = None
     outbox.delivered_at = datetime.now(UTC)
@@ -257,6 +288,7 @@ async def deliver_pending_digital_order(
         event_metadata={
             "asset_content_hash": asset.content_hash,
             "attempts": outbox.attempts,
+            "ledger_transaction_id": revenue_journal["transaction_id"],
         },
     ))
     session.add(AuditEvent(
