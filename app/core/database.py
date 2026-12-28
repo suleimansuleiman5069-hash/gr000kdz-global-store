@@ -73,7 +73,7 @@ async def database_is_ready() -> bool:
         async with get_engine().connect() as connection:
             await connection.execute(text("SELECT 1"))
         return True
-    except (SQLAlchemyError, RuntimeError):
+    except (OSError, SQLAlchemyError, RuntimeError):
         return False
 
 
