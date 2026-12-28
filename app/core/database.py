@@ -114,7 +114,7 @@ async def database_schema_is_ready() -> bool:
             ('admin_auth_attempts', 'locked_until'), ('admin_telegram_updates', 'update_id'), ('admin_user_attributes', 'attributes'), ('promo_codes', 'code'),
             ('promo_codes', 'expires_at'), ('promo_codes', 'max_total_uses'),
             ('promo_redemptions', 'idempotency_key'), ('promo_redemptions', 'status'), ('integration_providers', 'provider_code'),
-            ('integration_secrets', 'ciphertext'), ('integration_test_runs', 'status'), ('integration_provider_config_versions', 'config_hash'),\n            ('integration_provider_config_versions', 'version')
+            ('integration_secrets', 'ciphertext'), ('integration_secrets', 'updated_by'), ('integration_test_runs', 'status'), ('integration_provider_config_versions', 'config_hash'),\n            ('integration_provider_config_versions', 'version')
         ),
         missing_columns AS (
           SELECT 1
