@@ -31,7 +31,7 @@ admin_dp = Dispatcher()
 
 @admin_dp.message(CommandStart())
 async def admin_start(message: Message) -> None:
-    if message.from_user is None:
+    if message.from_user is None or message.chat.type != "private":
         return
     factory = get_session_factory()
     async with factory() as session:
@@ -77,7 +77,7 @@ async def admin_bootstrap(message: Message) -> None:
         return
     await message.answer(
         "Owner identity created in pending state. Add this TOTP secret to your authenticator app, "
-        "then send /verify-mfa CODE. Do not share this secret.\n\n"
+        "then send /verify-mfa CODE. Delete this message after enrolling the authenticator; do not share this secret.\n\n"
         f"TOTP secret: <code>{mfa_secret}</code>",
         parse_mode="HTML",
     )
@@ -220,7 +220,7 @@ async def admin_invite(message: Message) -> None:
         return
     await message.answer(
         "Invitation created. Share this one-time token with the intended Telegram user. "
-        "It expires in 24 hours and is bound to the numeric Telegram ID.\n\n"
+        "It expires in 24 hours and is bound to the numeric Telegram ID. Delete this message after sharing the token.\n\n"
         f"<code>{token}</code>",
         parse_mode="HTML",
     )
