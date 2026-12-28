@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import os
+import re
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select
@@ -104,11 +105,11 @@ async def test_store_and_admin_bots_share_support_ticket_and_notification_databa
         customer_open = _message(customer_id, "/support I need help with an order")
         await store_bot.support(customer_open)
         created_text = customer_open.answer.await_args.args[0]
-        ticket_id = __import__("re").search(
+        ticket_id = re.search(
             r"Your support ticket was created: ([0-9a-f-]{36})", created_text
         )
         assert ticket_id is not None
-        ticket_uuid = __import__("uuid").UUID(ticket_id.group(1))
+        ticket_uuid = UUID(ticket_id.group(1))
 
         admin_read = _message(admin_telegram_id, f"/support-ticket {ticket_uuid}")
         await admin_bot.admin_support_ticket(admin_read)
