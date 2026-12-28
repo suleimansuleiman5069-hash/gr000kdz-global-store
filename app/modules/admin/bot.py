@@ -1005,7 +1005,7 @@ async def admin_provider_add(message: Message) -> None:
         return
     await message.answer(
         f"Provider {provider.provider_code} ({environment}) created as DRAFT. "
-        "Add credentials with /provider-secret, set the HTTPS callback with /provider-config, then run /provider-test."
+        "Add API_KEY and IPN_SECRET with /provider-secret; the HTTPS callback is derived from PUBLIC_API_BASE_URL. Then run /provider-test."
     )
 
 
