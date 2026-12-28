@@ -353,3 +353,54 @@ async def retry_pending_digital_deliveries(
         else:
             failed += 1
     return {"checked": len(order_ids), "sent": sent, "pending_or_failed": failed}
+
+
+async def reconcile_digital_delivery_ledger(
+    session: AsyncSession, *, order_id: UUID
+) -> dict[str, str]:
+    order = await session.scalar(
+        select(Order).where(Order.id == order_id).with_for_update()
+    )
+    outbox = await session.scalar(
+        select(DigitalDeliveryOutbox)
+        .where(DigitalDeliveryOutbox.order_id == order_id)
+        .with_for_update()
+    )
+    if order is None or outbox is None:
+        raise ValueError("Order or delivery outbox was not found.")
+    metadata = dict(order.order_metadata or {})
+    if (
+        not metadata.get("ledger_capture_transaction_id")
+        or outbox.status != "sent"
+        or outbox.last_error != "ledger_reconciliation_required"
+        or order.status != OrderStatus.DIGITAL_DELIVERY_PENDING.value
+    ):
+        raise ValueError("Order is not eligible for fulfillment ledger reconciliation.")
+    journal = await post_fulfillment_revenue(
+        session,
+        order_id=order.id,
+        amount_minor=order.amount_minor,
+        currency=order.currency,
+    )
+    previous_status = order.status
+    order.status = validate_order_transition(
+        order.status, OrderStatus.COMPLETED, completion_verified=True
+    ).value
+    metadata["ledger_revenue_transaction_id"] = journal["transaction_id"]
+    order.order_metadata = metadata
+    outbox.last_error = None
+    session.add(AuditEvent(
+        actor_id="accounting",
+        action="ledger.fulfillment_reconciled",
+        resource_type="order",
+        resource_id=str(order.id),
+        event_metadata={
+            "previous_order_status": previous_status,
+            "order_status": order.status,
+            "ledger_transaction_id": journal["transaction_id"],
+            "amount_minor": order.amount_minor,
+            "currency": order.currency,
+        },
+    ))
+    await session.commit()
+    return {"order_status": order.status, "ledger_transaction_id": journal["transaction_id"]}
