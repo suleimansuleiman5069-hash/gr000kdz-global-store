@@ -230,6 +230,12 @@ jobs:
             "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
             -v ON_ERROR_STOP=1 \
             -f supabase/migrations/20261228170000_integration_provider_registry.sql
+      - name: Extend integration registry for AI providers
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261228200000_ai_provider_registry.sql
       - name: Verify Integration Provider Registry RLS and grants
         run: |
           PGPASSWORD=postgres psql \
