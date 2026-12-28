@@ -168,6 +168,16 @@ def upgrade() -> None:
       CREATE TRIGGER admin_audit_logs_immutable BEFORE UPDATE OR DELETE ON admin_audit_logs
       FOR EACH ROW EXECUTE FUNCTION reject_admin_audit_mutation();
     """)
+    op.execute("""
+      CREATE FUNCTION reject_admin_approval_payload_mutation() RETURNS trigger LANGUAGE plpgsql AS $approval$
+      BEGIN RAISE EXCEPTION 'admin_approval_requests payload is immutable'; END; $approval$;
+    """)
+    op.execute("""
+      CREATE TRIGGER admin_approval_payload_immutable
+      BEFORE UPDATE OF action_code, resource_type, resource_id, payload, payload_hash, requested_by, required_approvals
+      ON admin_approval_requests
+      FOR EACH ROW EXECUTE FUNCTION reject_admin_approval_payload_mutation();
+    """)
 
     op.execute("""
       DO $admin$
@@ -217,6 +227,8 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute("DROP TRIGGER IF EXISTS admin_audit_logs_immutable ON admin_audit_logs")
+    op.execute("DROP TRIGGER IF EXISTS admin_approval_payload_immutable ON admin_approval_requests")
+    op.execute("DROP FUNCTION IF EXISTS reject_admin_approval_payload_mutation()")
     op.execute("DROP FUNCTION IF EXISTS reject_admin_audit_mutation()")
     for table in ("admin_audit_logs", "admin_auth_attempts", "admin_approval_votes", "admin_approval_requests", "admin_invitations", "admin_sessions", "admin_user_permission_overrides", "admin_user_roles", "admin_users", "admin_role_permissions", "admin_permissions", "admin_roles"):
         op.drop_table(table)
