@@ -901,7 +901,16 @@ async def admin_panel_section(callback: CallbackQuery) -> None:
         elif section_key == "finance":
             accounts = await session.scalar(select(func.count()).select_from(LedgerAccount)) or 0
             transactions = await session.scalar(select(func.count()).select_from(LedgerTransaction)) or 0
-            body = f"Ledger accounts: {accounts}\nLedger transactions: {transactions}\nLive payment capture remains gated by the accounting readiness controls."
+            reconciliation = await session.scalar(
+                select(func.count()).select_from(DigitalDeliveryOutbox).where(
+                    DigitalDeliveryOutbox.last_error == "ledger_reconciliation_required"
+                )
+            ) or 0
+            body = (
+                f"Ledger accounts: {accounts}\\nLedger transactions: {transactions}\\n"
+                f"Delivery ledger reconciliations pending: {reconciliation}\\n"
+                "Live payment capture remains gated by the accounting readiness controls."
+            )
         elif section_key == "team":
             admins = await session.scalar(select(func.count()).select_from(AdminUser)) or 0
             active = await session.scalar(select(func.count()).select_from(AdminUser).where(AdminUser.status == "active")) or 0
