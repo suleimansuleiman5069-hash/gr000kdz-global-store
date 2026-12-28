@@ -42,7 +42,7 @@ REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM gr000kdz_app;
 GRANT SELECT, INSERT ON public.audit_events,
   public.ledger_accounts, public.ledger_entries, public.ledger_transactions,
   public.loyalty_ledger_entries TO gr000kdz_app;
-GRANT SELECT ON public.supplier_offers TO gr000kdz_app;
+GRANT SELECT, INSERT, UPDATE ON public.supplier_offers TO gr000kdz_app;
 GRANT SELECT, INSERT, UPDATE ON public.digital_assets,
   public.digital_delivery_outbox, public.idempotency_records,
   public.loyalty_monthly_notices, public.orders, public.products,
@@ -169,8 +169,8 @@ BEGIN
   END IF;
 
   IF NOT has_table_privilege('gr000kdz_app','public.supplier_offers','SELECT')
-     OR has_table_privilege('gr000kdz_app','public.supplier_offers','INSERT')
-     OR has_table_privilege('gr000kdz_app','public.supplier_offers','UPDATE')
+     OR NOT has_table_privilege('gr000kdz_app','public.supplier_offers','INSERT')
+     OR NOT has_table_privilege('gr000kdz_app','public.supplier_offers','UPDATE')
      OR has_table_privilege('gr000kdz_app','public.supplier_offers','DELETE')
      OR has_table_privilege('gr000kdz_app','public.audit_events','UPDATE')
      OR has_table_privilege('gr000kdz_app','public.audit_events','DELETE')

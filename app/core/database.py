@@ -244,8 +244,8 @@ async def database_schema_is_ready() -> bool:
           AND NOT has_table_privilege(current_user, 'public.agent_applications', 'DELETE')
           AND NOT has_table_privilege(current_user, 'public.idempotency_records', 'DELETE')
           AND has_table_privilege(current_user, 'public.supplier_offers', 'SELECT')
-          AND NOT has_table_privilege(current_user, 'public.supplier_offers', 'INSERT')
-          AND NOT has_table_privilege(current_user, 'public.supplier_offers', 'UPDATE')
+          AND has_table_privilege(current_user, 'public.supplier_offers', 'INSERT')
+          AND has_table_privilege(current_user, 'public.supplier_offers', 'UPDATE')
           AND NOT has_table_privilege(current_user, 'public.supplier_offers', 'DELETE')
           AS ready
         """

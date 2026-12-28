@@ -160,6 +160,7 @@ async def test_marketplace_migrations_create_core_tables_and_supplier_constraint
                         """
                         SELECT c.relname,
                           has_table_privilege('gr000kdz_app',c.oid,'SELECT') AS can_select,
+                          has_table_privilege('gr000kdz_app',c.oid,'INSERT') AS can_insert,
                           has_table_privilege('gr000kdz_app',c.oid,'UPDATE') AS can_update,
                           has_table_privilege('gr000kdz_app',c.oid,'DELETE') AS can_delete
                         FROM pg_class c
@@ -176,12 +177,13 @@ async def test_marketplace_migrations_create_core_tables_and_supplier_constraint
                     )
                 )
                 app_privilege_map = {
-                    row[0]: {"select": row[1], "update": row[2], "delete": row[3]}
+                    row[0]: {"select": row[1], "insert": row[2], "update": row[3], "delete": row[4]}
                     for row in app_role_privileges.all()
                 }
                 assert len(app_privilege_map) == 17
                 assert app_privilege_map["supplier_offers"]["select"] is True
-                assert app_privilege_map["supplier_offers"]["update"] is False
+                assert app_privilege_map["supplier_offers"]["insert"] is True
+                assert app_privilege_map["supplier_offers"]["update"] is True
                 assert app_privilege_map["supplier_offers"]["delete"] is False
                 assert all(not item["delete"] for item in app_privilege_map.values())
                 for append_only in (
