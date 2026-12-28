@@ -6,8 +6,8 @@ import pytest
 from pydantic import ValidationError
 
 from app.modules.products.router import ProductAvailabilityUpdate, ProductCreate, ProductPriceUpdate
-from app.modules.products.service import PRODUCT_TYPES
 from app.modules.products.service import (
+    PRODUCT_TYPES,
     customer_product_type,
     customer_product_view,
     is_product_available,
