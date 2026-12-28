@@ -86,7 +86,7 @@ async def database_schema_is_ready() -> bool:
           VALUES
             ('products'), ('orders'), ('digital_assets'), ('telegram_users'),
             ('referrals'), ('loyalty_ledger_entries'), ('reward_redemptions'),
-            ('agent_applications'), ('digital_delivery_outbox'), ('loyalty_monthly_notices'), ('supplier_offers'), ('admin_roles'), ('admin_permissions'), ('admin_role_permissions'), ('admin_users'), ('admin_user_roles'), ('admin_user_permission_overrides'), ('admin_sessions'), ('admin_invitations'), ('admin_approval_requests'), ('admin_approval_votes'), ('admin_audit_logs'), ('admin_auth_attempts'), ('promo_campaigns'), ('promo_codes'), ('promo_redemptions')
+            ('agent_applications'), ('digital_delivery_outbox'), ('loyalty_monthly_notices'), ('supplier_offers'), ('admin_roles'), ('admin_permissions'), ('admin_role_permissions'), ('admin_users'), ('admin_user_roles'), ('admin_user_permission_overrides'), ('admin_user_attributes'), ('admin_sessions'), ('admin_invitations'), ('admin_approval_requests'), ('admin_approval_votes'), ('admin_audit_logs'), ('admin_auth_attempts'), ('promo_campaigns'), ('promo_codes'), ('promo_redemptions')
         ),
         missing_tables AS (
           SELECT 1
@@ -111,7 +111,7 @@ async def database_schema_is_ready() -> bool:
             ('admin_users', 'status'), ('admin_sessions', 'expires_at'),
             ('admin_approval_requests', 'required_approvals'), ('admin_approval_requests', 'payload_hash'),
             ('admin_approval_votes', 'approver_id'), ('admin_audit_logs', 'action_code'),
-            ('admin_auth_attempts', 'locked_until'), ('promo_codes', 'code'),
+            ('admin_auth_attempts', 'locked_until'), ('admin_user_attributes', 'attributes'), ('promo_codes', 'code'),
             ('promo_codes', 'expires_at'), ('promo_codes', 'max_total_uses'),
             ('promo_redemptions', 'idempotency_key'), ('promo_redemptions', 'status')
         ),
@@ -178,11 +178,11 @@ async def database_schema_is_ready() -> bool:
                 'loyalty_monthly_notices', 'orders', 'products', 'referrals',
                 'reward_redemptions', 'suppliers', 'telegram_users', 'supplier_offers',
                 'admin_roles', 'admin_permissions', 'admin_role_permissions', 'admin_users',
-                'admin_user_roles', 'admin_user_permission_overrides', 'admin_sessions',
+                'admin_user_roles', 'admin_user_permission_overrides', 'admin_user_attributes', 'admin_sessions',
                 'admin_invitations', 'admin_approval_requests', 'admin_approval_votes',
                 'admin_audit_logs', 'admin_auth_attempts', 'promo_campaigns', 'promo_codes', 'promo_redemptions'
               ])
-          ) = 32
+          ) = 33
           AND (
             SELECT count(*)
             FROM pg_policies
