@@ -13,7 +13,11 @@ def test_health() -> None:
     assert body["version"] == "0.7.0"
 
 
-def test_ready_fails_closed_without_database() -> None:
+def test_ready_fails_closed_without_database(monkeypatch) -> None:
+    async def unavailable_database() -> bool:
+        return False
+
+    monkeypatch.setattr("app.main.database_is_ready", unavailable_database)
     response = client.get("/ready")
     assert response.status_code == 503
 
