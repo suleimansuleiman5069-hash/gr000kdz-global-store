@@ -64,6 +64,12 @@ Repository → Settings → Secrets and variables → Actions → New repository
 | `PRODUCTION_API_BASE_URL` | GitHub environment variable (optional) | Override the workers.dev URL discovered from the deployment output |
 | `CORS_ALLOWED_ORIGINS` | GitHub environment variable (optional) | Exact trusted browser origins; leave empty for Telegram-only API |
 | `PAYMENTS_ENABLED` | GitHub environment variable | Defaults to `false`; remains false until provider approval and all payment controls are ready |
+| `TELEGRAM_WEBHOOK_ENABLED` | GitHub environment variable | Enables the official customer Store Bot webhook; deployment verifies the registered URL and bot identity. |
+| `ADMIN_TELEGRAM_WEBHOOK_ENABLED` | GitHub environment variable | Enables the dedicated Admin Bot webhook; the first Super Admin must still complete the one-time bootstrap and MFA enrollment. |
+| `DIGITAL_DELIVERY_ENABLED` | GitHub environment variable | Enables delivery of approved internal digital assets only. |
+| `SUPPLIER_DISPATCH_ENABLED` | GitHub environment variable | Must remain `false` until a provider-specific adapter, active offer, settlement terms, and supplier test are verified. |
+| `SCHEDULED_MAINTENANCE_ENABLED` | GitHub environment variable | Enables the Worker cron-driven retry and maintenance path. |
+
 
 The production workflow deploys the bot/API with checkout disabled by default. On first deployment it provisions a random `gr000kdz_app` login from `DATABASE_ADMIN_URL`, verifies the role restrictions and 42 RLS policies, and writes the resulting `DATABASE_URL` directly to Cloudflare without printing it. The admin connection is never forwarded to the Worker. `ADMIN_API_KEY` remains a Cloudflare runtime secret. NOWPayments credentials are copied to the Worker only when `PAYMENTS_ENABLED=true`; the workflow then configures the HTTPS IPN callback and verifies the payment-status endpoint. Because the code-controlled ledger gate remains false and no production provider is active yet, checkout remains unavailable. `DIGITAL_DELIVERY_ENABLED` controls the verified internal digital-asset delivery path; `SUPPLIER_DISPATCH_ENABLED` must remain false until a provider-specific adapter and live supplier test are approved.
 
