@@ -9,7 +9,7 @@ import hashlib
 import hmac
 import json
 import logging
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 from urllib.parse import urlparse
 from uuid import UUID
@@ -152,7 +152,7 @@ async def create_invoice_for_order(
         invoice_url = data.get("invoice_url") or data.get("invoice_url_raw")
         invoice_id = data.get("id") or data.get("invoice_id")
         if not isinstance(invoice_url, str):
-            raise ValueError("Provider returned no invoice URL")
+            raise TypeError("Provider returned no invoice URL")
         parsed_invoice_url = urlparse(invoice_url)
         trusted_invoice_host = (
             parsed_invoice_url.hostname == "nowpayments.io"
@@ -252,7 +252,7 @@ async def process_nowpayments_ipn(
     try:
         callback_amount = Decimal(str(payload.get("price_amount")))
         expected_amount = Decimal(order.amount_minor) / Decimal(100)
-    except Exception:
+    except (InvalidOperation, TypeError, ValueError):
         raise HTTPException(status_code=400, detail="Invalid payment amount") from None
     callback_currency = str(payload.get("price_currency") or "").upper()
     if callback_amount != expected_amount or callback_currency != order.currency:
