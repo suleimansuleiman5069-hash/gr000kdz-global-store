@@ -18,12 +18,14 @@ from app.modules.loyalty.service import (
     request_redemption,
     submit_agent_application,
 )
+
 from app.modules.orders.telegram_service import (
     TelegramOrderConflict,
     TelegramProductUnavailable,
     create_telegram_unpaid_order,
     get_telegram_order_detail,
 )
+
 from app.modules.products.service import (
     PRODUCT_TYPES,
     customer_product_type,
@@ -32,6 +34,7 @@ from app.modules.products.service import (
     list_customer_products,
     normalize_country_code,
 )
+
 from app.modules.users.service import upsert_telegram_user
 from app.modules.payments.service import create_invoice_for_order
 from app.telegram_ui import (
