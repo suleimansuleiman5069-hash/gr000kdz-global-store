@@ -1,3 +1,4 @@
+# ruff: noqa: I001
 from logging.config import fileConfig
 
 from alembic import context
@@ -7,7 +8,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from app.core.config import settings
 from app.core.database import Base
 import app.core.models
-import app.modules.admin.models
+import app.modules.admin.models  # noqa: F401
 
 
 config = context.config
