@@ -761,6 +761,7 @@ ADMIN_SECTIONS = (
     ("approvals", "Approval Center", "approvals.read"),
     ("security", "Security", "security.read"),
     ("audit", "Audit Logs", "security.read"),
+    ("integrations", "Provider Integrations", "system.read"),
     ("config", "Configuration", "system.read"),
     ("health", "System Health", "system.read"),
     ("notifications", "Notifications", "system.read"),
@@ -915,6 +916,21 @@ async def admin_panel_section(callback: CallbackQuery) -> None:
         elif section_key == "audit":
             logs = (await session.scalars(select(AdminAuditLog).order_by(desc(AdminAuditLog.created_at)).limit(10))).all()
             body = "Recent administrative events:\n" + ("\n".join(f"{item.created_at.isoformat()} · {item.action_code} · {item.resource_type}" for item in logs) or "No audit events")
+        elif section_key == "integrations":
+            providers = await list_providers(session)
+            rows = []
+            for provider in providers:
+                latest = await session.scalar(
+                    select(IntegrationTestRun)
+                    .where(IntegrationTestRun.provider_id == provider.id)
+                    .order_by(desc(IntegrationTestRun.created_at))
+                    .limit(1)
+                )
+                rows.append(
+                    f"{provider.provider_code}/{provider.environment}: {provider.status} "
+                    f"v{provider.config_version} · test {latest.status if latest else 'not-tested'}"
+                )
+            body = "\\n".join(rows) or "No provider connections registered."
         elif section_key == "config":
             provider_count = await session.scalar(select(func.count()).select_from(IntegrationProvider)) or 0
             active_provider_count = await session.scalar(
