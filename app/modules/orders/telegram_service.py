@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.models import AuditEvent, DigitalDeliveryOutbox, Order
+from app.core.models import AuditEvent, DigitalDeliveryOutbox, Order, TelegramUser
 from app.core.order_guardian import initial_order_states
 from app.modules.products.service import get_customer_product_by_id, normalize_country_code
 from app.modules.users.service import upsert_telegram_user
@@ -27,6 +27,11 @@ class TelegramOrderConflict(ValueError):
 
 class TelegramProductUnavailable(ValueError):
     """The product is no longer eligible for the selected destination."""
+
+
+class TelegramCustomerSuspended(ValueError):
+    """A suspended customer cannot create new orders."""
+
 
 
 def _order_view(order: Order) -> dict:
@@ -148,6 +153,12 @@ async def create_telegram_unpaid_order(
         if (existing.order_metadata or {}).get("request_hash") != request_hash:
             raise TelegramOrderConflict("Order request token was reused with different input")
         return _order_view(existing)
+
+    customer = await session.get(TelegramUser, telegram_id)
+    if customer is not None and customer.account_status == "suspended":
+        raise TelegramCustomerSuspended(
+            "This account is suspended. Contact support to request a review."
+        )
 
     product = await get_customer_product_by_id(
         session, product_id, destination_country=country
