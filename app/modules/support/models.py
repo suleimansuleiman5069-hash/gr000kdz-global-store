@@ -23,18 +23,18 @@ class SupportTicket(Base):
         Index("ix_support_tickets_customer_created", "telegram_id", "created_at"),
     )
 
-    id: Mapped[PyUUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    id: Mapped[PyUUID] = mapped_column(PG_PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
     telegram_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("telegram_users.telegram_id", ondelete="RESTRICT"), nullable=False
     )
     order_id: Mapped[PyUUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("orders.id", ondelete="RESTRICT")
+        PG_UUID(as_uuid=True), ForeignKey("orders.id", ondelete="RESTRICT")
     )
     subject: Mapped[str] = mapped_column(String(160), nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="open", server_default="open")
     priority: Mapped[str] = mapped_column(String(16), nullable=False, default="normal", server_default="normal")
     assigned_admin_id: Mapped[PyUUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("admin_users.id", ondelete="RESTRICT")
+        PG_UUID(as_uuid=True), ForeignKey("admin_users.id", ondelete="RESTRICT")
     )
     last_message_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -60,14 +60,14 @@ class SupportTicketMessage(Base):
         Index("ix_support_ticket_messages_ticket_created", "ticket_id", "created_at"),
     )
 
-    id: Mapped[object] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid4)
-    ticket_id: Mapped[object] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("support_tickets.id", ondelete="RESTRICT"), nullable=False
+    id: Mapped[PyUUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    ticket_id: Mapped[PyUUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("support_tickets.id", ondelete="RESTRICT"), nullable=False
     )
     sender_type: Mapped[str] = mapped_column(String(16), nullable=False)
     sender_telegram_id: Mapped[int | None] = mapped_column(BigInteger)
-    admin_user_id: Mapped[object | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("admin_users.id", ondelete="RESTRICT")
+    admin_user_id: Mapped[PyUUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("admin_users.id", ondelete="RESTRICT")
     )
     body: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
