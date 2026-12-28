@@ -5,6 +5,7 @@ from app.modules.admin.service import evaluate_abac_attributes
 
 def test_abac_restricts_environment_country_resource_and_amount():
     user_id = uuid4()
+    requester_id = uuid4()
     attributes = {
         "allowed_environments": ["staging"],
         "allowed_countries": ["DZ"],
@@ -16,6 +17,7 @@ def test_abac_restricts_environment_country_resource_and_amount():
         "country": "DZ",
         "resource_type": "promo_code",
         "amount_minor": 4500,
+        "requester_id": str(requester_id),
     }
     assert evaluate_abac_attributes(attributes, user_id=user_id, permission_code="approvals.decide", context=context)
     assert not evaluate_abac_attributes(
