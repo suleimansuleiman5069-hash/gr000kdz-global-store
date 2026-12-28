@@ -14,6 +14,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from aiogram import Bot
+from aiogram.exceptions import TelegramAPIError
 from aiogram.types import BufferedInputFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -226,7 +227,7 @@ async def deliver_pending_digital_order(
             ),
             caption=f"Your GR000KdZ digital order {str(order.id)[:8]} is ready.",
         )
-    except Exception as exc:
+    except TelegramAPIError as exc:
         logger.warning(
             "Digital delivery attempt failed for order %s (%s)",
             order.id,
