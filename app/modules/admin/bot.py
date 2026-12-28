@@ -15,8 +15,16 @@ from sqlalchemy import desc, func, select
 
 from app.core.database import database_schema_is_ready, get_session_factory
 from app.core.models import (
-    DigitalDeliveryOutbox, LedgerAccount, LedgerTransaction, Order, Product, Referral, RewardRedemption,
-    Supplier, SupplierOffer, TelegramUser,
+    DigitalDeliveryOutbox,
+    LedgerAccount,
+    LedgerTransaction,
+    Order,
+    Product,
+    Referral,
+    RewardRedemption,
+    Supplier,
+    SupplierOffer,
+    TelegramUser,
 )
 from app.modules.admin.approvals import (
     ApprovalError,
@@ -47,8 +55,8 @@ from app.modules.admin.service import (
     set_admin_attributes,
     set_admin_permission_override,
 )
-from app.modules.integrations.models import IntegrationProvider, IntegrationTestRun
 from app.modules.digital_delivery.service import reconcile_digital_delivery_ledger
+from app.modules.integrations.models import IntegrationProvider, IntegrationTestRun
 from app.modules.integrations.service import (
     ProviderError,
     create_provider,
