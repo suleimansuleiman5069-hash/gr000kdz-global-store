@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 
 from aiogram import Dispatcher
+from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command, CommandStart
 from aiogram.types import Message
 from sqlalchemy import func, select
@@ -58,7 +59,7 @@ async def admin_bootstrap(message: Message) -> None:
     parts = (message.text or "").split(maxsplit=2)
     try:
         await message.delete()
-    except Exception:
+    except TelegramAPIError:
         logger.warning("Could not delete an administrator bootstrap message immediately.")
     if len(parts) != 3:
         await message.answer("Bootstrap format: /bootstrap ONE_TIME_TOKEN PASSWORD")
