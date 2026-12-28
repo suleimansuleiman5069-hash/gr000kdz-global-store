@@ -216,6 +216,26 @@ class TelegramUser(Base):
             "agent_status IN ('none','pending','approved','rejected')",
             name="telegram_users_agent_status_ck",
         ),
+        CheckConstraint(
+            "account_status IN ('active','suspended')",
+            name="telegram_users_account_status_ck",
+        ),
+        CheckConstraint(
+            """(
+              account_status = 'active' AND suspended_at IS NULL
+              AND suspended_by_admin_id IS NULL AND suspension_reason IS NULL
+            ) OR (
+              account_status = 'suspended' AND suspended_at IS NOT NULL
+              AND suspended_by_admin_id IS NOT NULL AND suspension_reason IS NOT NULL
+              AND length(trim(suspension_reason)) BETWEEN 3 AND 500
+            )""",
+            name="telegram_users_suspension_state_ck",
+        ),
+        Index(
+            "ix_telegram_users_account_status_created",
+            "account_status",
+            "created_at",
+        ),
         Index(
             "uq_telegram_users_referral_code",
             "referral_code",
@@ -235,6 +255,14 @@ class TelegramUser(Base):
     agent_status: Mapped[str] = mapped_column(
         String(16), nullable=False, default="none", server_default="none"
     )
+    account_status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="active", server_default="active"
+    )
+    suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    suspended_by_admin_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("admin_users.id", ondelete="RESTRICT")
+    )
+    suspension_reason: Mapped[str | None] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
