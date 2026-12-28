@@ -972,7 +972,7 @@ async def admin_providers(message: Message) -> None:
             test_status = latest.status if latest else "not-tested"
             rows.append(
                 f"{provider.provider_code} · {provider.category} · {provider.environment} · "
-                f"{provider.status} · test: {test_status}"
+                f"{provider.status} · v{provider.config_version} · test: {test_status}"
             )
     await message.answer("INTEGRATION PROVIDERS\n" + ("\n".join(rows) if rows else "No providers registered."))
 
