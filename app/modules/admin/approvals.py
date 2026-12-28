@@ -12,13 +12,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.admin.models import AdminApprovalRequest, AdminApprovalVote, AdminAuditLog, AdminUser
 from app.modules.admin.service import has_admin_permission
 from app.modules.promotions.models import PromoCode, PromoRedemption
+from app.modules.integrations.models import IntegrationProvider
+from app.modules.integrations.service import activate_provider
 
 
 SENSITIVE_PAYLOAD_KEYS = {
     "secret", "token", "password", "private_key", "api_key", "credential",
     "authorization", "webhook_secret", "mfa_secret",
 }
-SUPPORTED_ACTIONS = {"promo.activate"}
+SUPPORTED_ACTIONS = {"promo.activate", "provider.activate"}
 
 
 class ApprovalError(ValueError):
@@ -215,6 +217,19 @@ async def execute_approved_request(
             if campaign is None or campaign.status != "active" or campaign.starts_at > now or campaign.ends_at <= now:
                 raise ApprovalError("The promo campaign is not active.")
         promo.status = "active"
+    elif request.action_code == "provider.activate":
+        provider_id = request.payload.get("provider_id")
+        try:
+            integration_id = UUID(str(provider_id))
+        except (TypeError, ValueError):
+            raise ApprovalError("Invalid provider reference in approval payload.") from None
+        provider = await session.get(IntegrationProvider, integration_id)
+        if provider is None:
+            raise ApprovalError("Integration provider was not found.")
+        expected_resource = f"{provider.provider_code}:{provider.environment}"
+        if request.resource_id != expected_resource:
+            raise ApprovalError("Approval resource does not match the integration provider.")
+        await activate_provider(session, provider_id=integration_id, activated_by=executor)
     else:
         raise ApprovalError("No execution handler is registered for this action.")
     request.status = "executed"
