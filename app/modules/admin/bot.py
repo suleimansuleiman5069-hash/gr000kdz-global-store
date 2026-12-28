@@ -7,21 +7,27 @@ from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
-from aiogram import Dispatcher
+from aiogram import Dispatcher, F
 from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command, CommandStart
-from aiogram.types import Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy import desc, func, select
 
-from app.core.database import get_session_factory
-from app.core.models import Order, Product, Supplier, TelegramUser
+from app.core.database import database_schema_is_ready, get_session_factory
+from app.core.models import (
+    LedgerAccount, LedgerTransaction, Order, Product, Referral, RewardRedemption,
+    Supplier, SupplierOffer, TelegramUser,
+)
 from app.modules.admin.approvals import (
     ApprovalError,
     cast_approval_vote,
     create_approval_request,
     execute_approved_request,
 )
-from app.modules.admin.models import AdminApprovalRequest, AdminUser
+from app.modules.admin.models import (
+    AdminApprovalRequest, AdminAuditLog, AdminAuthAttempt, AdminInvitation,
+    AdminRole, AdminSession, AdminUser, AdminUserRole,
+)
 from app.modules.promotions.models import PromoCode
 from app.modules.promotions.service import (
     PromoCodeError,
@@ -97,7 +103,9 @@ async def admin_bootstrap(message: Message) -> None:
         return
     await message.answer(
         "Owner identity created in pending state. Add this TOTP secret to your authenticator app, "
-        "then send /verify-mfa CODE. Delete this message after enrolling the authenticator; do not share this secret.\n\n"
+        "then send /verify-mfa CODE. Delete this message after enrolling the authenticator; do not share this secret.
+
+"
         f"TOTP secret: <code>{mfa_secret}</code>",
         parse_mode="HTML",
     )
@@ -129,7 +137,9 @@ async def admin_accept_invitation(message: Message) -> None:
         return
     await message.answer(
         "Invitation accepted. Add this TOTP secret to your authenticator app, "
-        "then send /verify-mfa CODE. Do not share this secret.\n\n"
+        "then send /verify-mfa CODE. Do not share this secret.
+
+"
         f"TOTP secret: <code>{mfa_secret}</code>",
         parse_mode="HTML",
     )
@@ -256,7 +266,9 @@ async def admin_invite(message: Message) -> None:
         return
     await message.answer(
         "Invitation created. Share this one-time token with the intended Telegram user. "
-        "It expires in 24 hours and is bound to the numeric Telegram ID. Delete this message after sharing the token.\n\n"
+        "It expires in 24 hours and is bound to the numeric Telegram ID. Delete this message after sharing the token.
+
+"
         f"<code>{token}</code>",
         parse_mode="HTML",
     )
@@ -286,9 +298,16 @@ async def admin_dashboard(message: Message) -> None:
             select(func.count()).select_from(AdminApprovalRequest).where(AdminApprovalRequest.status == "pending")
         ) or 0
     await message.answer(
-        "GR000KdZ · ADMIN OVERVIEW\n"
-        f"Customers: {users}\nProducts: {products}\nSuppliers: {suppliers}\n"
-        f"Orders: {orders}\nPending approvals: {pending}\n\n"
+        "GR000KdZ · ADMIN OVERVIEW
+"
+        f"Customers: {users}
+Products: {products}
+Suppliers: {suppliers}
+"
+        f"Orders: {orders}
+Pending approvals: {pending}
+
+"
         "Live database counts. Financial totals and provider readiness are not inferred."
     )
 
@@ -331,7 +350,9 @@ async def admin_promos(message: Message) -> None:
                 f"{code.code} · {stats['status']} · users {stats['unique_users']} · "
                 f"uses {stats['total_uses']} · expiry {stats['expires_at'].isoformat()}"
             )
-    await message.answer("GR000KdZ PROMO CODES\n" + "\n".join(rows))
+    await message.answer("GR000KdZ PROMO CODES
+" + "
+".join(rows))
 
 
 @admin_dp.message(Command("promo-status"))
@@ -362,11 +383,20 @@ async def admin_promo_status(message: Message) -> None:
     )
     total_discount = f"{stats['total_discount_minor'] / 100:.2f} {stats['currency']}"
     await message.answer(
-        f"PROMO: {stats['code']}\\nStatus: {stats['status']}\\n"
-        f"Discount: {discount}\\nUnique users: {stats['unique_users']}\\n"
-        f"Confirmed uses: {stats['total_uses']}\\nReserved uses: {stats['reserved_uses']}\\n"
-        f"Remaining uses: {remaining}\\nTotal discounts: {total_discount}\\n"
-        f"Expires: {stats['expires_at'].isoformat()}\\nTime to expiry: {hours} hours"
+        f"PROMO: {stats['code']}\
+Status: {stats['status']}\
+"
+        f"Discount: {discount}\
+Unique users: {stats['unique_users']}\
+"
+        f"Confirmed uses: {stats['total_uses']}\
+Reserved uses: {stats['reserved_uses']}\
+"
+        f"Remaining uses: {remaining}\
+Total discounts: {total_discount}\
+"
+        f"Expires: {stats['expires_at'].isoformat()}\
+Time to expiry: {hours} hours"
     )
 
 
@@ -378,7 +408,8 @@ async def admin_promo_create(message: Message) -> None:
     if len(parts) != 8:
         await message.answer(
             "Format: /promo-create CODE percent|fixed VALUE MAX_TOTAL|unlimited "
-            "MAX_PER_USER START_ISO EXPIRY_ISO\n"
+            "MAX_PER_USER START_ISO EXPIRY_ISO
+"
             "Percent VALUE is a percentage (e.g. 20). Fixed VALUE is USD minor units."
         )
         return
@@ -484,8 +515,10 @@ async def admin_promo_activate(message: Message) -> None:
         await message.answer(str(exc))
         return
     await message.answer(
-        f"Activation request created for {promo.code}.\n"
-        f"Request ID: <code>{request.id}</code>\n"
+        f"Activation request created for {promo.code}.
+"
+        f"Request ID: <code>{request.id}</code>
+"
         "Two different authorized administrators must approve it. The requester cannot vote.",
         parse_mode="HTML",
     )
@@ -514,7 +547,9 @@ async def admin_approvals(message: Message) -> None:
         f"{item.id} · {item.action_code} · {item.status} · {item.resource_type}:{item.resource_id}"
         for item in requests
     ]
-    await message.answer("APPROVAL CENTER\n" + "\n".join(rows))
+    await message.answer("APPROVAL CENTER
+" + "
+".join(rows))
 
 
 @admin_dp.message(Command("approve"))
@@ -693,3 +728,175 @@ async def admin_set_permission(message: Message) -> None:
     await message.answer(
         f"Permission override saved: {parts[2]} = {record.effect} for Telegram ID {target_telegram_id}."
     )
+
+
+
+ADMIN_SECTIONS = (
+    ("dashboard", "Dashboard", "dashboard.read"),
+    ("users", "Customers", "users.read"),
+    ("products", "Products", "products.read"),
+    ("suppliers", "Suppliers", "suppliers.read"),
+    ("orders", "Orders", "orders.read"),
+    ("payments", "Payments", "payments.read"),
+    ("promos", "Promo Codes", "promos.read"),
+    ("campaigns", "Campaigns", "promos.read"),
+    ("referrals", "Referrals & VIP", "referrals.read"),
+    ("finance", "Finance", "finance.read"),
+    ("team", "Team & Access", "team.read"),
+    ("approvals", "Approval Center", "approvals.read"),
+    ("security", "Security", "security.read"),
+    ("audit", "Audit Logs", "security.read"),
+    ("config", "Configuration", "system.read"),
+    ("health", "System Health", "system.read"),
+    ("notifications", "Notifications", "system.read"),
+    ("support", "Customer Support", "users.read"),
+)
+
+
+def _panel_keyboard(sections: list[tuple[str, str, str]]) -> InlineKeyboardMarkup:
+    buttons = [
+        InlineKeyboardButton(text=label, callback_data=f"admin:{key}")
+        for key, label, _permission in sections
+    ]
+    rows = [buttons[index:index + 2] for index in range(0, len(buttons), 2)]
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+@admin_dp.message(Command("panel"))
+async def admin_panel(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    factory = get_session_factory()
+    async with factory() as session:
+        user = await _authorized_admin(session, message.from_user.id, "dashboard.read")
+        if user is None:
+            await message.answer("Authentication required. Use /login.")
+            return
+        visible = []
+        for section in ADMIN_SECTIONS:
+            if await has_admin_permission(session, user.id, section[2]):
+                visible.append(section)
+    await message.answer(
+        "GR000KdZ · ADMIN CONTROL CENTER\nSelect an administrative domain:",
+        reply_markup=_panel_keyboard(visible),
+    )
+
+
+@admin_dp.callback_query(F.data.startswith("admin:"))
+async def admin_panel_section(callback: CallbackQuery) -> None:
+    if callback.from_user is None or callback.message is None or callback.message.chat.type != "private":
+        await callback.answer("Private administrator chat required.", show_alert=True)
+        return
+    section_key = (callback.data or "").split(":", maxsplit=1)[1]
+    factory = get_session_factory()
+    if section_key == "panel":
+        async with factory() as session:
+            user = await _authorized_admin(session, callback.from_user.id, "dashboard.read")
+            if user is None:
+                await callback.answer("Authentication required.", show_alert=True)
+                return
+            visible = [item for item in ADMIN_SECTIONS if await has_admin_permission(session, user.id, item[2])]
+        await callback.message.edit_text(
+            "GR000KdZ · ADMIN CONTROL CENTER\nSelect an administrative domain:",
+            reply_markup=_panel_keyboard(visible),
+        )
+        await callback.answer()
+        return
+    section = next((item for item in ADMIN_SECTIONS if item[0] == section_key), None)
+    if section is None:
+        await callback.answer("Unknown administrative section.", show_alert=True)
+        return
+    async with factory() as session:
+        user = await _authorized_admin(session, callback.from_user.id, section[2])
+        if user is None:
+            await callback.answer("Permission denied.", show_alert=True)
+            return
+        now = datetime.now(UTC)
+        body = ""
+        if section_key == "dashboard":
+            counts = {
+                "Customers": await session.scalar(select(func.count()).select_from(TelegramUser)) or 0,
+                "Products": await session.scalar(select(func.count()).select_from(Product)) or 0,
+                "Suppliers": await session.scalar(select(func.count()).select_from(Supplier)) or 0,
+                "Orders": await session.scalar(select(func.count()).select_from(Order)) or 0,
+                "Pending approvals": await session.scalar(select(func.count()).select_from(AdminApprovalRequest).where(AdminApprovalRequest.status == "pending")) or 0,
+            }
+            body = "\n".join(f"{key}: {value}" for key, value in counts.items())
+        elif section_key == "users":
+            total = await session.scalar(select(func.count()).select_from(TelegramUser)) or 0
+            vip = await session.scalar(select(func.count()).select_from(TelegramUser).where(TelegramUser.vip_level > 0)) or 0
+            agents = await session.scalar(select(func.count()).select_from(TelegramUser).where(TelegramUser.agent_status == "approved")) or 0
+            body = f"Registered customers: {total}\nVIP customers: {vip}\nApproved agents: {agents}"
+        elif section_key == "products":
+            rows = (await session.execute(select(Product.status, func.count()).group_by(Product.status))).all()
+            body = "Products by status:\n" + ("\n".join(f"{status}: {count}" for status, count in rows) or "No products")
+        elif section_key == "suppliers":
+            total = await session.scalar(select(func.count()).select_from(Supplier)) or 0
+            active = await session.scalar(select(func.count()).select_from(Supplier).where(Supplier.active.is_(True))) or 0
+            offers = await session.scalar(select(func.count()).select_from(SupplierOffer).where(SupplierOffer.status == "verified")) or 0
+            body = f"Supplier records: {total}\nActive suppliers: {active}\nVerified offers: {offers}"
+        elif section_key == "orders":
+            rows = (await session.execute(select(Order.status, func.count()).group_by(Order.status))).all()
+            body = "Orders by lifecycle state:\n" + ("\n".join(f"{status}: {count}" for status, count in rows) or "No orders")
+        elif section_key == "payments":
+            rows = (await session.execute(select(Order.payment_status, func.count()).group_by(Order.payment_status))).all()
+            body = f"Checkout readiness: {'READY' if settings.payments_ready else 'DISABLED'}\n" + "\n".join(f"{status}: {count}" for status, count in rows)
+        elif section_key == "promos":
+            codes = (await session.scalars(select(PromoCode).order_by(desc(PromoCode.created_at)).limit(8))).all()
+            if not codes:
+                body = "No promo codes created."
+            else:
+                lines = []
+                for promo in codes:
+                    stats = await get_promo_code_stats(session, promo.code)
+                    lines.append(f"{promo.code}: {stats['status']} · users {stats['unique_users']} · uses {stats['total_uses']} · expires {stats['expires_at'].date()}")
+                body = "\n".join(lines)
+        elif section_key == "campaigns":
+            rows = (await session.execute(select(PromoCampaign.status, func.count()).group_by(PromoCampaign.status))).all()
+            body = "Campaigns by status:\n" + ("\n".join(f"{status}: {count}" for status, count in rows) or "No campaigns")
+        elif section_key == "referrals":
+            referrals = await session.scalar(select(func.count()).select_from(Referral)) or 0
+            rewards = await session.scalar(select(func.count()).select_from(RewardRedemption)) or 0
+            vip = await session.scalar(select(func.count()).select_from(TelegramUser).where(TelegramUser.vip_level > 0)) or 0
+            body = f"Referral records: {referrals}\nReward redemptions: {rewards}\nVIP customers: {vip}"
+        elif section_key == "finance":
+            accounts = await session.scalar(select(func.count()).select_from(LedgerAccount)) or 0
+            transactions = await session.scalar(select(func.count()).select_from(LedgerTransaction)) or 0
+            body = f"Ledger accounts: {accounts}\nLedger transactions: {transactions}\nLive payment capture remains gated by the accounting readiness controls."
+        elif section_key == "team":
+            admins = await session.scalar(select(func.count()).select_from(AdminUser)) or 0
+            active = await session.scalar(select(func.count()).select_from(AdminUser).where(AdminUser.status == "active")) or 0
+            invitations = await session.scalar(select(func.count()).select_from(AdminInvitation).where(AdminInvitation.status == "pending")) or 0
+            body = f"Administrator accounts: {admins}\nActive administrators: {active}\nPending invitations: {invitations}"
+        elif section_key == "approvals":
+            rows = (await session.execute(select(AdminApprovalRequest.status, func.count()).group_by(AdminApprovalRequest.status))).all()
+            body = "Approval requests:\n" + ("\n".join(f"{status}: {count}" for status, count in rows) or "No approval requests")
+        elif section_key == "security":
+            active_sessions = await session.scalar(select(func.count()).select_from(AdminSession).where(AdminSession.revoked_at.is_(None), AdminSession.expires_at > now)) or 0
+            locked = await session.scalar(select(func.count()).select_from(AdminAuthAttempt).where(AdminAuthAttempt.locked_until > now)) or 0
+            body = f"Active admin sessions: {active_sessions}\nLocked identities: {locked}\nMFA is required for active administrator accounts."
+        elif section_key == "audit":
+            logs = (await session.scalars(select(AdminAuditLog).order_by(desc(AdminAuditLog.created_at)).limit(10))).all()
+            body = "Recent administrative events:\n" + ("\n".join(f"{item.created_at.isoformat()} · {item.action_code} · {item.resource_type}" for item in logs) or "No audit events")
+        elif section_key == "config":
+            body = (
+                f"Store Telegram bot: {'configured' if settings.telegram_bot_token else 'not configured'}\n"
+                f"Admin Telegram bot: {'configured' if settings.admin_telegram_bot_token else 'not configured'}\n"
+                f"Payment checkout: {'ready' if settings.payments_ready else 'disabled'}\n"
+                "Provider credentials are never displayed in this panel."
+            )
+        elif section_key == "health":
+            ready = await database_schema_is_ready()
+            body = f"Database schema readiness: {'READY' if ready else 'NOT READY'}\nAdmin webhook: {'configured' if settings.admin_telegram_bot_token and settings.admin_telegram_webhook_secret else 'not configured'}"
+        elif section_key == "notifications":
+            body = "Notification engine configuration and delivery monitoring are not yet connected to this panel."
+        elif section_key == "support":
+            body = "Customer account and order records are available. A dedicated support-ticket queue is not yet integrated."
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="← Admin Home", callback_data="admin:panel")]
+    ])
+    await callback.message.edit_text(
+        f"GR000KdZ · {section[1]}\n\n{body}",
+        reply_markup=keyboard,
+    )
+    await callback.answer()
