@@ -12,14 +12,18 @@ from aiogram import Bot, Dispatcher, F
 from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command, CommandStart
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
-from sqlalchemy import desc, func, select
+from sqlalchemy import desc, func, select, update
 
 from app.core.config import settings
 from app.core.database import database_schema_is_ready, get_session_factory
 from app.core.models import (
+    AgentApplication,
+    AuditEvent,
     DigitalDeliveryOutbox,
     LedgerAccount,
+    LedgerEntry,
     LedgerTransaction,
+    LoyaltyLedgerEntry,
     Order,
     Product,
     Referral,
@@ -27,6 +31,11 @@ from app.core.models import (
     Supplier,
     SupplierOffer,
     TelegramUser,
+)
+from app.core.order_guardian import (
+    InvalidOrderTransition,
+    OrderTransitionAuthorizationError,
+    validate_order_transition,
 )
 from app.modules.admin.approvals import (
     ApprovalError,
@@ -69,10 +78,12 @@ from app.modules.integrations.service import (
     update_provider_config,
     upsert_provider_secret,
 )
+from app.modules.loyalty.service import apply_agent_review, review_redemption
 from app.modules.marketing.models import MarketingContentDraft
 from app.modules.marketing.service import MarketingError, content_digest, create_ai_channel_draft
 from app.modules.notifications.models import NotificationDelivery
 from app.modules.notifications.service import deliver_telegram_notification
+from app.modules.products.service import PRODUCT_TYPES, product_publication_error
 from app.modules.promotions.models import PromoCampaign, PromoCode
 from app.modules.promotions.service import (
     PromoCodeError,
@@ -1951,21 +1962,857 @@ async def admin_support_priority(message: Message) -> None:
 async def admin_notifications(message: Message) -> None:
     if message.from_user is None or message.chat.type != "private":
         return
+    parts = (message.text or "").split(maxsplit=1)
+    status_filter = parts[1].strip().lower() if len(parts) == 2 else None
+    if status_filter and status_filter not in {"pending", "sent", "failed", "unknown"}:
+        await message.answer("Status must be pending, sent, failed, or unknown.")
+        return
     factory = get_session_factory()
     async with factory() as session:
-        user = await _authorized_admin(session, message.from_user.id, "notifications.read")
-        if user is None:
+        if await _authorized_admin(session, message.from_user.id, "notifications.read") is None:
             await message.answer("Access denied or authentication required.")
             return
-        rows = (await session.scalars(
-            select(NotificationDelivery).order_by(desc(NotificationDelivery.created_at)).limit(20)
-        )).all()
+        stmt = select(NotificationDelivery).order_by(desc(NotificationDelivery.created_at)).limit(20)
+        if status_filter:
+            stmt = stmt.where(NotificationDelivery.status == status_filter)
+        rows = (await session.scalars(stmt)).all()
     if not rows:
-        await message.answer("NOTIFICATION CENTER\nNo notification deliveries recorded.")
+        await message.answer("NOTIFICATION CENTER\nNo matching notification deliveries recorded.")
         return
     lines = [
         f"{item.id} · {item.status.upper()} · to {item.recipient_telegram_id} · "
         f"attempts {item.attempt_count} · {item.error_code or 'no error'}"
         for item in rows
     ]
-    await message.answer(("NOTIFICATION CENTER\n" + "\n".join(lines))[:3900])
+    await message.answer(("NOTIFICATION CENTER\n" + "\n".join(lines)
+                          + "\nUse /notification UUID for details. Unknown outcomes are never retried automatically.")[:3900])
+
+
+
+@admin_dp.message(Command("products"))
+async def admin_products(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    status_filter = parts[1].strip().lower() if len(parts) == 2 else None
+    if status_filter and status_filter not in {"draft", "review", "published", "archived"}:
+        await message.answer("Status must be draft, review, published, or archived.")
+        return
+    factory = get_session_factory()
+    async with factory() as session:
+        if await _authorized_admin(session, message.from_user.id, "products.read") is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        stmt = select(Product).order_by(desc(Product.created_at)).limit(25)
+        if status_filter:
+            stmt = stmt.where(Product.status == status_filter)
+        rows = (await session.scalars(stmt)).all()
+    lines = [
+        f"{p.sku} · {p.status.upper()} · {p.product_type} · USD {p.base_price_minor / 100:.2f} · {p.title[:60]}"
+        for p in rows
+    ]
+    await message.answer(("PRODUCT CATALOG\n" + ("\n".join(lines) or "No matching products."))[:3900])
+
+
+@admin_dp.message(Command("product-create"))
+async def admin_product_create(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=4)
+    if len(parts) != 5:
+        await message.answer("Format: /product-create SKU TYPE PRICE_MINOR TITLE")
+        return
+    _, sku, kind, raw_price, title = parts
+    sku, kind, title = sku.strip().upper(), kind.strip().lower(), title.strip()
+    try:
+        price = int(raw_price)
+        if price < 0 or price > 9_223_372_036_854_775_807:
+            raise ValueError
+    except ValueError:
+        await message.answer("PRICE_MINOR must be a non-negative USD minor-unit integer.")
+        return
+    if not re.fullmatch(r"[A-Z0-9_-]{3,64}", sku) or kind not in PRODUCT_TYPES or not 2 <= len(title) <= 255:
+        await message.answer("Invalid SKU, product type, or title.")
+        return
+    factory = get_session_factory()
+    async with factory() as session, session.begin():
+        actor = await _authorized_admin(session, message.from_user.id, "products.manage")
+        if actor is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        if await session.scalar(select(Product.id).where(Product.sku == sku)):
+            await message.answer("SKU already exists.")
+            return
+        product = Product(sku=sku, title=title, product_type=kind, status="draft",
+                          base_price_minor=price, currency="USD", product_metadata={})
+        session.add(product)
+        session.add(AdminAuditLog(actor_id=actor.id, action_code="catalog.product.created",
+                                  resource_type="product", resource_id=sku,
+                                  event_metadata={"product_type": kind, "status": "draft"}))
+    await message.answer(f"Product {sku} created as DRAFT; it is not visible to customers.")
+
+
+@admin_dp.message(Command("product-update"))
+async def admin_product_update(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=3)
+    if len(parts) != 4:
+        await message.answer("Format: /product-update SKU FIELD VALUE\nFields: title, description, price_minor, type, status")
+        return
+    _, sku, field, value = parts
+    field = field.lower()
+    if field not in {"title", "description", "price_minor", "type", "status"}:
+        await message.answer("Unsupported product field.")
+        return
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            actor = await _authorized_admin(session, message.from_user.id, "products.manage")
+            if actor is None:
+                await message.answer("Access denied or authentication required.")
+                return
+            product = await session.scalar(select(Product).where(Product.sku == sku.upper()).with_for_update())
+            if product is None:
+                await message.answer("Product not found.")
+                return
+            if field == "title":
+                if not 2 <= len(value.strip()) <= 255:
+                    raise ValueError("Title must contain 2–255 characters.")
+                product.title = value.strip()
+            elif field == "description":
+                if len(value) > 4000:
+                    raise ValueError("Description is limited to 4000 characters.")
+                product.description = value
+            elif field == "price_minor":
+                amount = int(value)
+                if amount < 0 or amount > 9_223_372_036_854_775_807:
+                    raise ValueError("Price must be a non-negative USD minor-unit integer.")
+                product.base_price_minor = amount
+            elif field == "type":
+                if value.lower() not in PRODUCT_TYPES:
+                    raise ValueError("Unsupported product type.")
+                product.product_type = value.lower()
+            else:
+                status = value.lower()
+                if status not in {"draft", "review", "archived", "published"}:
+                    raise ValueError("Status must be draft, review, archived, or published.")
+                if status == "published":
+                    reason = await product_publication_error(session, product)
+                    if reason:
+                        raise ValueError("Cannot publish: " + reason)
+                product.status = status
+            product.updated_at = datetime.now(UTC)
+            session.add(AdminAuditLog(actor_id=actor.id, action_code="catalog.product.updated",
+                                      resource_type="product", resource_id=str(product.id),
+                                      event_metadata={"field": field}))
+    except (ValueError, InvalidOperation) as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(f"Product {sku.upper()} updated ({field}).")
+
+
+@admin_dp.message(Command("product-publish"))
+async def admin_product_publish(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2:
+        await message.answer("Format: /product-publish SKU")
+        return
+    sku = parts[1].strip().upper()
+    factory = get_session_factory()
+    async with factory() as session, session.begin():
+        actor = await _authorized_admin(session, message.from_user.id, "products.manage")
+        if actor is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        product = await session.scalar(select(Product).where(Product.sku == sku).with_for_update())
+        if product is None:
+            await message.answer("Product not found.")
+            return
+        reason = await product_publication_error(session, product)
+        if reason:
+            await message.answer("Publication blocked: " + reason)
+            return
+        product.status = "published"
+        product.updated_at = datetime.now(UTC)
+        session.add(AdminAuditLog(actor_id=actor.id, action_code="catalog.product.published",
+                                  resource_type="product", resource_id=str(product.id),
+                                  event_metadata={"sku": sku}))
+    await message.answer(f"Product {sku} published after catalog validation.")
+
+
+@admin_dp.message(Command("product-archive"))
+async def admin_product_archive(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2:
+        await message.answer("Format: /product-archive SKU")
+        return
+    sku = parts[1].strip().upper()
+    factory = get_session_factory()
+    async with factory() as session, session.begin():
+        actor = await _authorized_admin(session, message.from_user.id, "products.manage")
+        if actor is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        product = await session.scalar(select(Product).where(Product.sku == sku).with_for_update())
+        if product is None:
+            await message.answer("Product not found.")
+            return
+        product.status = "archived"
+        product.updated_at = datetime.now(UTC)
+        session.add(AdminAuditLog(actor_id=actor.id, action_code="catalog.product.archived",
+                                  resource_type="product", resource_id=str(product.id),
+                                  event_metadata={"sku": sku}))
+    await message.answer(f"Product {sku} archived; the record is retained for order history.")
+
+
+@admin_dp.message(Command("suppliers"))
+async def admin_suppliers(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    factory = get_session_factory()
+    async with factory() as session:
+        if await _authorized_admin(session, message.from_user.id, "suppliers.read") is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        rows = (await session.scalars(select(Supplier).order_by(Supplier.name.asc()).limit(40))).all()
+        adapters = (await session.scalars(select(IntegrationProvider).where(
+            IntegrationProvider.category == "supplier"
+        ).order_by(IntegrationProvider.provider_code.asc()))).all()
+    lines = [
+        f"{s.supplier_code} · {'ACTIVE' if s.active else 'INACTIVE'} · "
+        f"terms={'documented' if s.settlement_terms_documented else 'missing'} · {s.name[:50]}"
+        for s in rows
+    ]
+    adapter_lines = [f"{p.provider_code}/{p.environment}: {p.status} ({p.adapter_code})" for p in adapters]
+    await message.answer(("SUPPLIERS\n" + ("\n".join(lines) or "No supplier records.")
+                          + "\n\nAPI ADAPTER REGISTRY\n"
+                          + ("\n".join(adapter_lines) or "No supplier API adapter registered; dispatch remains disabled."))[:3900])
+
+
+@admin_dp.message(Command("supplier-create"))
+async def admin_supplier_create(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=3)
+    if len(parts) != 4:
+        await message.answer("Format: /supplier-create CODE NAME SETTLEMENT_TERMS_REFERENCE")
+        return
+    _, code, name, reference = parts
+    code = code.strip().lower()
+    if not re.fullmatch(r"[a-z0-9_-]{2,64}", code) or not 2 <= len(name.strip()) <= 255 or not 3 <= len(reference.strip()) <= 120:
+        await message.answer("Invalid supplier code, name, or settlement reference.")
+        return
+    factory = get_session_factory()
+    async with factory() as session, session.begin():
+        actor = await _authorized_admin(session, message.from_user.id, "suppliers.manage")
+        if actor is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        if await session.scalar(select(Supplier.id).where(Supplier.supplier_code == code)):
+            await message.answer("Supplier code already exists.")
+            return
+        session.add(Supplier(supplier_code=code, name=name.strip(), active=False,
+                             settlement_terms_documented=True,
+                             supplier_metadata={"settlement_terms_reference": reference.strip()}))
+        session.add(AdminAuditLog(actor_id=actor.id, action_code="supplier.created_inactive",
+                                  resource_type="supplier", resource_id=code,
+                                  event_metadata={"settlement_terms_reference": reference.strip()}))
+    await message.answer(f"Supplier {code} created INACTIVE. No API dispatch was enabled.")
+
+
+@admin_dp.message(Command("supplier-activate"))
+async def admin_supplier_activate(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2:
+        await message.answer("Format: /supplier-activate CODE")
+        return
+    code = parts[1].strip().lower()
+    factory = get_session_factory()
+    async with factory() as session, session.begin():
+        actor = await _authorized_admin(session, message.from_user.id, "suppliers.manage")
+        if actor is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        supplier = await session.scalar(select(Supplier).where(Supplier.supplier_code == code).with_for_update())
+        if supplier is None:
+            await message.answer("Supplier not found.")
+            return
+        if not supplier.settlement_terms_documented or not (supplier.supplier_metadata or {}).get("settlement_terms_reference"):
+            await message.answer("Activation blocked: documented settlement terms and evidence reference are required.")
+            return
+        supplier.active = True
+        session.add(AdminAuditLog(actor_id=actor.id, action_code="supplier.activated",
+                                  resource_type="supplier", resource_id=code,
+                                  event_metadata={"api_dispatch_enabled": False}))
+    await message.answer(f"Supplier {code} activated for offer administration; API dispatch remains disabled.")
+
+
+@admin_dp.message(Command("supplier-deactivate"))
+async def admin_supplier_deactivate(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) != 3:
+        await message.answer("Format: /supplier-deactivate CODE REASON")
+        return
+    _, code, reason = parts
+    code, reason = code.strip().lower(), reason.strip()
+    if not 3 <= len(reason) <= 200:
+        await message.answer("A 3–200 character reason is required.")
+        return
+    factory = get_session_factory()
+    async with factory() as session, session.begin():
+        actor = await _authorized_admin(session, message.from_user.id, "suppliers.manage")
+        if actor is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        supplier = await session.scalar(select(Supplier).where(Supplier.supplier_code == code).with_for_update())
+        if supplier is None:
+            await message.answer("Supplier not found.")
+            return
+        supplier.active = False
+        result = await session.execute(update(SupplierOffer).where(
+            SupplierOffer.supplier_id == supplier.id, SupplierOffer.status == "verified"
+        ).values(status="disabled"))
+        session.add(AdminAuditLog(actor_id=actor.id, action_code="supplier.deactivated",
+                                  resource_type="supplier", resource_id=code,
+                                  event_metadata={"reason": reason, "disabled_verified_offers": result.rowcount or 0}))
+    await message.answer(f"Supplier {code} deactivated; verified offers disabled.")
+
+
+@admin_dp.message(Command("supplier-offers"))
+async def admin_supplier_offers(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    code = parts[1].strip().lower() if len(parts) == 2 else None
+    factory = get_session_factory()
+    async with factory() as session:
+        if await _authorized_admin(session, message.from_user.id, "suppliers.read") is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        stmt = select(SupplierOffer, Supplier).join(Supplier, Supplier.id == SupplierOffer.supplier_id)
+        if code:
+            stmt = stmt.where(Supplier.supplier_code == code)
+        rows = (await session.execute(stmt.order_by(desc(SupplierOffer.created_at)).limit(30))).all()
+    lines = [
+        f"{offer.id} · {supplier.supplier_code}/{offer.supplier_offer_code} · {offer.status} · "
+        f"USD {offer.supplier_cost_minor / 100:.2f} · {offer.availability_scope}"
+        for offer, supplier in rows
+    ]
+    await message.answer(("SUPPLIER OFFERS\n" + ("\n".join(lines) or "No offers found."))[:3900])
+
+
+@admin_dp.message(Command("supplier-offer-create"))
+async def admin_supplier_offer_create(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=4)
+    if len(parts) != 5:
+        await message.answer("Format: /supplier-offer-create SUPPLIER_CODE PRODUCT_SKU OFFER_CODE COST_MINOR")
+        return
+    _, code, sku, offer_code, raw_cost = parts
+    try:
+        cost = int(raw_cost)
+        if cost <= 0 or cost > 9_223_372_036_854_775_807:
+            raise ValueError
+    except ValueError:
+        await message.answer("COST_MINOR must be a positive USD minor-unit integer.")
+        return
+    factory = get_session_factory()
+    async with factory() as session, session.begin():
+        actor = await _authorized_admin(session, message.from_user.id, "suppliers.manage")
+        if actor is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        supplier = await session.scalar(select(Supplier).where(Supplier.supplier_code == code.lower()))
+        product = await session.scalar(select(Product).where(Product.sku == sku.upper()))
+        if supplier is None or product is None:
+            await message.answer("Supplier or product not found.")
+            return
+        if not supplier.active or not supplier.settlement_terms_documented:
+            await message.answer("Supplier must be active with documented settlement terms.")
+            return
+        if await session.scalar(select(SupplierOffer.id).where(
+            SupplierOffer.supplier_id == supplier.id, SupplierOffer.supplier_offer_code == offer_code
+        )):
+            await message.answer("Offer code already exists for this supplier.")
+            return
+        offer = SupplierOffer(
+            supplier_id=supplier.id, product_id=product.id, supplier_offer_code=offer_code,
+            supplier_cost_minor=cost, shipping_cost_minor=0, mandatory_fees_minor=0,
+            currency="USD", availability_scope="worldwide", available_countries=[],
+            excluded_countries=[], status="draft",
+        )
+        session.add(offer)
+        session.add(AdminAuditLog(actor_id=actor.id, action_code="supplier.offer.created_draft",
+                                  resource_type="supplier_offer", resource_id=offer_code,
+                                  event_metadata={"supplier_code": supplier.supplier_code, "product_sku": product.sku}))
+    await message.answer(f"Offer {offer_code} created as DRAFT; no external dispatch is enabled.")
+
+
+@admin_dp.message(Command("supplier-offer-verify"))
+async def admin_supplier_offer_verify(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) != 3:
+        await message.answer("Format: /supplier-offer-verify OFFER_UUID EVIDENCE_REFERENCE")
+        return
+    try:
+        offer_id = UUID(parts[1])
+    except ValueError:
+        await message.answer("Invalid offer UUID.")
+        return
+    reference = parts[2].strip()
+    if not 3 <= len(reference) <= 128:
+        await message.answer("Evidence reference must contain 3–128 characters.")
+        return
+    factory = get_session_factory()
+    async with factory() as session, session.begin():
+        actor = await _authorized_admin(session, message.from_user.id, "suppliers.manage")
+        if actor is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        offer = await session.scalar(select(SupplierOffer).where(SupplierOffer.id == offer_id).with_for_update())
+        supplier = await session.get(Supplier, offer.supplier_id) if offer else None
+        if offer is None or supplier is None:
+            await message.answer("Offer or supplier not found.")
+            return
+        if not supplier.active or not supplier.settlement_terms_documented:
+            await message.answer("Supplier is not active under documented terms.")
+            return
+        if offer.status == "disabled" or (offer.expires_at and offer.expires_at <= datetime.now(UTC)):
+            await message.answer("Disabled or expired offers cannot be verified.")
+            return
+        offer.status = "verified"
+        offer.verification_reference = reference
+        offer.verified_at = datetime.now(UTC)
+        session.add(AdminAuditLog(actor_id=actor.id, action_code="supplier.offer.verified",
+                                  resource_type="supplier_offer", resource_id=str(offer.id),
+                                  event_metadata={"verification_reference": reference}))
+    await message.answer(f"Offer {offer_id} verified. Product price and destination checks remain separate.")
+
+
+@admin_dp.message(Command("supplier-offer-disable"))
+async def admin_supplier_offer_disable(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) != 3:
+        await message.answer("Format: /supplier-offer-disable OFFER_UUID REASON")
+        return
+    try:
+        offer_id = UUID(parts[1])
+    except ValueError:
+        await message.answer("Invalid offer UUID.")
+        return
+    reason = parts[2].strip()
+    if not 3 <= len(reason) <= 200:
+        await message.answer("Reason must contain 3–200 characters.")
+        return
+    factory = get_session_factory()
+    async with factory() as session, session.begin():
+        actor = await _authorized_admin(session, message.from_user.id, "suppliers.manage")
+        if actor is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        offer = await session.scalar(select(SupplierOffer).where(SupplierOffer.id == offer_id).with_for_update())
+        if offer is None:
+            await message.answer("Offer not found.")
+            return
+        offer.status = "disabled"
+        session.add(AdminAuditLog(actor_id=actor.id, action_code="supplier.offer.disabled",
+                                  resource_type="supplier_offer", resource_id=str(offer.id),
+                                  event_metadata={"reason": reason}))
+    await message.answer(f"Offer {offer_id} disabled.")
+
+
+@admin_dp.message(Command("orders"))
+async def admin_orders(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    status_filter = parts[1].strip().upper() if len(parts) == 2 else None
+    statuses = {"CREATED", "PRICE_VALIDATED", "PAYMENT_PENDING", "PAYMENT_CONFIRMED",
+                "DIGITAL_DELIVERY_PENDING", "SUPPLIER_SUBMITTED", "PROCESSING",
+                "COMPLETED", "FAILED", "REFUND_PENDING", "REFUNDED"}
+    if status_filter and status_filter not in statuses:
+        await message.answer("Unknown Order Guardian status.")
+        return
+    factory = get_session_factory()
+    async with factory() as session:
+        if await _authorized_admin(session, message.from_user.id, "orders.read") is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        stmt = select(Order).order_by(desc(Order.created_at)).limit(25)
+        if status_filter:
+            stmt = stmt.where(Order.status == status_filter)
+        rows = (await session.scalars(stmt)).all()
+    lines = [
+        f"{o.id} · {o.status} · payment={o.payment_status} · {o.product_sku} · "
+        f"{o.amount_minor / 100:.2f} {o.currency} · tg:{o.telegram_id or 'n/a'}"
+        for o in rows
+    ]
+    await message.answer(("ORDER GUARDIAN\n" + ("\n".join(lines) or "No matching orders."))[:3900])
+
+
+@admin_dp.message(Command("order"))
+async def admin_order_detail(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2:
+        await message.answer("Format: /order ORDER_UUID")
+        return
+    try:
+        order_id = UUID(parts[1])
+    except ValueError:
+        await message.answer("Invalid order UUID.")
+        return
+    factory = get_session_factory()
+    async with factory() as session:
+        if await _authorized_admin(session, message.from_user.id, "orders.read") is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        order = await session.get(Order, order_id)
+        if order is None:
+            await message.answer("Order not found.")
+            return
+        delivery = await session.scalar(select(DigitalDeliveryOutbox).where(DigitalDeliveryOutbox.order_id == order.id))
+        metadata = order.order_metadata if isinstance(order.order_metadata, dict) else {}
+        safe_metadata = {k: v for k, v in metadata.items()
+                         if not any(x in k.lower() for x in ("token", "secret", "password", "key", "credential"))}
+    await message.answer(
+        f"ORDER {order.id}\nSKU: {order.product_sku}\nCustomer: {order.telegram_id or 'n/a'}\n"
+        f"Status: {order.status}\nPayment: {order.payment_status}\nAmount: {order.amount_minor / 100:.2f} {order.currency}\n"
+        f"Supplier: {order.supplier_id or 'not assigned'}\nDelivery: {delivery.status if delivery else 'not created'}\n"
+        f"Created: {order.created_at.isoformat() if order.created_at else 'n/a'}\n"
+        f"Metadata: {json.dumps(safe_metadata, ensure_ascii=False)[:900]}"
+    )
+
+
+@admin_dp.message(Command("order-fail"))
+async def admin_order_fail(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) != 3:
+        await message.answer("Format: /order-fail ORDER_UUID REASON\nOnly unpaid orders before fulfillment may be failed.")
+        return
+    try:
+        order_id = UUID(parts[1])
+    except ValueError:
+        await message.answer("Invalid order UUID.")
+        return
+    reason = parts[2].strip()
+    if not 3 <= len(reason) <= 300:
+        await message.answer("Reason must contain 3–300 characters.")
+        return
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            actor = await _authorized_admin(session, message.from_user.id, "orders.manage")
+            if actor is None:
+                await message.answer("Access denied or authentication required.")
+                return
+            order = await session.scalar(select(Order).where(Order.id == order_id).with_for_update())
+            if order is None:
+                await message.answer("Order not found.")
+                return
+            if order.payment_status != "unpaid" or order.supplier_id is not None:
+                await message.answer("Blocked: order is not unpaid or already has a supplier assignment.")
+                return
+            delivery = await session.scalar(select(DigitalDeliveryOutbox).where(DigitalDeliveryOutbox.order_id == order.id))
+            if delivery is not None and delivery.status in {"sending", "sent"}:
+                await message.answer("Blocked: delivery has started or completed.")
+                return
+            previous = order.status
+            target = validate_order_transition(previous, "FAILED")
+            order.status = target.value
+            order.updated_at = datetime.now(UTC)
+            session.add(AuditEvent(actor_id=f"admin:{actor.id}", action="order.state.transitioned",
+                                   resource_type="order", resource_id=str(order.id),
+                                   event_metadata={"from_status": previous, "to_status": target.value,
+                                                   "evidence": "admin_cancelled_unpaid_before_fulfillment",
+                                                   "reason": reason}))
+            session.add(AdminAuditLog(actor_id=actor.id, action_code="order.unpaid_cancelled",
+                                      resource_type="order", resource_id=str(order.id),
+                                      event_metadata={"from_status": previous, "reason": reason}))
+    except (InvalidOrderTransition, OrderTransitionAuthorizationError) as exc:
+        await message.answer(f"Order Guardian blocked transition: {exc}")
+        return
+    await message.answer(f"Order {order_id} marked FAILED. No payment, refund, supplier, or delivery action was triggered.")
+
+
+@admin_dp.message(Command("order-review"))
+async def admin_order_review(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) != 3:
+        await message.answer("Format: /order-review ORDER_UUID NOTE")
+        return
+    try:
+        order_id = UUID(parts[1])
+    except ValueError:
+        await message.answer("Invalid order UUID.")
+        return
+    note = parts[2].strip()
+    if not 3 <= len(note) <= 1000:
+        await message.answer("Review note must contain 3–1000 characters.")
+        return
+    factory = get_session_factory()
+    async with factory() as session, session.begin():
+        actor = await _authorized_admin(session, message.from_user.id, "orders.manage")
+        if actor is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        order = await session.scalar(select(Order).where(Order.id == order_id).with_for_update())
+        if order is None:
+            await message.answer("Order not found.")
+            return
+        metadata = dict(order.order_metadata or {})
+        metadata["admin_review"] = {"note": note, "reviewed_at": datetime.now(UTC).isoformat(),
+                                    "reviewed_by": str(actor.id)}
+        order.order_metadata = metadata
+        order.updated_at = datetime.now(UTC)
+        session.add(AdminAuditLog(actor_id=actor.id, action_code="order.review_recorded",
+                                  resource_type="order", resource_id=str(order.id),
+                                  event_metadata={"note_length": len(note)}))
+    await message.answer(f"Review note saved for order {order_id}.")
+
+
+@admin_dp.message(Command("customers"))
+async def admin_customers(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    query = parts[1].strip() if len(parts) == 2 else None
+    factory = get_session_factory()
+    async with factory() as session:
+        if await _authorized_admin(session, message.from_user.id, "users.read") is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        stmt = select(TelegramUser).order_by(desc(TelegramUser.created_at)).limit(20)
+        if query:
+            stmt = stmt.where(TelegramUser.telegram_id == int(query)) if query.isdigit() else stmt.where(
+                TelegramUser.username.ilike("%" + query.lstrip("@") + "%"))
+        rows = (await session.scalars(stmt)).all()
+    lines = [f"{u.telegram_id} · @{u.username or 'no_username'} · VIP{u.vip_level} · agent={u.agent_status}" for u in rows]
+    await message.answer(("CUSTOMERS\n" + ("\n".join(lines) or "No customers found."))[:3900])
+
+
+@admin_dp.message(Command("customer"))
+async def admin_customer_detail(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2 or not parts[1].isdigit():
+        await message.answer("Format: /customer TELEGRAM_ID")
+        return
+    telegram_id = int(parts[1])
+    factory = get_session_factory()
+    async with factory() as session:
+        if await _authorized_admin(session, message.from_user.id, "users.read") is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        user = await session.get(TelegramUser, telegram_id)
+        if user is None:
+            await message.answer("Customer not found.")
+            return
+        orders = await session.scalar(select(func.count()).select_from(Order).where(Order.telegram_id == telegram_id)) or 0
+        referrals = await session.scalar(select(func.count()).select_from(Referral).where(Referral.referrer_telegram_id == telegram_id)) or 0
+        qualified = await session.scalar(select(func.count()).select_from(Referral).where(
+            Referral.referrer_telegram_id == telegram_id, Referral.status == "qualified")) or 0
+        points = await session.scalar(select(func.coalesce(func.sum(LoyaltyLedgerEntry.points_delta), 0)).where(
+            LoyaltyLedgerEntry.telegram_id == telegram_id, LoyaltyLedgerEntry.status == "posted")) or 0
+    await message.answer(
+        f"CUSTOMER {telegram_id}\nUsername: @{user.username or 'not set'}\n"
+        f"VIP: {user.vip_level} · expires {user.vip_expires_at.isoformat() if user.vip_expires_at else 'n/a'}\n"
+        f"Agent status: {user.agent_status}\nOrders: {orders}\nReferrals: {referrals} ({qualified} qualified)\n"
+        f"Posted loyalty points: {points}\nVIP and points are derived from qualified activity; manual overrides are disabled."
+    )
+
+
+@admin_dp.message(Command("agents"))
+async def admin_agents(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    factory = get_session_factory()
+    async with factory() as session:
+        if await _authorized_admin(session, message.from_user.id, "referrals.read") is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        rows = (await session.scalars(select(AgentApplication).order_by(desc(AgentApplication.created_at)).limit(30))).all()
+    lines = [f"{a.telegram_id} · {a.status.upper()} · {a.created_at.isoformat() if a.created_at else 'n/a'} · {(a.application_note or '')[:90]}" for a in rows]
+    await message.answer(("AGENT APPLICATIONS\n" + ("\n".join(lines) or "No agent applications."))[:3900])
+
+
+@admin_dp.message(Command("agent-review"))
+async def admin_agent_review(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) != 3 or not parts[1].isdigit() or parts[2].lower() not in {"approve", "reject"}:
+        await message.answer("Format: /agent-review TELEGRAM_ID approve|reject")
+        return
+    telegram_id, approved = int(parts[1]), parts[2].lower() == "approve"
+    factory = get_session_factory()
+    async with factory() as session, session.begin():
+        actor = await _authorized_admin(session, message.from_user.id, "referrals.manage")
+        if actor is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        application = await apply_agent_review(session, telegram_id=telegram_id, approved=approved)
+        if application is None:
+            await message.answer("Agent application or customer not found.")
+            return
+        session.add(AdminAuditLog(actor_id=actor.id, action_code="agent.application.reviewed",
+                                  resource_type="agent_application", resource_id=str(application.id),
+                                  event_metadata={"telegram_id": telegram_id, "decision": "approved" if approved else "rejected"}))
+    await message.answer(f"Agent application for {telegram_id}: {'APPROVED' if approved else 'REJECTED'}.")
+
+
+@admin_dp.message(Command("redemptions"))
+async def admin_redemptions(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    factory = get_session_factory()
+    async with factory() as session:
+        if await _authorized_admin(session, message.from_user.id, "referrals.read") is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        rows = (await session.scalars(select(RewardRedemption).order_by(desc(RewardRedemption.created_at)).limit(30))).all()
+    lines = [f"{r.id} · {r.status.upper()} · tg:{r.telegram_id} · {r.reward_type} · {r.points} pts · {r.amount_minor} {r.currency}" for r in rows]
+    await message.answer(("REWARD REDEMPTIONS\n" + ("\n".join(lines) or "No redemptions."))[:3900])
+
+
+@admin_dp.message(Command("redemption-review"))
+async def admin_redemption_review(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) != 3 or parts[2].lower() not in {"approve", "reject"}:
+        await message.answer("Format: /redemption-review REDEMPTION_UUID approve|reject")
+        return
+    try:
+        redemption_id = UUID(parts[1])
+    except ValueError:
+        await message.answer("Invalid redemption UUID.")
+        return
+    approved = parts[2].lower() == "approve"
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            actor = await _authorized_admin(session, message.from_user.id, "referrals.manage")
+            if actor is None:
+                await message.answer("Access denied or authentication required.")
+                return
+            redemption = await review_redemption(session, redemption_id=redemption_id, approved=approved)
+            if redemption is None:
+                await message.answer("Redemption not found.")
+                return
+            session.add(AdminAuditLog(actor_id=actor.id, action_code="loyalty.redemption.reviewed",
+                                      resource_type="reward_redemption", resource_id=str(redemption.id),
+                                      event_metadata={"decision": "approved" if approved else "rejected",
+                                                      "points": redemption.points}))
+    except ValueError as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(f"Redemption {redemption_id}: {'APPROVED' if approved else 'REJECTED'}.")
+
+
+@admin_dp.message(Command("reports"))
+async def admin_reports(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    factory = get_session_factory()
+    async with factory() as session:
+        if await _authorized_admin(session, message.from_user.id, "dashboard.read") is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        customers = await session.scalar(select(func.count()).select_from(TelegramUser)) or 0
+        products = await session.scalar(select(func.count()).select_from(Product)) or 0
+        suppliers = await session.scalar(select(func.count()).select_from(Supplier)) or 0
+        orders = await session.scalar(select(func.count()).select_from(Order)) or 0
+        pending_agents = await session.scalar(select(func.count()).select_from(AgentApplication).where(AgentApplication.status == "pending")) or 0
+        open_tickets = await session.scalar(select(func.count()).select_from(SupportTicket).where(SupportTicket.status.in_(("open", "in_progress", "waiting_customer")))) or 0
+        failed_notifications = await session.scalar(select(func.count()).select_from(NotificationDelivery).where(NotificationDelivery.status == "failed")) or 0
+        unknown_notifications = await session.scalar(select(func.count()).select_from(NotificationDelivery).where(NotificationDelivery.status == "unknown")) or 0
+        product_rows = (await session.execute(select(Product.status, func.count()).group_by(Product.status))).all()
+        order_rows = (await session.execute(select(Order.status, func.count()).group_by(Order.status))).all()
+        active_suppliers = await session.scalar(select(func.count()).select_from(Supplier).where(Supplier.active.is_(True))) or 0
+    ps = ", ".join(f"{status}:{count}" for status, count in product_rows) or "none"
+    os = ", ".join(f"{status}:{count}" for status, count in order_rows) or "none"
+    await message.answer(
+        "OPERATIONS REPORT\n"
+        f"Customers: {customers}\nProducts: {products} ({ps})\nSuppliers: {suppliers} ({active_suppliers} active)\n"
+        f"Orders: {orders} ({os})\nPending agent applications: {pending_agents}\nOpen support tickets: {open_tickets}\n"
+        f"Failed notifications: {failed_notifications}\nUnknown notification outcomes: {unknown_notifications}\n"
+        "Unknown notification outcomes are never retried automatically."
+    )
+
+
+@admin_dp.message(Command("finance-report"))
+async def admin_finance_report(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    factory = get_session_factory()
+    async with factory() as session:
+        if await _authorized_admin(session, message.from_user.id, "finance.read") is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        rows = (await session.execute(
+            select(LedgerEntry.currency, func.sum(LedgerEntry.debit_minor), func.sum(LedgerEntry.credit_minor))
+            .group_by(LedgerEntry.currency).order_by(LedgerEntry.currency)
+        )).all()
+        accounts = (await session.execute(select(LedgerAccount.account_code, LedgerAccount.account_name)
+                                          .order_by(LedgerAccount.account_code))).all()
+    if not rows:
+        await message.answer("FINANCE REPORT\nNo ledger entries. Revenue is not inferred from order totals.")
+        return
+    summary = "\n".join(
+        f"{currency}: debit {int(debit or 0)} minor · credit {int(credit or 0)} minor · "
+        f"balanced={int(debit or 0) == int(credit or 0)}"
+        for currency, debit, credit in rows
+    )
+    account_lines = "\n".join(f"{code}: {name}" for code, name in accounts[:20])
+    await message.answer(("DOUBLE-ENTRY LEDGER REPORT\n" + summary + "\n\nAccounts:\n" + account_lines)[:3900])
+
+
+@admin_dp.message(Command("notification"))
+async def admin_notification_detail(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2:
+        await message.answer("Format: /notification NOTIFICATION_UUID")
+        return
+    try:
+        notification_id = UUID(parts[1])
+    except ValueError:
+        await message.answer("Invalid notification UUID.")
+        return
+    factory = get_session_factory()
+    async with factory() as session:
+        if await _authorized_admin(session, message.from_user.id, "notifications.read") is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        item = await session.get(NotificationDelivery, notification_id)
+        if item is None:
+            await message.answer("Notification not found.")
+            return
+    await message.answer(
+        f"NOTIFICATION {item.id}\nStatus: {item.status}\nRecipient: {item.recipient_telegram_id}\n"
+        f"Attempts: {item.attempt_count}\nLast attempt: {item.last_attempt_at.isoformat() if item.last_attempt_at else 'n/a'}\n"
+        f"Sent: {item.sent_at.isoformat() if item.sent_at else 'n/a'}\nError: {item.error_code or 'none'}\n"
+        f"Message:\n{item.message[:1000]}"
+    )

@@ -1,3 +1,5 @@
+from sqlalchemy import CheckConstraint
+
 from app.core.models import Base, DigitalAsset, Order, Product, Supplier, SupplierOffer
 
 
@@ -49,3 +51,14 @@ def test_new_suppliers_default_to_inactive() -> None:
 def test_product_and_supplier_models_are_present() -> None:
     assert Product.__tablename__ == "products"
     assert Supplier.__tablename__ == "suppliers"
+
+
+def test_product_type_constraint_supports_the_global_catalog_taxonomy() -> None:
+    constraint = next(
+        item for item in Product.__table__.constraints
+        if isinstance(item, CheckConstraint) and item.name == "products_type_ck"
+    )
+    definition = str(constraint.sqltext)
+    assert "telegram_account" in definition
+    assert "mobile_topup" in definition
+    assert "binance_service" in definition
