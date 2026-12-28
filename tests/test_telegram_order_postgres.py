@@ -53,7 +53,6 @@ async def test_telegram_order_is_unpaid_and_idempotent(monkeypatch) -> None:
                     "pricing_source_offer_id": str(offer_id),
                     "pricing_verified_cost_reference": "test-offer-verification",
                     "pricing_review_reference": "test-pricing-review",
-                    "pricing_review_reference": "test-pricing-review",
                     "pricing_components_minor": {
                         "supplier_cost": 1000,
                         "shipping_cost": 0,
