@@ -348,7 +348,7 @@ async def create_telegram_order(callback: CallbackQuery) -> None:
         await callback.answer(tr(language, "order_conflict"), show_alert=True)
         return
     except TelegramCustomerSuspended:
-        await callback.answer("Account suspended. Contact support for a review.", show_alert=True)
+        await callback.answer(tr(language, "account_suspended"), show_alert=True)
         return
     except ValueError:
         await callback.answer("Invalid order request.", show_alert=True)
