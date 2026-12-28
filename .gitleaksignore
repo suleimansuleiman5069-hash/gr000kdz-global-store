@@ -1,0 +1,10 @@
+# Reviewed Gitleaks generic-api-key false positives from deterministic test fixtures in older commits.
+# Each fingerprint was traced to a test-only token/idempotency placeholder; no production credential was present.
+c78ec8a8fce7473d2c74abb3b24952f92f831236:tests/test_telegram_ui.py:generic-api-key:117
+2c2e28b8eeac3a996ca15c3d4c7b0520f5c6bc88:tests/test_telegram_ui.py:generic-api-key:117
+dadc8c9832d9c187c2c52554fdb3b7ea6d115d7b:tests/test_api.py:generic-api-key:66
+5721f4f0488b64e8a7a6c463ebad5bc6ffa6affc:tests/test_api.py:generic-api-key:66
+26622cf8cc6e43ae9ff5508f1863a859cda332d2:tests/test_ledger_postgres.py:generic-api-key:96
+d1dd7dc81e3ce833eb7b9781e9b766b4eec59ec0:tests/test_api.py:generic-api-key:55
+59225f2d0344e118b29bc6202384cd7b0e5afb8d:tests/test_api.py:generic-api-key:55
+887676fbf9d626c3b7a40629d83e3bfdae41b01a:tests/test_api.py:generic-api-key:13
