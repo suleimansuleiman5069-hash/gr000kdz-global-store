@@ -236,18 +236,6 @@ jobs:
             "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
             -v ON_ERROR_STOP=1 \
             -f supabase/tests/integration_provider_registry_rls_test.sql
-      - name: Apply Integration Config History SQL migration on isolated PostgreSQL
-        run: |
-          PGPASSWORD=postgres psql \
-            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
-            -v ON_ERROR_STOP=1 \
-            -f supabase/migrations/20261228190000_integration_config_history.sql
-      - name: Verify Integration Config History RLS and immutability
-        run: |
-          PGPASSWORD=postgres psql \
-            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
-            -v ON_ERROR_STOP=1 \
-            -f supabase/tests/integration_config_history_rls_test.sql
       - name: Apply Payment Ledger Accounts SQL migration on isolated PostgreSQL
         run: |
           PGPASSWORD=postgres psql \
@@ -260,6 +248,18 @@ jobs:
             "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
             -v ON_ERROR_STOP=1 \
             -f supabase/tests/payment_ledger_accounts_test.sql
+      - name: Apply Integration Config History SQL migration on isolated PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261228190000_integration_config_history.sql
+      - name: Verify Integration Config History RLS and immutability
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/integration_config_history_rls_test.sql
       - name: Extend integration registry for AI providers
         run: |
           PGPASSWORD=postgres psql \
