@@ -5,7 +5,9 @@
 - Zero-Trust: never trust client claims of payment or role.
 - Least Privilege: separate DB roles; service role only in backend.
 - Secrets only in platform secret managers / GitHub Secrets — never in git.
-- RLS enabled on core tables in Supabase; backend uses service credentials.
+- Production backend connections must authenticate as the dedicated `gr000kdz_app` role; production release preflight rejects owner, service-role, superuser, BYPASSRLS, inherited, or table-owning identities.
+- The current `gr000kdz_app` policies grant the trusted backend role table-wide access (`USING (true)` / `WITH CHECK (true)`). This is **not tenant isolation**. The role must remain server-side only; customer ownership and authorization must be enforced by backend handlers, and must never be exposed to browsers, Telegram clients, or untrusted integrations.
+- Never describe RLS as customer-level row isolation until ownership-aware policies and cross-customer isolation tests exist.
 - Payments remain disabled until provider is authorized and verified end-to-end.
 
 ## Financial controls

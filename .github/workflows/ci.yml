@@ -179,6 +179,12 @@ jobs:
             "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
             -v ON_ERROR_STOP=1 \
             -f supabase/migrations/20261226212000_digital_delivery_attempt_timestamp.sql
+      - name: Apply dedicated application-role preprovision migration on isolated PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261227143300_app_role_preprovision_no_login.sql
       - name: Provision ephemeral application login for isolated PostgreSQL tests
         shell: bash
         run: |
@@ -188,8 +194,8 @@ jobs:
             "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
             -v ON_ERROR_STOP=1 \
             -v app_password="$APP_ROLE_PASSWORD" <<'SQL'
-          CREATE ROLE gr000kdz_app
-            LOGIN PASSWORD :'app_password'
+          ALTER ROLE gr000kdz_app
+            WITH LOGIN PASSWORD :'app_password'
             NOSUPERUSER NOCREATEDB NOCREATEROLE
             NOINHERIT NOREPLICATION NOBYPASSRLS;
           SQL
