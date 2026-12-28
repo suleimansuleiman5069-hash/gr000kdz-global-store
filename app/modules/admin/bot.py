@@ -1774,9 +1774,9 @@ async def admin_support_ticket(message: Message) -> None:
         for item in messages
     ]
     response = (
-        f"Ticket: {ticket.id}\\nStatus: {ticket.status}\\nPriority: {ticket.priority}\\n"
-        f"Customer: {ticket.telegram_id}\\nSubject: {ticket.subject}\\n\\n"
-        + ("\\n".join(lines) if lines else "No messages.")
+        f"Ticket: {ticket.id}\nStatus: {ticket.status}\nPriority: {ticket.priority}\n"
+        f"Customer: {ticket.telegram_id}\nSubject: {ticket.subject}\n\n"
+        + ("\n".join(lines) if lines else "No messages.")
     )
     await message.answer(response[:3900])
 
@@ -2816,3 +2816,55 @@ async def admin_notification_detail(message: Message) -> None:
         f"Sent: {item.sent_at.isoformat() if item.sent_at else 'n/a'}\nError: {item.error_code or 'none'}\n"
         f"Message:\n{item.message[:1000]}"
     )
+
+
+@admin_dp.message(Command("admin-help"))
+async def admin_help(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    factory = get_session_factory()
+    async with factory() as session:
+        actor = await _authorized_admin(session, message.from_user.id, "dashboard.read")
+        if actor is None:
+            await message.answer("Authentication required.")
+            return
+        groups = []
+        if await has_admin_permission(session, actor.id, "products.read"):
+            groups.append(
+                "CATALOG\n/products [status]\n/product-create SKU TYPE PRICE_MINOR TITLE\n"
+                "/product-update SKU FIELD VALUE\n/product-publish SKU\n/product-archive SKU"
+            )
+        if await has_admin_permission(session, actor.id, "suppliers.read"):
+            groups.append(
+                "SUPPLIERS\n/suppliers\n/supplier-offers [CODE]\n"
+                "/supplier-create CODE NAME TERMS_REFERENCE\n/supplier-activate CODE\n"
+                "/supplier-deactivate CODE REASON\n"
+                "/supplier-offer-create CODE SKU OFFER_CODE COST_MINOR\n"
+                "/supplier-offer-verify OFFER_UUID EVIDENCE_REFERENCE\n"
+                "/supplier-offer-disable OFFER_UUID REASON"
+            )
+        if await has_admin_permission(session, actor.id, "orders.read"):
+            groups.append(
+                "ORDERS\n/orders [STATUS]\n/order ORDER_UUID\n/order-review ORDER_UUID NOTE\n"
+                "/order-fail ORDER_UUID REASON"
+            )
+        if await has_admin_permission(session, actor.id, "users.read"):
+            groups.append("CUSTOMERS\n/customers [TELEGRAM_ID_OR_USERNAME]\n/customer TELEGRAM_ID")
+        if await has_admin_permission(session, actor.id, "referrals.read"):
+            groups.append(
+                "AGENTS & REWARDS\n/agents\n/agent-review TELEGRAM_ID approve|reject\n"
+                "/redemptions\n/redemption-review REDEMPTION_UUID approve|reject"
+            )
+        if await has_admin_permission(session, actor.id, "dashboard.read"):
+            groups.append("REPORTS\n/reports")
+        if await has_admin_permission(session, actor.id, "finance.read"):
+            groups.append("FINANCE\n/finance-report")
+        if await has_admin_permission(session, actor.id, "notifications.read"):
+            groups.append("NOTIFICATIONS\n/notifications [status]\n/notification UUID")
+        if await has_admin_permission(session, actor.id, "support.read"):
+            groups.append(
+                "SUPPORT\n/support-queue\n/support-ticket UUID\n/support-reply UUID MESSAGE\n"
+                "/support-close UUID\n/support-assign UUID ADMIN_TELEGRAM_ID\n"
+                "/support-priority UUID low|normal|high|urgent"
+            )
+    await message.answer(("GR000KdZ ADMIN COMMANDS\n\n" + "\n\n".join(groups))[:3900])
