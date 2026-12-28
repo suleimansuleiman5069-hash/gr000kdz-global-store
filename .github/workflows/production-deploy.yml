@@ -21,6 +21,8 @@ jobs:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHANNEL_USERNAME: ${{ secrets.TELEGRAM_CHANNEL_USERNAME }}
+      CHANNEL_PUBLISHING_ENABLED: ${{ vars.CHANNEL_PUBLISHING_ENABLED || 'false' }}
       TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
       ADMIN_TELEGRAM_BOT_TOKEN: ${{ secrets.ADMIN_TELEGRAM_BOT_TOKEN }}
       ADMIN_TELEGRAM_WEBHOOK_SECRET: ${{ secrets.ADMIN_TELEGRAM_WEBHOOK_SECRET }}
@@ -67,8 +69,15 @@ jobs:
         run: |
           set -euo pipefail
           required=(CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID DATABASE_URL ADMIN_API_KEY)
-          if [[ "$TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
+          if [[ "$TELEGRAM_WEBHOOK_ENABLED" == "true" || "$CHANNEL_PUBLISHING_ENABLED" == "true" ]]; then
             required+=(TELEGRAM_BOT_TOKEN)
+          fi
+          if [[ "$CHANNEL_PUBLISHING_ENABLED" == "true" ]]; then
+            required+=(TELEGRAM_CHANNEL_USERNAME)
+            if [[ "$ADMIN_TELEGRAM_WEBHOOK_ENABLED" != "true" ]]; then
+              echo "Channel publishing requires the authenticated Admin Telegram webhook."
+              exit 1
+            fi
           fi
           if [[ "$ADMIN_TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
             required+=(ADMIN_TELEGRAM_BOT_TOKEN ADMIN_MFA_ENCRYPTION_KEY PROVIDER_SECRET_ENCRYPTION_KEY ADMIN_BOOTSTRAP_TOKEN PRODUCTION_API_BASE_URL)
@@ -128,6 +137,11 @@ jobs:
             [[ "$PRODUCTION_API_BASE_URL" =~ ^https://[^/]+/?$ ]]
           fi
           [[ "$PAYMENTS_ENABLED" == "true" || "$PAYMENTS_ENABLED" == "false" ]]
+          [[ "$CHANNEL_PUBLISHING_ENABLED" == "true" || "$CHANNEL_PUBLISHING_ENABLED" == "false" ]]
+          if [[ "$CHANNEL_PUBLISHING_ENABLED" == "true" && ! "$TELEGRAM_CHANNEL_USERNAME" =~ ^@[A-Za-z0-9_]{5,32}$ ]]; then
+            echo "TELEGRAM_CHANNEL_USERNAME must be a public Telegram channel username."
+            exit 1
+          fi
           echo "Production configuration validated without displaying secret values."
           echo "deploy_ready=true" >> "$GITHUB_OUTPUT"
       - name: Type-check Cloudflare Worker
@@ -163,9 +177,15 @@ jobs:
           put_secret DATABASE_URL "$DATABASE_URL"
           put_secret ADMIN_API_KEY "$ADMIN_API_KEY"
           put_secret PAYMENTS_ENABLED "$PAYMENTS_ENABLED"
-          if [[ "$TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
+          if [[ "$TELEGRAM_WEBHOOK_ENABLED" == "true" || "$CHANNEL_PUBLISHING_ENABLED" == "true" ]]; then
             put_secret TELEGRAM_BOT_TOKEN "$TELEGRAM_BOT_TOKEN"
+          fi
+          if [[ "$TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
             put_secret TELEGRAM_WEBHOOK_SECRET "$TELEGRAM_WEBHOOK_SECRET"
+          fi
+          put_secret CHANNEL_PUBLISHING_ENABLED "$CHANNEL_PUBLISHING_ENABLED"
+          if [[ "$CHANNEL_PUBLISHING_ENABLED" == "true" ]]; then
+            put_secret TELEGRAM_CHANNEL_USERNAME "$TELEGRAM_CHANNEL_USERNAME"
           fi
           # Publish the activation gate last so credentials exist before the API starts webhook mode.
           put_secret TELEGRAM_WEBHOOK_ENABLED "$TELEGRAM_WEBHOOK_ENABLED"
@@ -176,8 +196,10 @@ jobs:
             put_secret ADMIN_BOOTSTRAP_TOKEN "$ADMIN_BOOTSTRAP_TOKEN"
           fi
           put_secret ADMIN_TELEGRAM_WEBHOOK_ENABLED "$ADMIN_TELEGRAM_WEBHOOK_ENABLED"
-          if [[ "$ADMIN_TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
+          if [[ "$ADMIN_TELEGRAM_WEBHOOK_ENABLED" == "true" || "$CHANNEL_PUBLISHING_ENABLED" == "true" ]]; then
             put_secret PROVIDER_SECRET_ENCRYPTION_KEY "$PROVIDER_SECRET_ENCRYPTION_KEY"
+          fi
+          if [[ "$ADMIN_TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
             put_secret PUBLIC_API_BASE_URL "$PUBLIC_API_BASE_URL"
           fi
           if [[ -n "$PAYMENT_SUCCESS_URL" ]]; then put_secret PAYMENT_SUCCESS_URL "$PAYMENT_SUCCESS_URL"; fi

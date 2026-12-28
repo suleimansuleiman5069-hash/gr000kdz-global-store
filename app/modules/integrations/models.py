@@ -25,7 +25,7 @@ class IntegrationProvider(Base):
     __tablename__ = "integration_providers"
     __table_args__ = (
         UniqueConstraint("provider_code", "environment", name="uq_integration_provider_environment"),
-        CheckConstraint("category IN ('payment','supplier')", name="integration_provider_category_ck"),
+        CheckConstraint("category IN ('payment','supplier','ai')", name="integration_provider_category_ck"),
         CheckConstraint("environment IN ('sandbox','production')", name="integration_provider_environment_ck"),
         CheckConstraint("status IN ('draft','tested','active','disabled')", name="integration_provider_status_ck"),
         Index("ix_integration_providers_category_status", "category", "status"),

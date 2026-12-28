@@ -236,18 +236,6 @@ jobs:
             "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
             -v ON_ERROR_STOP=1 \
             -f supabase/tests/integration_provider_registry_rls_test.sql
-      - name: Apply Integration Config History SQL migration on isolated PostgreSQL
-        run: |
-          PGPASSWORD=postgres psql \
-            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
-            -v ON_ERROR_STOP=1 \
-            -f supabase/migrations/20261228190000_integration_config_history.sql
-      - name: Verify Integration Config History RLS and immutability
-        run: |
-          PGPASSWORD=postgres psql \
-            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
-            -v ON_ERROR_STOP=1 \
-            -f supabase/tests/integration_config_history_rls_test.sql
       - name: Apply Payment Ledger Accounts SQL migration on isolated PostgreSQL
         run: |
           PGPASSWORD=postgres psql \
@@ -260,6 +248,42 @@ jobs:
             "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
             -v ON_ERROR_STOP=1 \
             -f supabase/tests/payment_ledger_accounts_test.sql
+      - name: Apply Integration Config History SQL migration on isolated PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261228190000_integration_config_history.sql
+      - name: Verify Integration Config History RLS and immutability
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/integration_config_history_rls_test.sql
+      - name: Extend integration registry for AI providers
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261228200000_ai_provider_registry.sql
+      - name: Verify AI provider registry constraint
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/ai_provider_registry_test.sql
+      - name: Apply marketing content draft SQL migration on isolated PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261228210000_marketing_content_drafts.sql
+      - name: Verify marketing content draft RLS
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/marketing_content_drafts_rls_test.sql
       - name: Verify dedicated application role grants on isolated PostgreSQL
         run: |
           PGPASSWORD=postgres psql \

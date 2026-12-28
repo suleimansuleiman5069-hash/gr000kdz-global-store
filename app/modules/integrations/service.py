@@ -36,7 +36,21 @@ NOWPAYMENTS_CONFIG_KEYS = {
 }
 SUPPORTED_ADAPTERS = {
     ("payment", "nowpayments"): "NOWPayments payment adapter",
+    ("ai", "openai_compatible"): "OpenAI-compatible text generation adapter",
 }
+AI_CONFIG_KEYS = {"api_base_url", "model"}
+AI_ALLOWED_HOSTS = {
+    "api.openai.com",
+    "api.groq.com",
+    "api.deepseek.com",
+    "openrouter.ai",
+    "api.mistral.ai",
+    "api.together.xyz",
+    "api.fireworks.ai",
+    "api.cerebras.ai",
+    "api.perplexity.ai",
+}
+
 
 
 def _vault() -> Fernet:
@@ -78,6 +92,17 @@ def _validate_https_url(value: str, *, allowed_hosts: set[str] | None = None) ->
 
 
 def _validate_provider_config(adapter_code: str, environment: str, config: dict) -> dict:
+    if adapter_code == "openai_compatible":
+        if not isinstance(config, dict) or set(config) - AI_CONFIG_KEYS:
+            raise ProviderError("Unsupported AI provider configuration key.")
+        result = dict(config)
+        api_base = result.get("api_base_url", "https://api.openai.com/v1")
+        result["api_base_url"] = _validate_https_url(api_base, allowed_hosts=AI_ALLOWED_HOSTS)
+        model = result.get("model", "gpt-4.1-mini")
+        if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9._:/-]{1,128}", model) or ".." in model or model.startswith("/"):
+            raise ProviderError("AI model identifier is invalid.")
+        result["model"] = model
+        return result
     if adapter_code != "nowpayments":
         raise ProviderError("No tested adapter is registered for this provider.")
     if not isinstance(config, dict) or set(config) - NOWPAYMENTS_CONFIG_KEYS:
@@ -179,9 +204,12 @@ async def create_provider(
         )
     ):
         raise ProviderError("Provider already exists in this environment.")
-    provider_config = _validate_provider_config(
-        adapter_code, environment, {"api_base_url": NOWPAYMENTS_URLS[environment]}
+    initial_config = (
+        {"api_base_url": "https://api.openai.com/v1", "model": "gpt-4.1-mini"}
+        if adapter_code == "openai_compatible"
+        else {"api_base_url": NOWPAYMENTS_URLS[environment]}
     )
+    provider_config = _validate_provider_config(adapter_code, environment, initial_config)
     record = IntegrationProvider(
         provider_code=code,
         display_name=display_name.strip()[:128],
@@ -260,8 +288,13 @@ async def upsert_provider_secret(
     )
     if provider is None:
         raise ProviderError("Provider was not found.")
-    if provider.adapter_code == "nowpayments" and secret_name not in {"API_KEY", "IPN_SECRET"}:
-        raise ProviderError("NOWPayments accepts API_KEY and IPN_SECRET secrets only.")
+    allowed_secret_names = (
+        {"API_KEY", "IPN_SECRET"}
+        if provider.adapter_code == "nowpayments"
+        else {"API_KEY"} if provider.adapter_code == "openai_compatible" else set()
+    )
+    if secret_name not in allowed_secret_names:
+        raise ProviderError("This adapter does not accept the requested secret name.")
     ciphertext = encrypt_provider_secret(secret_value)
     record = await session.scalar(
         select(IntegrationSecret).where(
@@ -333,7 +366,7 @@ async def test_provider_connection(
     )
     if provider is None:
         raise ProviderError("Provider was not found.")
-    if provider.adapter_code != "nowpayments":
+    if provider.adapter_code not in {"nowpayments", "openai_compatible"}:
         raise ProviderError("No connection test is registered for this adapter.")
     secrets_rows = list((await session.scalars(
         select(IntegrationSecret).where(IntegrationSecret.provider_id == provider.id)
@@ -344,7 +377,40 @@ async def test_provider_connection(
     passed = False
     details: dict = {"adapter": provider.adapter_code, "environment": environment}
     config_hash = _config_hash(provider, secrets_rows)
-    if not api_key_row or not ipn_secret_row:
+    if not api_key_row:
+        details["reason"] = "required_credentials_missing"
+    elif provider.adapter_code == "openai_compatible":
+        api_key = decrypt_provider_secret(api_key_row.ciphertext)
+        validated_config = _validate_provider_config(provider.adapter_code, environment, provider.config)
+        try:
+            async with httpx.AsyncClient(timeout=12.0) as client:
+                response = await client.get(
+                    f"{validated_config['api_base_url']}/models",
+                    headers={"Authorization": f"Bearer {api_key}"},
+                )
+                response.raise_for_status()
+                payload = response.json()
+                models = payload.get("data") if isinstance(payload, dict) else None
+                if not isinstance(models, list) or not models:
+                    raise ProviderError("AI provider returned an empty or invalid models response.")
+                available_models = {
+                    item.get("id")
+                    for item in models
+                    if isinstance(item, dict) and isinstance(item.get("id"), str)
+                }
+                if validated_config["model"] not in available_models:
+                    raise ProviderError("The configured AI model is not available to this API key.")
+                details.update({
+                    "models_endpoint": "passed",
+                    "model_count": len(available_models),
+                    "configured_model": validated_config["model"],
+                    "configured_model_available": True,
+                    "credentials_present": True,
+                })
+                passed = True
+        except (httpx.HTTPError, ValueError, TypeError, ProviderError):
+            details["reason"] = "provider_connection_or_response_failed"
+    elif not ipn_secret_row:
         details["reason"] = "required_credentials_missing"
     elif not provider.config.get("ipn_callback_url"):
         details["reason"] = "https_ipn_callback_url_missing"
@@ -396,7 +462,12 @@ async def test_provider_connection(
             details["reason"] = "provider_connection_or_response_failed"
     run = IntegrationTestRun(
         provider_id=provider.id,
-        test_code="nowpayments.sandbox_invoice" if environment == "sandbox" else "nowpayments.production_read_only",
+        test_code=(
+            "openai_compatible.models_read_only"
+            if provider.adapter_code == "openai_compatible"
+            else "nowpayments.sandbox_invoice" if environment == "sandbox"
+            else "nowpayments.production_read_only"
+        ),
         status="passed" if passed else "failed",
         config_hash=config_hash,
         details=details,
@@ -435,7 +506,11 @@ async def activate_provider(
     )
     if latest_test is None or latest_test.config_hash != _config_hash(provider, secrets_rows):
         raise ProviderError("Provider configuration or credentials changed after the last successful test.")
-    if provider.adapter_code == "nowpayments":
+    if provider.adapter_code == "openai_compatible":
+        if "API_KEY" not in {row.secret_name for row in secrets_rows}:
+            raise ProviderError("API_KEY must be configured for the AI provider.")
+        _validate_provider_config(provider.adapter_code, provider.environment, provider.config)
+    elif provider.adapter_code == "nowpayments":
         required = {"API_KEY", "IPN_SECRET"}
         if not required.issubset({row.secret_name for row in secrets_rows}):
             raise ProviderError("API_KEY and IPN_SECRET must both be configured.")

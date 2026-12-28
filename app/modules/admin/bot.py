@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
-from aiogram import Dispatcher, F
+from aiogram import Bot, Dispatcher, F
 from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command, CommandStart
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
@@ -68,6 +69,8 @@ from app.modules.integrations.service import (
     update_provider_config,
     upsert_provider_secret,
 )
+from app.modules.marketing.models import MarketingContentDraft
+from app.modules.marketing.service import MarketingError, content_digest, create_ai_channel_draft
 from app.modules.promotions.models import PromoCampaign, PromoCode
 from app.modules.promotions.service import (
     PromoCodeError,
@@ -732,6 +735,273 @@ async def admin_set_permission(message: Message) -> None:
 
 
 
+@admin_dp.message(Command("ai-draft"))
+async def admin_ai_channel_draft(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2:
+        await message.answer("Format: /ai-draft Describe the exact product/service facts to include.")
+        return
+    if not settings.telegram_channel_username:
+        await message.answer("TELEGRAM_CHANNEL_USERNAME is not configured; no draft was created.")
+        return
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            user = await _authorized_admin(session, message.from_user.id, "system.configure")
+            if user is None:
+                raise MarketingError("Access denied or authentication required.")
+            draft = await create_ai_channel_draft(
+                session,
+                brief=parts[1],
+                channel_username=settings.telegram_channel_username,
+                created_by=user,
+            )
+    except MarketingError as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(
+        f"AI draft created: {draft.id}\n"
+        f"Status: DRAFT — not published.\n\n{draft.content[:2800]}"
+    )
+
+
+@admin_dp.message(Command("channel-drafts"))
+async def admin_channel_drafts(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    factory = get_session_factory()
+    async with factory() as session:
+        user = await _authorized_admin(session, message.from_user.id, "system.read")
+        if user is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        drafts = (await session.scalars(
+            select(MarketingContentDraft)
+            .order_by(desc(MarketingContentDraft.created_at))
+            .limit(10)
+        )).all()
+    if not drafts:
+        await message.answer("No channel content drafts.")
+        return
+    lines = [
+        f"{item.id} · {item.status.upper()} · {item.channel_username} · {item.created_at:%Y-%m-%d %H:%M UTC}"
+        for item in drafts
+    ]
+    await message.answer("LATEST CHANNEL DRAFTS\n" + "\n".join(lines))
+
+
+@admin_dp.message(Command("channel-edit"))
+async def admin_channel_edit(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) != 3:
+        await message.answer("Format: /channel-edit DRAFT_UUID REVISED_CONTENT")
+        return
+    try:
+        draft_id = UUID(parts[1])
+    except ValueError:
+        await message.answer("Invalid draft ID.")
+        return
+    revised = parts[2].strip()
+    if not 1 <= len(revised) <= 3500:
+        await message.answer("Revised content must contain 1–3500 characters.")
+        return
+    factory = get_session_factory()
+    async with factory() as session, session.begin():
+        user = await _authorized_admin(session, message.from_user.id, "system.configure")
+        draft = await session.scalar(
+            select(MarketingContentDraft)
+            .where(MarketingContentDraft.id == draft_id)
+            .with_for_update()
+        )
+        if user is None or draft is None or draft.status != "draft":
+            await message.answer("Access denied or draft is not editable.")
+            return
+        draft.content = revised
+        draft.content_hash = content_digest(revised)
+        session.add(AdminAuditLog(
+            actor_id=user.id,
+            action_code="marketing.content.edited",
+            resource_type="marketing_content_draft",
+            resource_id=str(draft.id),
+            event_metadata={"content_hash": draft.content_hash},
+        ))
+    await message.answer("Draft updated. Any earlier approval request must not be reused; request approval again.")
+
+
+@admin_dp.message(Command("channel-approve"))
+async def admin_channel_approve(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2:
+        await message.answer("Format: /channel-approve DRAFT_UUID")
+        return
+    try:
+        draft_id = UUID(parts[1])
+    except ValueError:
+        await message.answer("Invalid draft ID.")
+        return
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            user = await _authorized_admin(session, message.from_user.id, "system.configure")
+            draft = await session.scalar(
+                select(MarketingContentDraft)
+                .where(MarketingContentDraft.id == draft_id)
+                .with_for_update()
+            )
+            if user is None or draft is None or draft.status != "draft":
+                raise ApprovalError("Access denied or draft is not awaiting approval.")
+            request = await create_approval_request(
+                session,
+                requester=user,
+                action_code="channel.approve",
+                resource_type="marketing_content_draft",
+                resource_id=str(draft.id),
+                payload={
+                    "draft_id": str(draft.id),
+                    "content_hash": draft.content_hash,
+                    "channel_username": draft.channel_username,
+                },
+            )
+    except ApprovalError as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(
+        f"Two-person approval requested. Request ID: <code>{request.id}</code>. "
+        "The requester cannot approve their own request.",
+        parse_mode="HTML",
+    )
+
+
+@admin_dp.message(Command("channel-publish"))
+async def admin_channel_publish(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2:
+        await message.answer("Format: /channel-publish DRAFT_UUID")
+        return
+    try:
+        draft_id = UUID(parts[1])
+    except ValueError:
+        await message.answer("Invalid draft ID.")
+        return
+    if not settings.channel_publishing_enabled:
+        await message.answer("Channel publishing is disabled by the production feature gate.")
+        return
+    channel = settings.telegram_channel_username or ""
+    if (
+        not settings.telegram_bot_token
+        or not re.fullmatch(r"@[A-Za-z0-9_]{5,32}", channel)
+    ):
+        await message.answer("Channel publishing credentials or destination are not configured.")
+        return
+
+    factory = get_session_factory()
+    async with factory() as session, session.begin():
+        user = await _authorized_admin(session, message.from_user.id, "system.configure")
+        draft = await session.scalar(
+            select(MarketingContentDraft)
+            .where(MarketingContentDraft.id == draft_id)
+            .with_for_update()
+        )
+        if user is None or draft is None:
+            await message.answer("Access denied or draft not found.")
+            return
+        if draft.status != "approved":
+            await message.answer("The draft must pass two-person approval before publishing.")
+            return
+        if draft.channel_username != channel:
+            await message.answer("Saved draft destination differs from the configured official channel.")
+            return
+        if content_digest(draft.content) != draft.content_hash:
+            await message.answer("Draft content integrity check failed; publication is blocked.")
+            return
+        publisher_id = user.id
+        draft.status = "publishing"
+        draft.publish_attempted_at = datetime.now(UTC)
+        content = draft.content
+        session.add(AdminAuditLog(
+            actor_id=user.id,
+            action_code="marketing.content.publish_started",
+            resource_type="marketing_content_draft",
+            resource_id=str(draft.id),
+            event_metadata={"channel_username": channel, "content_hash": draft.content_hash},
+        ))
+
+    bot = None
+    try:
+        bot = Bot(token=settings.telegram_bot_token)
+        sent = await bot.send_message(
+            chat_id=channel,
+            text=content,
+            disable_web_page_preview=True,
+        )
+    except (TelegramAPIError, TimeoutError, OSError, ValueError) as exc:
+        logger.error(
+            "Telegram channel publish outcome unknown for draft %s (%s)",
+            draft_id,
+            type(exc).__name__,
+        )
+        async with factory() as session, session.begin():
+            draft = await session.scalar(
+                select(MarketingContentDraft)
+                .where(MarketingContentDraft.id == draft_id)
+                .with_for_update()
+            )
+            if draft is not None and draft.status == "publishing":
+                draft.status = "publish_unknown"
+                draft.publish_error_code = type(exc).__name__[:64]
+                session.add(AdminAuditLog(
+                    actor_id=publisher_id,
+                    action_code="marketing.content.publish_unknown",
+                    resource_type="marketing_content_draft",
+                    resource_id=str(draft.id),
+                    event_metadata={"error_type": type(exc).__name__},
+                ))
+        await message.answer(
+            "Telegram did not return a definitive result. Draft marked PUBLISH_UNKNOWN; "
+            "automatic retry is blocked. Check the channel before recovery."
+        )
+        return
+    finally:
+        if bot is not None:
+            await bot.session.close()
+
+    async with factory() as session, session.begin():
+        draft = await session.scalar(
+            select(MarketingContentDraft)
+            .where(MarketingContentDraft.id == draft_id)
+            .with_for_update()
+        )
+        if draft is None or draft.status != "publishing":
+            await message.answer("Telegram sent the message, but the draft state requires manual reconciliation.")
+            return
+        draft.status = "published"
+        draft.telegram_message_id = sent.message_id
+        draft.published_at = datetime.now(UTC)
+        session.add(AdminAuditLog(
+            actor_id=publisher_id,
+            action_code="marketing.content.published",
+            resource_type="marketing_content_draft",
+            resource_id=str(draft.id),
+            event_metadata={
+                "channel_username": channel,
+                "telegram_message_id": sent.message_id,
+                "content_hash": draft.content_hash,
+            },
+        ))
+    await message.answer(
+        f"Published successfully to {channel}. Message ID: {sent.message_id}. "
+        f"https://t.me/{channel.lstrip('@')}/{sent.message_id}"
+    )
+
+
 ADMIN_SECTIONS = (
     ("dashboard", "Dashboard", "dashboard.read"),
     ("users", "Customers", "users.read"),
@@ -748,6 +1018,8 @@ ADMIN_SECTIONS = (
     ("security", "Security", "security.read"),
     ("audit", "Audit Logs", "security.read"),
     ("integrations", "Provider Integrations", "system.read"),
+    ("ai", "AI Content & Providers", "system.read"),
+    ("channel", "Official Channel Publishing", "system.read"),
     ("config", "Configuration", "system.read"),
     ("health", "System Health", "system.read"),
     ("notifications", "Notifications", "system.read"),
@@ -942,6 +1214,55 @@ async def admin_panel_section(callback: CallbackQuery) -> None:
         elif section_key == "health":
             ready = await database_schema_is_ready()
             body = f"Database schema readiness: {'READY' if ready else 'NOT READY'}\nAdmin webhook: {'configured' if settings.admin_telegram_bot_token and settings.admin_telegram_webhook_secret else 'not configured'}"
+        elif section_key == "ai":
+            ai_providers = (await session.scalars(
+                select(IntegrationProvider)
+                .where(IntegrationProvider.category == "ai")
+                .order_by(IntegrationProvider.provider_code, IntegrationProvider.environment)
+            )).all()
+            if ai_providers:
+                lines = []
+                for item in ai_providers:
+                    latest = await session.scalar(
+                        select(IntegrationTestRun)
+                        .where(IntegrationTestRun.provider_id == item.id)
+                        .order_by(desc(IntegrationTestRun.created_at))
+                        .limit(1)
+                    )
+                    lines.append(
+                        f"{item.provider_code}/{item.environment}: {item.status}; "
+                        f"model={item.config.get('model', 'unset')}; "
+                        f"API key={'stored' if latest and latest.status == 'passed' else 'not verified'}"
+                    )
+                provider_summary = "\n".join(lines)
+            else:
+                provider_summary = "No AI providers configured."
+            body = (
+                "AI CONTENT PROVIDERS\n" + provider_summary
+                + "\n\nSecure setup (Super Admin / system.configure):"
+                + "\n1. /provider-add openai ai openai_compatible production"
+                + '\n2. /provider-config openai production {"api_base_url":"https://api.openai.com/v1","model":"gpt-4.1-mini"}'
+                + "\n3. /provider-secret openai production API_KEY YOUR_KEY"
+                + "\n4. /provider-test openai production"
+                + "\n5. /provider-activate openai production (two-person approval)"
+                + "\nThe key is encrypted at rest and never displayed."
+                + "\nUse /ai-draft BRIEF to create a review-only draft, then /channel-drafts to inspect it."
+            )
+        elif section_key == "channel":
+            rows = (await session.execute(
+                select(MarketingContentDraft.status, func.count())
+                .group_by(MarketingContentDraft.status)
+            )).all()
+            counts = "\n".join(f"{status}: {count}" for status, count in rows) or "No channel drafts."
+            body = (
+                f"Official channel: {settings.telegram_channel_username or 'not configured'}\n"
+                f"Publishing gate: {'ENABLED' if settings.channel_publishing_enabled else 'DISABLED'}\n"
+                f"Drafts by state:\n{counts}\n\n"
+                "Workflow: /ai-draft BRIEF → /channel-drafts → /channel-approve DRAFT_UUID "
+                "→ two independent approvals → /approval-execute REQUEST_UUID "
+                "→ /channel-publish DRAFT_UUID.\n"
+                "Publishing is manual, never automatic. Unknown outcomes are not retried automatically."
+            )
         elif section_key == "notifications":
             body = "Notification engine configuration and delivery monitoring are not yet connected to this panel."
         elif section_key == "support":
@@ -958,7 +1279,11 @@ async def admin_panel_section(callback: CallbackQuery) -> None:
 
 
 def _provider_permission(category: str) -> str:
-    return "payments.configure" if category == "payment" else "suppliers.manage"
+    if category == "payment":
+        return "payments.configure"
+    if category == "ai":
+        return "system.configure"
+    return "suppliers.manage"
 
 
 @admin_dp.message(Command("providers"))
@@ -994,7 +1319,7 @@ async def admin_provider_add(message: Message) -> None:
         return
     parts = (message.text or "").split(maxsplit=4)
     if len(parts) != 5:
-        await message.answer("Format: /provider-add CODE payment|supplier ADAPTER sandbox|production")
+        await message.answer("Format: /provider-add CODE payment|supplier|ai ADAPTER sandbox|production")
         return
     _, code, category, adapter_code, environment = parts
     permission = _provider_permission(category)
@@ -1018,7 +1343,11 @@ async def admin_provider_add(message: Message) -> None:
         return
     await message.answer(
         f"Provider {provider.provider_code} ({environment}) created as DRAFT. "
-        "Add API_KEY and IPN_SECRET with /provider-secret; the HTTPS callback is derived from PUBLIC_API_BASE_URL. Then run /provider-test."
+        + (
+            "Store API_KEY with /provider-secret, then run /provider-test. AI provider activation requires two-person approval."
+            if category == "ai"
+            else "Add API_KEY and IPN_SECRET with /provider-secret; the HTTPS callback is derived from PUBLIC_API_BASE_URL. Then run /provider-test."
+        )
     )
 
 
@@ -1082,7 +1411,7 @@ async def admin_provider_secret(message: Message) -> None:
         await message.answer("Credential message could not be deleted. No secret was stored; retry securely.")
         return
     if len(parts) != 5:
-        await message.answer("Format: /provider-secret CODE sandbox|production API_KEY|IPN_SECRET VALUE")
+        await message.answer("Format: /provider-secret CODE sandbox|production API_KEY|IPN_SECRET VALUE (AI adapters accept API_KEY only)")
         return
     _, code, environment, secret_name, secret_value = parts
     factory = get_session_factory()

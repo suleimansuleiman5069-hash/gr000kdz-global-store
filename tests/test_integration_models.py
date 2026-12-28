@@ -20,3 +20,4 @@ def test_secret_table_stores_ciphertext_not_plaintext_value():
     assert "ciphertext" in columns
     assert "secret_value" not in columns
     assert {"created_by", "updated_by", "ciphertext"}.issubset(columns)
+    assert "ai" in str(IntegrationProvider.__table__.constraints)
