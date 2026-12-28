@@ -11,6 +11,20 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.core.database import get_session_factory
 from app.core.models import Order, TelegramUser
+from app.modules.loyalty.service import (
+    ensure_referral_code,
+    loyalty_summary,
+    register_referral,
+    request_redemption,
+    submit_agent_application,
+)
+from app.modules.orders.telegram_service import (
+    TelegramOrderConflict,
+    TelegramProductUnavailable,
+    create_telegram_unpaid_order,
+    get_telegram_order_detail,
+)
+from app.modules.payments.service import create_invoice_for_order
 from app.modules.products.service import (
     PRODUCT_TYPES,
     customer_product_type,
@@ -19,21 +33,7 @@ from app.modules.products.service import (
     list_customer_products,
     normalize_country_code,
 )
-from app.modules.orders.telegram_service import (
-    TelegramOrderConflict,
-    TelegramProductUnavailable,
-    create_telegram_unpaid_order,
-    get_telegram_order_detail,
-)
-from app.modules.loyalty.service import (
-    ensure_referral_code,
-    loyalty_summary,
-    register_referral,
-    request_redemption,
-    submit_agent_application,
-)
 from app.modules.users.service import upsert_telegram_user
-from app.modules.payments.service import create_invoice_for_order
 from app.telegram_ui import (
     PAGE_SIZE,
     account_profile_text,
@@ -43,19 +43,19 @@ from app.telegram_ui import (
     clamp_page,
     country_keyboard,
     format_minor_units,
+    invoice_link_keyboard,
     language_for,
     main_menu_keyboard,
-    product_detail_keyboard,
-    product_detail_text,
-    product_list_keyboard,
-    order_history_text,
-    order_history_keyboard,
     order_created_keyboard,
     order_detail_keyboard,
     order_detail_text,
-    rewards_text,
+    order_history_keyboard,
+    order_history_text,
+    product_detail_keyboard,
+    product_detail_text,
+    product_list_keyboard,
     rewards_keyboard,
-    invoice_link_keyboard,
+    rewards_text,
     tr,
 )
 
