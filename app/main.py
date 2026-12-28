@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import database_is_ready, database_schema_is_ready, get_session
 from app.modules.accounting.router import router as accounting_router
+from app.modules.admin.router import router as admin_telegram_router
 from app.modules.analytics.router import router as analytics_router
 from app.modules.countries.router import router as countries_router
 from app.modules.coverage.router import router as coverage_router
@@ -66,6 +67,6 @@ async def catalog_root(
 for router in (
     users_router, products_router, countries_router, coverage_router,
     pricing_router, orders_router, payments_router, shipping_router, accounting_router, loyalty_router, telegram_router, digital_delivery_router,
-    analytics_router, digital_factory_router,
+    analytics_router, digital_factory_router, admin_telegram_router,
 ):
     app.include_router(router)
