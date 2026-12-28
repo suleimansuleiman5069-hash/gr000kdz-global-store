@@ -48,6 +48,7 @@ from app.modules.admin.service import (
     set_admin_permission_override,
 )
 from app.modules.integrations.models import IntegrationProvider, IntegrationTestRun
+from app.modules.digital_delivery.service import reconcile_digital_delivery_ledger
 from app.modules.integrations.service import (
     ProviderError,
     create_provider,
@@ -1328,5 +1329,36 @@ async def admin_provider_rollback(message: Message) -> None:
         f"Rollback to configuration v{target_version} requested.\n"
         f"Approval ID: <code>{request.id}</code>\n"
         "Two independent approvals are required. Execution restores configuration only (not credential values), creates a new version and resets the provider to DRAFT.",
+        parse_mode="HTML",
+    )
+
+
+
+@admin_dp.message(Command("ledger-reconcile-order"))
+async def admin_reconcile_order_ledger(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2:
+        await message.answer("Format: /ledger-reconcile-order ORDER_UUID")
+        return
+    try:
+        order_id = UUID(parts[1])
+    except ValueError:
+        await message.answer("Order ID must be a valid UUID.")
+        return
+    factory = get_session_factory()
+    try:
+        async with factory() as session:
+            user = await _authorized_admin(session, message.from_user.id, "finance.manage")
+            if user is None:
+                raise ValueError("Finance permission and an active administrator session are required.")
+            result = await reconcile_digital_delivery_ledger(session, order_id=order_id)
+    except ValueError as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(
+        f"Ledger reconciliation completed.\nOrder status: {result['order_status']}\n"
+        f"Journal: <code>{result['ledger_transaction_id']}</code>",
         parse_mode="HTML",
     )
