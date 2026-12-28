@@ -11,6 +11,8 @@ Never commit secret values. Never print secret values in logs, CI output, or rep
 | `DATABASE_URL` | API + migrations | Prefer Supabase Postgres connection string with `postgresql+asyncpg://` |
 | `TELEGRAM_BOT_TOKEN` | Telegram Bot API | Server-side only; never expose to clients |
 | `TELEGRAM_WEBHOOK_SECRET` | Telegram webhook authentication | 32–256 characters; sent as the Telegram secret-token header |
+| `ADMIN_TELEGRAM_BOT_TOKEN` | Dedicated admin Telegram bot | Separate bot token; run with the `admin-bot` Compose profile |
+| `ADMIN_TELEGRAM_IDS` | Admin bot authorization | Comma-separated numeric Telegram user IDs; empty or malformed values deny access. Never use usernames as authorization. |
 | `JWT_SIGNING_KEY` | Auth tokens if enabled | Must be long random; not the default |
 | `APP_ENV` | Runtime mode | `development` / `production` |
 | `MINIMUM_PROFIT_RATE` | Pricing | Non-secret config |
