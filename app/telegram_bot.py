@@ -634,8 +634,8 @@ async def support(message: Message) -> None:
     parts = (message.text or "").split(maxsplit=1)
     if len(parts) != 2:
         await message.answer(
-            "To open a support ticket, send /support followed by your message.\\n"
-            "لفتح تذكرة دعم، أرسل /support ثم اكتب مشكلتك.\\n"
+            "To open a support ticket, send /support followed by your message.\n"
+            "لفتح تذكرة دعم، أرسل /support ثم اكتب مشكلتك.\n"
             "Pour ouvrir un ticket, envoyez /support suivi de votre message."
         )
         return
@@ -649,9 +649,9 @@ async def support(message: Message) -> None:
         await message.answer(str(exc))
         return
     await message.answer(
-        f"Your support ticket was created: {ticket.id}\\n"
-        f"تم إنشاء تذكرة الدعم: {ticket.id}\\n"
-        f"Votre ticket d'assistance a été créé : {ticket.id}\\n"
+        f"Your support ticket was created: {ticket.id}\n"
+        f"تم إنشاء تذكرة الدعم: {ticket.id}\n"
+        f"Votre ticket d'assistance a été créé : {ticket.id}\n"
         "Use /support-reply TICKET_UUID MESSAGE to add details."
     )
 
