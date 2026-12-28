@@ -61,9 +61,10 @@ Repository → Settings → Secrets and variables → Actions → New repository
 | `CLOUDFLARE_ACCOUNT_ID` | GitHub secret | Target Cloudflare account |
 | `DATABASE_ADMIN_URL` | GitHub secret (one-time bootstrap; `DATABASE_URL` is accepted as a temporary fallback) | Trusted PostgreSQL owner/CREATEROLE connection used only to provision the least-privilege app login. Never forwarded to the Worker. |
 | `ADMIN_API_KEY` | Cloudflare Worker secret | Internal admin API and scheduled maintenance authentication; deployment verifies its binding exists without reading its value. |
-| `PRODUCTION_API_BASE_URL` | GitHub environment variable (optional) | Override the workers.dev URL discovered from the deployment output |
+| `PRODUCTION_API_BASE_URL` | GitHub repository/environment variable (optional) | Override the default production URL `https://gr000kdz-global-store.gr00okdz.workers.dev` |
 | `CORS_ALLOWED_ORIGINS` | GitHub environment variable (optional) | Exact trusted browser origins; leave empty for Telegram-only API |
 | `PAYMENTS_ENABLED` | GitHub environment variable | Defaults to `false`; remains false until provider approval and all payment controls are ready |
+| `NOWPAYMENTS_API_URL` | GitHub environment variable (optional) | Defaults to the NOWPayments production v1 endpoint; only used when payment activation gates pass |
 | `TELEGRAM_WEBHOOK_ENABLED` | GitHub environment variable | Enables the official customer Store Bot webhook; deployment verifies the registered URL and bot identity. |
 | `ADMIN_TELEGRAM_WEBHOOK_ENABLED` | GitHub environment variable | Enables the dedicated Admin Bot webhook; the first Super Admin must still complete the one-time bootstrap and MFA enrollment. |
 | `DIGITAL_DELIVERY_ENABLED` | GitHub environment variable | Enables delivery of approved internal digital assets only. |
