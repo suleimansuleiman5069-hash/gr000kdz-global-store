@@ -20,9 +20,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.ledger_service import LedgerAccountNotFound, LedgerIdempotencyConflict
 from app.core.models import AuditEvent, Order, Product
 from app.core.order_guardian import OrderStatus, validate_order_transition
 from app.modules.integrations.service import ProviderError, get_active_nowpayments_runtime
+from app.modules.payments.ledger import post_payment_capture, post_payment_refund
 
 logger = logging.getLogger(__name__)
 
@@ -306,8 +308,64 @@ async def process_nowpayments_ipn(
         known_payment_id = metadata.get("nowpayments_payment_id")
         if known_payment_id and str(known_payment_id) != str(payment_id):
             raise HTTPException(status_code=409, detail="Refund payment reference mismatch")
-        if metadata.get("nowpayments_refund_reconciliation_required") is True:
+        if (
+            metadata.get("nowpayments_refund_reconciliation_required") is True
+            or metadata.get("nowpayments_refund_completed") is True
+        ):
             return {"status": "duplicate"}
+        prior_capture_known = (
+            order.payment_status == "confirmed" or metadata.get("payment_verified") is True
+        )
+        previous_status = order.status
+        if prior_capture_known and order.status == OrderStatus.PAYMENT_CONFIRMED.value:
+            try:
+                ledger_refund = await post_payment_refund(
+                    session,
+                    order_id=order.id,
+                    payment_id=str(payment_id),
+                    amount_minor=order.amount_minor,
+                    currency=order.currency,
+                )
+            except (LedgerAccountNotFound, LedgerIdempotencyConflict, ValueError):
+                raise HTTPException(
+                    status_code=503,
+                    detail="Refund evidence is verified but the reversing ledger journal could not be posted",
+                ) from None
+            pending_status = validate_order_transition(
+                order.status, OrderStatus.REFUND_PENDING, refund_authorized=True
+            )
+            refunded_status = validate_order_transition(
+                pending_status, OrderStatus.REFUNDED, refund_authorized=True
+            )
+            order.status = refunded_status.value
+            order.payment_status = "refunded"
+            metadata["nowpayments_payment_id"] = str(payment_id)
+            metadata["nowpayments_ipn_status"] = payment_status
+            metadata["nowpayments_refund_payment_id"] = str(payment_id)
+            metadata["nowpayments_refund_prior_capture_known"] = True
+            metadata["nowpayments_refund_reconciliation_required"] = False
+            metadata["nowpayments_refund_completed"] = True
+            metadata["ledger_refund_transaction_id"] = ledger_refund["transaction_id"]
+            order.order_metadata = metadata
+            session.add(AuditEvent(
+                actor_id="nowpayments_ipn",
+                action="payment.refund.journal_posted",
+                resource_type="order",
+                resource_id=str(order.id),
+                event_metadata={
+                    "provider": "nowpayments",
+                    "payment_id": str(payment_id),
+                    "amount_minor": order.amount_minor,
+                    "currency": order.currency,
+                    "provider_refund_verified": True,
+                    "reversing_journal_posted": True,
+                    "ledger_transaction_id": ledger_refund["transaction_id"],
+                    "previous_order_status": previous_status,
+                    "order_status": refunded_status.value,
+                },
+            ))
+            await session.commit()
+            return {"status": "refunded"}
         try:
             next_status = validate_order_transition(
                 order.status,
@@ -316,15 +374,12 @@ async def process_nowpayments_ipn(
             )
         except (ValueError, PermissionError):
             raise HTTPException(status_code=409, detail="Order cannot accept provider refund evidence") from None
-        previous_status = order.status
-        prior_capture_known = (
-            order.payment_status == "confirmed" or metadata.get("payment_verified") is True
-        )
         order.status = next_status.value
         order.payment_status = "refunded"
         metadata["nowpayments_payment_id"] = str(payment_id)
         metadata["nowpayments_ipn_status"] = payment_status
         metadata["nowpayments_refund_reconciliation_required"] = True
+        metadata["nowpayments_refund_completed"] = False
         metadata["nowpayments_refund_payment_id"] = str(payment_id)
         metadata["nowpayments_refund_prior_capture_known"] = prior_capture_known
         order.order_metadata = metadata
@@ -360,6 +415,19 @@ async def process_nowpayments_ipn(
         return {"status": "duplicate"}
 
     if payment_status == "finished":
+        try:
+            ledger_capture = await post_payment_capture(
+                session,
+                order_id=order.id,
+                payment_id=str(payment_id),
+                amount_minor=order.amount_minor,
+                currency=order.currency,
+            )
+        except (LedgerAccountNotFound, LedgerIdempotencyConflict, ValueError):
+            raise HTTPException(
+                status_code=503,
+                detail="Verified payment could not be posted to the double-entry ledger",
+            ) from None
         if order.status != OrderStatus.PAYMENT_CONFIRMED.value:
             try:
                 next_status = validate_order_transition(
@@ -387,6 +455,7 @@ async def process_nowpayments_ipn(
         metadata["nowpayments_payment_id"] = str(payment_id)
         metadata["nowpayments_ipn_status"] = payment_status
         metadata["payment_verified"] = True
+        metadata["ledger_capture_transaction_id"] = ledger_capture["transaction_id"]
         order.order_metadata = metadata
         session.add(AuditEvent(
             actor_id="nowpayments_ipn",
