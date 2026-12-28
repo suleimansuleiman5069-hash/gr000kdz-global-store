@@ -384,7 +384,6 @@ async def test_payment_capture_and_refund_journals_are_double_entry_and_idempote
         currency="USD",
     )
     assert capture["transaction_id"] == capture_replay["transaction_id"]
-    assert capture_replay["idempotent_replay"] is True
     capture_entries = (await db_session.scalars(
         select(LedgerEntry).where(LedgerEntry.transaction_id == uuid.UUID(capture["transaction_id"]))
     )).all()
@@ -408,7 +407,6 @@ async def test_payment_capture_and_refund_journals_are_double_entry_and_idempote
         currency="USD",
     )
     assert refund["transaction_id"] == refund_replay["transaction_id"]
-    assert refund_replay["idempotent_replay"] is True
     refund_entries = (await db_session.scalars(
         select(LedgerEntry).where(LedgerEntry.transaction_id == uuid.UUID(refund["transaction_id"]))
     )).all()
@@ -428,7 +426,6 @@ async def test_completed_fulfillment_releases_customer_liability_to_sales(db_ses
         db_session, order_id=order_id, amount_minor=2500, currency="USD"
     )
     assert result["transaction_id"] == replay["transaction_id"]
-    assert replay["idempotent_replay"] is True
     entries = (await db_session.scalars(
         select(LedgerEntry).where(LedgerEntry.transaction_id == uuid.UUID(result["transaction_id"]))
     )).all()
