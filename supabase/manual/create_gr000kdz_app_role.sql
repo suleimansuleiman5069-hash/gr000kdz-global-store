@@ -93,7 +93,7 @@ BEGIN
     'admin_audit_logs', 'admin_auth_attempts', 'admin_telegram_updates', 'promo_campaigns', 'promo_codes', 'promo_redemptions',
     'integration_providers', 'integration_secrets', 'integration_test_runs', 'integration_provider_config_versions', 'marketing_content_drafts'
   ] LOOP
-    policy_name := CASE WHEN table_name LIKE 'admin_%' THEN 'admin_app_access' WHEN table_name LIKE 'promo_%' THEN 'promo_app_access' WHEN table_name LIKE 'integration_%' THEN 'integration_app_access' ELSE table_name || '_gr000kdz_app_all' END;
+    policy_name := CASE WHEN table_name LIKE 'admin_%' THEN 'admin_app_access' WHEN table_name LIKE 'promo_%' THEN 'promo_app_access' WHEN table_name LIKE 'integration_%' THEN 'integration_app_access' WHEN table_name LIKE 'marketing_%' THEN 'marketing_app_access' ELSE table_name || '_gr000kdz_app_all' END;
     IF NOT EXISTS (
       SELECT 1
       FROM pg_policies
