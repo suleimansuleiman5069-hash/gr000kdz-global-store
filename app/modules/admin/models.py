@@ -161,3 +161,17 @@ class AdminUserAttributes(Base):
     attributes: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="'{}'")
     updated_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("admin_users.id", ondelete="RESTRICT"), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class AdminTelegramUpdate(Base):
+    __tablename__ = "admin_telegram_updates"
+    __table_args__ = (
+        CheckConstraint("status IN ('processing','processed')", name="admin_telegram_updates_status_ck"),
+        Index("ix_admin_telegram_updates_lease", "status", "lease_until"),
+    )
+
+    update_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="processing", server_default="processing")
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
