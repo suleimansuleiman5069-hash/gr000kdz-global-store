@@ -4,7 +4,7 @@ DECLARE
     'admin_roles', 'admin_permissions', 'admin_role_permissions', 'admin_users',
     'admin_user_roles', 'admin_user_permission_overrides', 'admin_user_attributes', 'admin_sessions',
     'admin_invitations', 'admin_approval_requests', 'admin_approval_votes',
-    'admin_audit_logs', 'admin_auth_attempts'
+    'admin_audit_logs', 'admin_auth_attempts', 'admin_telegram_updates'
   ];
   table_name text;
   rls_count integer;
@@ -27,16 +27,16 @@ BEGIN
   SELECT count(*) INTO rls_count
   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public' AND c.relname = ANY(expected_tables) AND c.relrowsecurity;
-  IF rls_count <> 13 THEN
-    RAISE EXCEPTION 'Expected RLS on 13 admin tables, found %', rls_count;
+  IF rls_count <> 14 THEN
+    RAISE EXCEPTION 'Expected RLS on 14 admin tables, found %', rls_count;
   END IF;
 
   SELECT count(*) INTO policy_count
   FROM pg_policies
   WHERE schemaname = 'public' AND tablename = ANY(expected_tables)
     AND policyname = 'admin_app_access' AND 'gr000kdz_app' = ANY(roles);
-  IF policy_count <> 13 THEN
-    RAISE EXCEPTION 'Expected 13 application-role policies, found %', policy_count;
+  IF policy_count <> 14 THEN
+    RAISE EXCEPTION 'Expected 14 application-role policies, found %', policy_count;
   END IF;
 
   IF NOT has_table_privilege('gr000kdz_app', 'public.admin_users', 'SELECT')
