@@ -1,13 +1,13 @@
 -- GR000KdZ production application role hardening.
 -- Provision gr000kdz_app separately with a unique secret from a secure secret manager.
 -- This script intentionally refuses to create a login or assign a password.
-DO $
+DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gr000kdz_app') THEN
     RAISE EXCEPTION
       'gr000kdz_app must be provisioned first with a unique secret outside this script';
   END IF;
-END $;
+END $$;
 
 -- Normalize an existing role too; never allow the application login to bypass RLS.
 ALTER ROLE gr000kdz_app
