@@ -556,6 +556,7 @@ async def test_verified_refund_before_fulfillment_posts_reversing_journal(monkey
             "nowpayments_invoice_id": "invoice-1",
             "nowpayments_payment_id": "payment-1",
             "payment_verified": True,
+            "ledger_capture_transaction_id": "ledger-capture-1",
         },
     )
     session = AsyncMock()
