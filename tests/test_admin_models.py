@@ -1,7 +1,16 @@
 from app.modules.admin.models import (
-    AdminApprovalRequest, AdminApprovalVote, AdminAuditLog, AdminAuthAttempt, AdminInvitation,
-    AdminPermission, AdminRole, AdminRolePermission, AdminSession, AdminUser,
-    AdminUserPermissionOverride, AdminUserRole,
+    AdminApprovalRequest,
+    AdminApprovalVote,
+    AdminAuditLog,
+    AdminAuthAttempt,
+    AdminInvitation,
+    AdminPermission,
+    AdminRole,
+    AdminRolePermission,
+    AdminSession,
+    AdminUser,
+    AdminUserPermissionOverride,
+    AdminUserRole,
 )
 
 
