@@ -12,6 +12,7 @@ from app.modules.admin.models import (
     AdminUserAttributes,
     AdminUserPermissionOverride,
     AdminUserRole,
+    AdminTelegramUpdate,
 )
 
 def test_admin_control_center_tables_are_registered():
