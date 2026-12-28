@@ -91,7 +91,7 @@ async def admin_accept_invitation(message: Message) -> None:
     parts = (message.text or "").split(maxsplit=2)
     try:
         await message.delete()
-    except Exception:
+    except TelegramAPIError:
         logger.warning("Could not delete an administrator invitation message immediately.")
     if len(parts) != 3:
         await message.answer("Invitation format: /accept INVITATION_TOKEN PASSWORD")
@@ -122,7 +122,7 @@ async def admin_verify_mfa(message: Message) -> None:
         return
     try:
         await message.delete()
-    except Exception:
+    except TelegramAPIError:
         logger.warning("Could not delete an administrator MFA message immediately.")
     parts = (message.text or "").split(maxsplit=1)
     if len(parts) != 2:
@@ -158,7 +158,7 @@ async def admin_login(message: Message) -> None:
     parts = (message.text or "").split(maxsplit=2)
     try:
         await message.delete()
-    except Exception:
+    except TelegramAPIError:
         logger.warning("Could not delete an administrator login message immediately.")
     if len(parts) != 3:
         await message.answer("Login format: /login PASSWORD TOTP_CODE. The command message is deleted after receipt.")
