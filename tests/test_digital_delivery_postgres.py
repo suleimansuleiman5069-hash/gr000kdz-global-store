@@ -17,11 +17,12 @@ from app.modules.digital_delivery.service import (
 
 
 @pytest.mark.asyncio
-async def test_delivery_refreshes_locked_outbox_state_before_sending():
+async def test_delivery_refreshes_locked_outbox_state_before_sending(monkeypatch):
     database_url = os.getenv("TEST_DATABASE_URL")
     if not database_url:
         pytest.skip("TEST_DATABASE_URL is not configured")
 
+    monkeypatch.setattr(digital_delivery_service.settings, "digital_delivery_enabled", True)
     engine = create_async_engine(database_url, pool_pre_ping=True)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     telegram_id = 8_600_000_000_000_000_000 + (uuid4().int % 10_000_000)
@@ -41,6 +42,7 @@ async def test_delivery_refreshes_locked_outbox_state_before_sending():
                     currency="USD",
                     product_metadata={"fulfillment_mode": "internal_digital"},
                 ))
+                await session.flush()
                 session.add(Order(
                     id=order_id,
                     idempotency_key=f"delivery-lock:{uuid4().hex}",
@@ -53,6 +55,7 @@ async def test_delivery_refreshes_locked_outbox_state_before_sending():
                     payment_status="confirmed",
                     order_metadata={},
                 ))
+                await session.flush()
                 session.add(DigitalDeliveryOutbox(
                     id=uuid4(),
                     order_id=order_id,
@@ -121,6 +124,7 @@ async def test_verified_paid_digital_order_can_be_reconciled_into_delivery_outbo
 
     monkeypatch.setattr(digital_delivery_service, "Bot", FakeBot)
     monkeypatch.setattr(digital_delivery_service.settings, "telegram_bot_token", "test-telegram-token")
+    monkeypatch.setattr(digital_delivery_service.settings, "digital_delivery_enabled", True)
 
     engine = create_async_engine(database_url, pool_pre_ping=True)
     factory = async_sessionmaker(engine, expire_on_commit=False)
@@ -174,6 +178,7 @@ async def test_verified_paid_digital_order_can_be_reconciled_into_delivery_outbo
                         "nowpayments_payment_id": f"test-payment-{uuid4().hex}",
                     },
                 ))
+                await session.flush()
 
         async with factory() as session:
             order = await session.scalar(select(Order).where(Order.id == order_id))
