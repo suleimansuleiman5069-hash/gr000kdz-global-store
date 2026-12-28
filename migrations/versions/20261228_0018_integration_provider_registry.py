@@ -23,6 +23,7 @@ def upgrade() -> None:
         sa.Column("adapter_code", sa.String(64), nullable=False),
         sa.Column("environment", sa.String(16), nullable=False),
         sa.Column("status", sa.String(16), nullable=False, server_default="draft"),
+        sa.Column("config_version", sa.Integer(), nullable=False, server_default="1"),
         sa.Column("config", postgresql.JSONB(), nullable=False, server_default=sa.text("'{}'::jsonb")),
         sa.Column("created_by", postgresql.UUID(as_uuid=True), sa.ForeignKey("admin_users.id", ondelete="RESTRICT"), nullable=False),
         sa.Column("updated_by", postgresql.UUID(as_uuid=True), sa.ForeignKey("admin_users.id", ondelete="RESTRICT"), nullable=False),
