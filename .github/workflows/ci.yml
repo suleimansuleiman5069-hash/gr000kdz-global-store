@@ -73,7 +73,7 @@ jobs:
       - name: Apply isolated test database migrations
         run: alembic upgrade head
       - name: Verify PostgreSQL ledger atomicity and integrity
-        run: pytest -q tests/test_ledger_postgres.py tests/test_telegram_users.py tests/test_telegram_order_postgres.py tests/test_marketplace_postgres.py tests/test_loyalty_postgres.py tests/test_loyalty_notifications_postgres.py tests/test_digital_delivery_postgres.py
+        run: pytest -q tests/test_ledger_postgres.py tests/test_telegram_users.py tests/test_telegram_order_postgres.py tests/test_marketplace_postgres.py tests/test_loyalty_postgres.py tests/test_loyalty_notifications_postgres.py tests/test_digital_delivery_postgres.py tests/test_support_bot_integration_postgres.py
       - name: Create isolated Supabase migration test database
         run: |
           PGPASSWORD=postgres psql -h localhost -U postgres -d postgres \
