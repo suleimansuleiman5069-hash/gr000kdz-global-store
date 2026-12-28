@@ -1,5 +1,5 @@
 from datetime import datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import UUID
@@ -22,7 +22,7 @@ class NotificationDelivery(Base):
         Index("ix_notification_deliveries_recipient_created", "recipient_telegram_id", "created_at"),
     )
 
-    id: Mapped[object] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid4)
+    id: Mapped[UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid4)
     idempotency_key: Mapped[str] = mapped_column(String(255), nullable=False)
     recipient_telegram_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("telegram_users.telegram_id", ondelete="RESTRICT"), nullable=False
