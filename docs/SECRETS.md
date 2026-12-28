@@ -83,7 +83,7 @@ Do not use the Supabase `postgres` owner connection as the production API `DATAB
 
    If the role already exists, rotate its password through the trusted PostgreSQL session. Never commit or share the password.
 3. Run `supabase/manual/create_gr000kdz_app_role.sql` in the Supabase SQL editor to apply RLS policies and least-privilege grants. The script fails closed if the login has not been provisioned.
-4. Verify the script output: `bypass_rls=false`, `policy_count=16`, and all privilege flags false.
+4. Verify the script output: `bypass_rls=false`, `policy_count=42`, and all privilege flags false.
 5. Set the GitHub production environment secret `DATABASE_URL` to the async PostgreSQL connection string for `gr000kdz_app` (not `postgres`).
 6. The app role has explicit SELECT/INSERT/UPDATE grants only where required; audit events and ledgers are append-only. It cannot run migrations; schema changes remain an administrative operation.
 
@@ -92,3 +92,9 @@ Do not use the Supabase `postgres` owner connection as the production API `DATAB
 - `TELEGRAM_CHANNEL_USERNAME` — public channel destination, e.g. `@channel_name`; required only when `CHANNEL_PUBLISHING_ENABLED=true`.
 - `CHANNEL_PUBLISHING_ENABLED` — GitHub production environment variable, defaults to `false`. It is an explicit activation gate, not a secret.
 - AI provider API keys are not GitHub environment secrets. They are entered through the private Admin Bot, encrypted in the provider vault, and require `PROVIDER_SECRET_ENCRYPTION_KEY` at runtime.
+
+ 
+## Support and notification operations
+- Customer support tickets and notification delivery history use the existing `DATABASE_URL` application role. No additional secret is required.
+- Customer notification delivery uses the Store Bot token (`TELEGRAM_BOT_TOKEN`); no additional Telegram bot token is introduced.
+- Notification outcomes are stored as `sent`, `failed`, or `unknown`. Unknown outcomes are not retried automatically to avoid duplicate messages.
