@@ -847,13 +847,30 @@ async def admin_panel_section(callback: CallbackQuery) -> None:
             total = await session.scalar(select(func.count()).select_from(Supplier)) or 0
             active = await session.scalar(select(func.count()).select_from(Supplier).where(Supplier.active.is_(True))) or 0
             offers = await session.scalar(select(func.count()).select_from(SupplierOffer).where(SupplierOffer.status == "verified")) or 0
-            body = f"Supplier records: {total}\nActive suppliers: {active}\nVerified offers: {offers}"
+            supplier_providers = (await session.scalars(
+                select(IntegrationProvider).where(IntegrationProvider.category == "supplier")
+            )).all()
+            provider_lines = "\\n".join(
+                f"{item.provider_code}/{item.environment}: {item.status}" for item in supplier_providers
+            ) or "No supplier adapters connected"
+            body = f"Supplier records: {total}\\nActive suppliers: {active}\\nVerified offers: {offers}\\nProvider adapters:\\n{provider_lines}"
         elif section_key == "orders":
             rows = (await session.execute(select(Order.status, func.count()).group_by(Order.status))).all()
             body = "Orders by lifecycle state:\n" + ("\n".join(f"{status}: {count}" for status, count in rows) or "No orders")
         elif section_key == "payments":
             rows = (await session.execute(select(Order.payment_status, func.count()).group_by(Order.payment_status))).all()
-            body = f"Checkout readiness: {'READY' if settings.payments_ready else 'DISABLED'}\n" + "\n".join(f"{status}: {count}" for status, count in rows)
+            payment_providers = (await session.scalars(
+                select(IntegrationProvider).where(IntegrationProvider.category == "payment")
+            )).all()
+            provider_lines = "\\n".join(
+                f"{item.provider_code}/{item.environment}: {item.status}" for item in payment_providers
+            ) or "No payment provider registered"
+            body = (
+                f"Checkout readiness: {'READY' if settings.payments_ready else 'DISABLED'}\\n"
+                f"Global kill switch: {'ON' if settings.payments_enabled else 'OFF'}\\n"
+                + "\\n".join(f"{status}: {count}" for status, count in rows)
+                + "\\nProviders:\\n" + provider_lines
+            )
         elif section_key == "promos":
             codes = (await session.scalars(select(PromoCode).order_by(desc(PromoCode.created_at)).limit(8))).all()
             if not codes:
