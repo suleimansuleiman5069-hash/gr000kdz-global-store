@@ -81,6 +81,10 @@ def _validate_provider_config(adapter_code: str, environment: str, config: dict)
         raise ProviderError("Unsupported provider configuration key.")
     result = dict(config)
     expected = NOWPAYMENTS_URLS[environment]
+    public_base = (settings.public_api_base_url or "").rstrip("/")
+    if not public_base.startswith("https://"):
+        raise ProviderError("PUBLIC_API_BASE_URL must be configured as a public HTTPS origin.")
+    expected_callback = public_base + "/payments/ipn"
     api_base = result.get("api_base_url", expected)
     allowed_host = "api-sandbox.nowpayments.io" if environment == "sandbox" else "api.nowpayments.io"
     if api_base != expected:
@@ -88,9 +92,10 @@ def _validate_provider_config(adapter_code: str, environment: str, config: dict)
         if api_base != expected:
             raise ProviderError("NOWPayments API base URL must match the selected environment.")
     result["api_base_url"] = expected
-    callback = result.get("ipn_callback_url")
-    if callback:
-        result["ipn_callback_url"] = _validate_https_url(callback)
+    callback = result.get("ipn_callback_url", expected_callback)
+    if _validate_https_url(callback) != expected_callback:
+        raise ProviderError("IPN callback must match the platform's own /payments/ipn endpoint.")
+    result["ipn_callback_url"] = expected_callback
     for key in ("payment_success_url", "payment_cancel_url"):
         if result.get(key):
             result[key] = _validate_https_url(result[key])
@@ -142,7 +147,10 @@ async def create_provider(
         adapter_code=adapter_code,
         environment=environment,
         status="draft",
-        config={"api_base_url": NOWPAYMENTS_URLS[environment]},
+        config={
+            "api_base_url": NOWPAYMENTS_URLS[environment],
+            "ipn_callback_url": ((settings.public_api_base_url or "").rstrip("/") + "/payments/ipn"),
+        },
         created_by=created_by.id,
         updated_by=created_by.id,
     )
