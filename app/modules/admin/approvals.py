@@ -11,9 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.admin.models import AdminApprovalRequest, AdminApprovalVote, AdminAuditLog, AdminUser
 from app.modules.admin.service import has_admin_permission
-from app.modules.promotions.models import PromoCode, PromoRedemption
 from app.modules.integrations.models import IntegrationProvider
 from app.modules.integrations.service import activate_provider
+from app.modules.promotions.models import PromoCode, PromoRedemption
 
 
 SENSITIVE_PAYLOAD_KEYS = {
