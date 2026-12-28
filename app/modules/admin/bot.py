@@ -2606,7 +2606,11 @@ async def admin_customers(message: Message) -> None:
             stmt = stmt.where(TelegramUser.telegram_id == int(query)) if query.isdigit() else stmt.where(
                 TelegramUser.username.ilike("%" + query.lstrip("@") + "%"))
         rows = (await session.scalars(stmt)).all()
-    lines = [f"{u.telegram_id} · @{u.username or 'no_username'} · VIP{u.vip_level} · agent={u.agent_status}" for u in rows]
+    lines = [
+        f"{u.telegram_id} · @{u.username or 'no_username'} · {u.account_status.upper()} · "
+        f"VIP{u.vip_level} · agent={u.agent_status}"
+        for u in rows
+    ]
     await message.answer(("CUSTOMERS\n" + ("\n".join(lines) or "No customers found."))[:3900])
 
 
