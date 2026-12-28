@@ -391,12 +391,20 @@ async def test_provider_connection(
                 response.raise_for_status()
                 payload = response.json()
                 models = payload.get("data") if isinstance(payload, dict) else None
-                if not isinstance(models, list):
-                    raise ProviderError("AI provider returned an invalid models response.")
+                if not isinstance(models, list) or not models:
+                    raise ProviderError("AI provider returned an empty or invalid models response.")
+                available_models = {
+                    item.get("id")
+                    for item in models
+                    if isinstance(item, dict) and isinstance(item.get("id"), str)
+                }
+                if validated_config["model"] not in available_models:
+                    raise ProviderError("The configured AI model is not available to this API key.")
                 details.update({
                     "models_endpoint": "passed",
-                    "model_count": len(models),
+                    "model_count": len(available_models),
                     "configured_model": validated_config["model"],
+                    "configured_model_available": True,
                     "credentials_present": True,
                 })
                 passed = True
