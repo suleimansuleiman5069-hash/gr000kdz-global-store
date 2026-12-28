@@ -51,6 +51,7 @@ from app.modules.integrations.models import IntegrationProvider, IntegrationTest
 from app.modules.integrations.service import (
     ProviderError,
     create_provider,
+    disable_provider,
     list_providers,
     test_provider_connection,
     update_provider_config,
@@ -1181,4 +1182,35 @@ async def admin_provider_activate(message: Message) -> None:
         f"Approval ID: <code>{request.id}</code>\n"
         "Two independent administrators must approve. Super Admin executes after approval.",
         parse_mode="HTML",
+    )
+
+
+
+@admin_dp.message(Command("provider-disable"))
+async def admin_provider_disable(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) != 3:
+        await message.answer("Format: /provider-disable CODE sandbox|production")
+        return
+    _, code, environment = parts
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            user = await _authorized_admin(session, message.from_user.id, "system.configure")
+            if user is None:
+                raise ProviderError("Only Super Admin can disable provider connections.")
+            provider = await disable_provider(
+                session,
+                provider_code=code,
+                environment=environment,
+                disabled_by=user,
+            )
+    except ProviderError as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(
+        f"Provider {provider.provider_code} ({environment}) disabled. "
+        "New checkout requests using this provider are blocked."
     )
