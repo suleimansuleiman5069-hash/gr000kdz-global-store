@@ -39,7 +39,7 @@ target-version = "py312"
 
 [tool.ruff.lint.isort]
 known-first-party = ["app"]
-known-third-party = ["pydantic_settings"]
+known-third-party = ["pydantic", "pydantic_settings"]
 
 [tool.ruff.lint.per-file-ignores]
 "app/main.py" = ["B008"]
