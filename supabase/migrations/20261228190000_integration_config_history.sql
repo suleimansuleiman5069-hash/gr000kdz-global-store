@@ -18,6 +18,7 @@ CREATE INDEX ix_integration_provider_config_versions_provider_created
 ALTER TABLE public.integration_provider_config_versions ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.integration_provider_config_versions FROM PUBLIC;
 DO $grant$
+DECLARE role_name text;
 BEGIN
   FOREACH role_name IN ARRAY ARRAY['anon','authenticated','service_role','gr000kdz_app'] LOOP
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name) THEN
