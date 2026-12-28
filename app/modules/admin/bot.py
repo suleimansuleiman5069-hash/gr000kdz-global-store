@@ -25,15 +25,12 @@ from app.modules.admin.approvals import (
     execute_approved_request,
 )
 from app.modules.admin.models import (
-    AdminApprovalRequest, AdminAuditLog, AdminAuthAttempt, AdminInvitation,
-    AdminRole, AdminSession, AdminUser, AdminUserRole,
-)
-from app.modules.promotions.models import PromoCode
-from app.modules.promotions.service import (
-    PromoCodeError,
-    create_promo_code,
-    get_promo_code_stats,
-    set_promo_code_status,
+    AdminApprovalRequest,
+    AdminAuditLog,
+    AdminAuthAttempt,
+    AdminInvitation,
+    AdminSession,
+    AdminUser,
 )
 from app.modules.admin.service import (
     accept_admin_invitation,
@@ -49,6 +46,13 @@ from app.modules.admin.service import (
     revoke_admin_sessions,
     set_admin_attributes,
     set_admin_permission_override,
+)
+from app.modules.promotions.models import PromoCampaign, PromoCode
+from app.modules.promotions.service import (
+    PromoCodeError,
+    create_promo_code,
+    get_promo_code_stats,
+    set_promo_code_status,
 )
 
 logger = logging.getLogger(__name__)
