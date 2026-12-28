@@ -1,4 +1,5 @@
 """Authentication and authorization primitives for GR000KdZ administrators."""
+# ruff: noqa: I001
 from __future__ import annotations
 
 import hashlib
