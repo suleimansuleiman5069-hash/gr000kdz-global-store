@@ -159,7 +159,7 @@ def upgrade() -> None:
     op.create_index("ix_admin_audit_resource_created", "admin_audit_logs", ["resource_type", "resource_id", "created_at"])
     op.execute("""
       CREATE FUNCTION reject_admin_audit_mutation() RETURNS trigger LANGUAGE plpgsql AS $
-      BEGIN RAISE EXCEPTION 'admin_audit_logs is append-only'; END; $;
+      BEGIN RAISE EXCEPTION 'admin_audit_logs is append-only'; END; $$;
     """)
     op.execute("""
       CREATE TRIGGER admin_audit_logs_immutable BEFORE UPDATE OR DELETE ON admin_audit_logs
