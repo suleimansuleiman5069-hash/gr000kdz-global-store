@@ -360,6 +360,7 @@ async def test_rejected_redemption_restores_points_to_original_expiry_cycle():
                 telegram_id=telegram_id,
                 username="cross_cycle_redemption_test",
             ))
+            await session.flush()
             session.add(RewardRedemption(
                 id=redemption_id,
                 telegram_id=telegram_id,
