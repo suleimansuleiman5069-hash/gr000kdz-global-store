@@ -13,6 +13,7 @@ interface Env {
   ADMIN_TELEGRAM_WEBHOOK_ENABLED?: string;
   ADMIN_MFA_ENCRYPTION_KEY?: string;
   PROVIDER_SECRET_ENCRYPTION_KEY?: string;
+  PUBLIC_API_BASE_URL?: string;
   ADMIN_BOOTSTRAP_TOKEN?: string;
   SCHEDULED_MAINTENANCE_ENABLED?: string;
   PAYMENTS_ENABLED?: string;
@@ -79,7 +80,7 @@ export class ApiContainer extends DurableObject<Env> {
     if (telegramWebhookEnabled && (!env.TELEGRAM_BOT_TOKEN || !validWebhookSecret(env.TELEGRAM_WEBHOOK_SECRET))) {
       throw new Error("Telegram bot token and a valid webhook secret are required when the Telegram webhook is enabled.");
     }
-    if (adminTelegramWebhookEnabled && (!env.ADMIN_TELEGRAM_BOT_TOKEN || !validWebhookSecret(env.ADMIN_TELEGRAM_WEBHOOK_SECRET) || !env.ADMIN_MFA_ENCRYPTION_KEY || !validFernetKey(env.PROVIDER_SECRET_ENCRYPTION_KEY) || !env.ADMIN_BOOTSTRAP_TOKEN || env.ADMIN_BOOTSTRAP_TOKEN.length < 32)) {
+    if (adminTelegramWebhookEnabled && (!env.ADMIN_TELEGRAM_BOT_TOKEN || !validWebhookSecret(env.ADMIN_TELEGRAM_WEBHOOK_SECRET) || !env.ADMIN_MFA_ENCRYPTION_KEY || !validFernetKey(env.PROVIDER_SECRET_ENCRYPTION_KEY) || !env.PUBLIC_API_BASE_URL?.startsWith('https://') || !env.ADMIN_BOOTSTRAP_TOKEN || env.ADMIN_BOOTSTRAP_TOKEN.length < 32)) {
       throw new Error("Admin Telegram token, webhook secret, MFA key, provider vault key and one-time bootstrap token are required when the Admin Bot webhook is enabled.");
     }
     if (env.PAYMENTS_ENABLED === "true") {
@@ -111,6 +112,7 @@ export class ApiContainer extends DurableObject<Env> {
             ADMIN_TELEGRAM_WEBHOOK_SECRET: env.ADMIN_TELEGRAM_WEBHOOK_SECRET!,
             ADMIN_MFA_ENCRYPTION_KEY: env.ADMIN_MFA_ENCRYPTION_KEY!,
             PROVIDER_SECRET_ENCRYPTION_KEY: env.PROVIDER_SECRET_ENCRYPTION_KEY!,
+            PUBLIC_API_BASE_URL: env.PUBLIC_API_BASE_URL!,
             ADMIN_BOOTSTRAP_TOKEN: env.ADMIN_BOOTSTRAP_TOKEN!,
           } : {}),
           PAYMENTS_ENABLED: env.PAYMENTS_ENABLED === "true" ? "true" : "false",
