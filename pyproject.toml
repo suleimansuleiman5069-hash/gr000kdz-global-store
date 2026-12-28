@@ -38,9 +38,8 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint.isort]
-known-first-party = ["app", "app.core", "app.modules"]
-known-third-party = ["aiogram", "fastapi", "pydantic", "pydantic_settings", "sqlalchemy"]
-force-sort-within-sections = true
+known-first-party = ["app"]
+known-third-party = ["pydantic_settings"]
 [tool.ruff.lint.per-file-ignores]
 "app/main.py" = ["B008"]
 "app/modules/*/router.py" = ["B008"]
