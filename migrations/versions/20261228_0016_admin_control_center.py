@@ -150,6 +150,14 @@ def upgrade() -> None:
         sa.UniqueConstraint("request_id", "approver_id", name="uq_admin_approval_one_vote_per_admin"),
         sa.CheckConstraint("decision IN ('approve','reject')", name="admin_approval_vote_decision_ck"))
     op.create_index("ix_admin_approval_votes_approver", "admin_approval_votes", ["approver_id", "created_at"])
+    op.create_table("admin_telegram_updates",
+        sa.Column("update_id", sa.BigInteger(), primary_key=True),
+        sa.Column("status", sa.String(16), nullable=False, server_default="processing"),
+        sa.Column("lease_until", sa.DateTime(timezone=True)),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column("processed_at", sa.DateTime(timezone=True)),
+        sa.CheckConstraint("status IN ('processing','processed')", name="admin_telegram_updates_status_ck"))
+    op.create_index("ix_admin_telegram_updates_lease", "admin_telegram_updates", ["status", "lease_until"])
     op.create_table("admin_auth_attempts",
         sa.Column("telegram_user_id", sa.BigInteger(), primary_key=True),
         sa.Column("failed_attempts", sa.Integer(), nullable=False, server_default="0"),
@@ -194,7 +202,7 @@ def upgrade() -> None:
           'admin_roles', 'admin_permissions', 'admin_role_permissions',
           'admin_users', 'admin_user_roles', 'admin_user_permission_overrides', 'admin_user_attributes',
           'admin_sessions', 'admin_invitations', 'admin_approval_requests',
-          'admin_approval_votes', 'admin_audit_logs', 'admin_auth_attempts'
+          'admin_approval_votes', 'admin_audit_logs', 'admin_auth_attempts', 'admin_telegram_updates'
         ] LOOP
           EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', table_name);
           EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', table_name);
@@ -218,6 +226,7 @@ def upgrade() -> None:
           GRANT SELECT, INSERT, UPDATE ON admin_sessions, admin_invitations, admin_approval_requests TO gr000kdz_app;
           GRANT SELECT, INSERT ON admin_approval_votes, admin_audit_logs TO gr000kdz_app;
           GRANT SELECT, INSERT, UPDATE, DELETE ON admin_auth_attempts TO gr000kdz_app;
+          GRANT SELECT, INSERT, UPDATE ON admin_telegram_updates TO gr000kdz_app;
         END IF;
       END;
       $admin$;
@@ -236,5 +245,5 @@ def downgrade() -> None:
     op.execute("DROP TRIGGER IF EXISTS admin_approval_payload_immutable ON admin_approval_requests")
     op.execute("DROP FUNCTION IF EXISTS reject_admin_approval_payload_mutation()")
     op.execute("DROP FUNCTION IF EXISTS reject_admin_audit_mutation()")
-    for table in ("admin_audit_logs", "admin_auth_attempts", "admin_approval_votes", "admin_approval_requests", "admin_invitations", "admin_sessions", "admin_user_attributes", "admin_user_permission_overrides", "admin_user_roles", "admin_users", "admin_role_permissions", "admin_permissions", "admin_roles"):
+    for table in ("admin_audit_logs", "admin_telegram_updates", "admin_auth_attempts", "admin_approval_votes", "admin_approval_requests", "admin_invitations", "admin_sessions", "admin_user_attributes", "admin_user_permission_overrides", "admin_user_roles", "admin_users", "admin_role_permissions", "admin_permissions", "admin_roles"):
         op.drop_table(table)
