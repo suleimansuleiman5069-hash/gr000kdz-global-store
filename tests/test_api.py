@@ -66,7 +66,7 @@ def test_order_creation_requires_admin_authentication() -> None:
 def test_ledger_posting_requires_admin_authentication() -> None:
     response = client.post(
         "/accounting/ledger/transactions",
-        headers={"Idempotency-Key": "ledger-api-test-key-0001"},
+        headers={"Idempotency-Key": "ledger-test-key"},
         json={
             "lines": [
                 {"account_code": "cash", "debit_minor": 1000, "currency": "USD"},
