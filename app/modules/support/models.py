@@ -23,7 +23,7 @@ class SupportTicket(Base):
         Index("ix_support_tickets_customer_created", "telegram_id", "created_at"),
     )
 
-    id: Mapped[PyUUID] = mapped_column(PG_PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    id: Mapped[PyUUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
     telegram_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("telegram_users.telegram_id", ondelete="RESTRICT"), nullable=False
     )
