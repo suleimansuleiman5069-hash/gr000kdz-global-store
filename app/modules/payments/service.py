@@ -107,7 +107,7 @@ async def create_invoice_for_order(
             "api_base_url": settings.nowpayments_api_url,
             "api_key": settings.nowpayments_api_key,
             "ipn_secret": settings.nowpayments_ipn_secret,
-            "ipn_callback_url": runtime["ipn_callback_url"],
+            "ipn_callback_url": settings.nowpayments_ipn_callback_url,
             "payment_success_url": settings.payment_success_url,
             "payment_cancel_url": settings.payment_cancel_url,
         }
@@ -152,7 +152,7 @@ async def create_invoice_for_order(
         "price_currency": order.currency.lower(),
         "order_id": str(order.id),
         "order_description": f"GR000KdZ order {order.product_sku}",
-        "ipn_callback_url": settings.nowpayments_ipn_callback_url,
+        "ipn_callback_url": runtime["ipn_callback_url"],
     }
     if runtime.get("payment_success_url"):
         body["success_url"] = runtime["payment_success_url"]
