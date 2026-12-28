@@ -42,7 +42,7 @@ NOWPayments is the only currently implemented provider adapter. The registry is 
 - AI providers use the same encrypted integration-secret vault as payment and supplier credentials. The first supported adapter is OpenAI-compatible chat completion with an explicit host allowlist; arbitrary endpoints and private-network URLs are rejected to prevent SSRF.
 - The Admin Bot exposes AI provider status and secure setup instructions. API keys are accepted only in a private admin command that is deleted before storage, encrypted with `PROVIDER_SECRET_ENCRYPTION_KEY`, and never returned to the panel or audit log.
 - AI provider connectivity checks are read-only `GET /models` requests. Provider activation remains subject to the existing two-person approval flow.
-- Registering or activating an AI provider does not grant permission to generate or publish public content. Channel publishing requires a separate draft, approval, destination allowlist, idempotent publication record, and explicit operator action.
+- Registering or activating an AI provider does not grant permission to generate or publish public content. Channel publishing requires a separate draft, approval, destination allowlist, single-attempt publication record, and explicit operator action.
 
 
 ## Official Telegram channel publishing
@@ -50,4 +50,4 @@ NOWPayments is the only currently implemented provider adapter. The registry is 
 - Draft content is immutable after approval is requested; edits are permitted only while the draft is still in DRAFT and update the content hash.
 - Publication approval uses the existing two-distinct-approver workflow. The requester cannot approve their own request. A Super Admin must execute the approval before the draft becomes APPROVED.
 - The final publish command is a separate explicit operator action and is gated by `CHANNEL_PUBLISHING_ENABLED`, the exact configured channel username, and the customer Bot token. The Bot must already have channel posting rights.
-- A publish attempt transitions to PUBLISHING before the external call. Ambiguous failures become `PUBLISH_UNKNOWN` and are never retried automatically, preventing duplicate public posts. Published Telegram message IDs are retained for audit.
+- A publish attempt transitions to PUBLISHING before the external call. Ambiguous failures become `PUBLISH_UNKNOWN` and are never retried automatically, preventing duplicate public posts. The state transition blocks a second publish attempt; it is not a Telegram API idempotency guarantee. Published Telegram message IDs are retained for audit.
