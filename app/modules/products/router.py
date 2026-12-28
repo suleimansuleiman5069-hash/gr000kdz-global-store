@@ -147,7 +147,7 @@ async def update_product_price(
             detail="Supplier offer currency must match the product's verified USD pricing currency",
         )
 
-    minor_unit = Decimal("100")
+    minor_unit = Decimal(100)
     supplier_cost = Decimal(offer.supplier_cost_minor) / minor_unit
     shipping_cost = Decimal(offer.shipping_cost_minor) / minor_unit
     fees = Decimal(offer.mandatory_fees_minor) / minor_unit
