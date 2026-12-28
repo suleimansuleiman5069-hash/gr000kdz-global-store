@@ -3,11 +3,10 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
-
-import re
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.exceptions import TelegramAPIError
@@ -943,7 +942,7 @@ async def admin_channel_publish(message: Message) -> None:
             text=content,
             disable_web_page_preview=True,
         )
-    except Exception as exc:
+    except (TelegramAPIError, TimeoutError, OSError, ValueError) as exc:
         logger.error(
             "Telegram channel publish outcome unknown for draft %s (%s)",
             draft_id,
