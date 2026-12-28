@@ -21,5 +21,6 @@ def test_admin_operations_commands_are_registered() -> None:
         "admin_supplier_create", "admin_supplier_offer_verify", "admin_orders",
         "admin_order_fail", "admin_customer_detail", "admin_agent_review",
         "admin_reports", "admin_finance_report", "admin_notification_detail",
+        "admin_customer_suspend", "admin_customer_unsuspend",
     )
     assert all(callable(getattr(admin_bot, name, None)) for name in expected)

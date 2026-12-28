@@ -73,7 +73,7 @@ jobs:
       - name: Apply isolated test database migrations
         run: alembic upgrade head
       - name: Verify PostgreSQL ledger atomicity and integrity
-        run: pytest -q tests/test_ledger_postgres.py tests/test_telegram_users.py tests/test_telegram_order_postgres.py tests/test_marketplace_postgres.py tests/test_loyalty_postgres.py tests/test_loyalty_notifications_postgres.py tests/test_digital_delivery_postgres.py tests/test_support_bot_integration_postgres.py
+        run: pytest -q tests/test_ledger_postgres.py tests/test_telegram_users.py tests/test_telegram_order_postgres.py tests/test_marketplace_postgres.py tests/test_loyalty_postgres.py tests/test_loyalty_notifications_postgres.py tests/test_digital_delivery_postgres.py tests/test_support_bot_integration_postgres.py tests/test_customer_account_controls_postgres.py
       - name: Create isolated Supabase migration test database
         run: |
           PGPASSWORD=postgres psql -h localhost -U postgres -d postgres \
@@ -356,6 +356,18 @@ jobs:
             "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
             -v ON_ERROR_STOP=1 \
             -f supabase/tests/supplier_offer_admin_permissions_test.sql
+      - name: Apply customer account controls migration
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261228235900_customer_account_controls.sql
+      - name: Verify customer account controls schema and RLS
+        run: |
+          PGPASSWORD=postgres psql \
+            "postgresql://postgres:postgres@localhost:5432/gr000kdz_supabase_test" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/customer_account_controls_test.sql
       - name: Verify dedicated application role grants on isolated PostgreSQL
         run: |
           PGPASSWORD=postgres psql \

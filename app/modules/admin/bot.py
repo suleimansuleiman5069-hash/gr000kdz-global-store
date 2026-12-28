@@ -2606,7 +2606,11 @@ async def admin_customers(message: Message) -> None:
             stmt = stmt.where(TelegramUser.telegram_id == int(query)) if query.isdigit() else stmt.where(
                 TelegramUser.username.ilike("%" + query.lstrip("@") + "%"))
         rows = (await session.scalars(stmt)).all()
-    lines = [f"{u.telegram_id} · @{u.username or 'no_username'} · VIP{u.vip_level} · agent={u.agent_status}" for u in rows]
+    lines = [
+        f"{u.telegram_id} · @{u.username or 'no_username'} · {u.account_status.upper()} · "
+        f"VIP{u.vip_level} · agent={u.agent_status}"
+        for u in rows
+    ]
     await message.answer(("CUSTOMERS\n" + ("\n".join(lines) or "No customers found."))[:3900])
 
 
@@ -2636,10 +2640,95 @@ async def admin_customer_detail(message: Message) -> None:
             LoyaltyLedgerEntry.telegram_id == telegram_id, LoyaltyLedgerEntry.status == "posted")) or 0
     await message.answer(
         f"CUSTOMER {telegram_id}\nUsername: @{user.username or 'not set'}\n"
+        f"Account: {user.account_status.upper()}\n"
+        f"Suspension reason: {user.suspension_reason or 'none'}\n"
         f"VIP: {user.vip_level} · expires {user.vip_expires_at.isoformat() if user.vip_expires_at else 'n/a'}\n"
         f"Agent status: {user.agent_status}\nOrders: {orders}\nReferrals: {referrals} ({qualified} qualified)\n"
         f"Posted loyalty points: {points}\nVIP and points are derived from qualified activity; manual overrides are disabled."
     )
+
+
+
+
+@admin_dp.message(Command("customer-suspend"))
+async def admin_customer_suspend(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) != 3 or not parts[1].isdigit():
+        await message.answer("Format: /customer-suspend TELEGRAM_ID REASON")
+        return
+    telegram_id, reason = int(parts[1]), parts[2].strip()
+    if not 3 <= len(reason) <= 500:
+        await message.answer("Suspension reason must contain 3–500 characters.")
+        return
+    factory = get_session_factory()
+    async with factory() as session, session.begin():
+        actor = await _authorized_admin(session, message.from_user.id, "users.manage")
+        if actor is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        user = await session.scalar(
+            select(TelegramUser).where(TelegramUser.telegram_id == telegram_id).with_for_update()
+        )
+        if user is None:
+            await message.answer("Customer not found.")
+            return
+        if user.account_status == "suspended":
+            await message.answer("Customer is already suspended.")
+            return
+        user.account_status = "suspended"
+        user.suspended_at = datetime.now(UTC)
+        user.suspended_by_admin_id = actor.id
+        user.suspension_reason = reason
+        session.add(AdminAuditLog(
+            actor_id=actor.id, action_code="customer.account.suspended",
+            resource_type="telegram_user", resource_id=str(telegram_id),
+            event_metadata={"reason": reason},
+        ))
+    await message.answer(
+        f"Customer {telegram_id} suspended. New orders, agent applications, and reward redemptions are blocked; support remains available."
+    )
+
+
+@admin_dp.message(Command("customer-unsuspend"))
+async def admin_customer_unsuspend(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) != 3 or not parts[1].isdigit():
+        await message.answer("Format: /customer-unsuspend TELEGRAM_ID REVIEW_REASON")
+        return
+    telegram_id, reason = int(parts[1]), parts[2].strip()
+    if not 3 <= len(reason) <= 500:
+        await message.answer("Review reason must contain 3–500 characters.")
+        return
+    factory = get_session_factory()
+    async with factory() as session, session.begin():
+        actor = await _authorized_admin(session, message.from_user.id, "users.manage")
+        if actor is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        user = await session.scalar(
+            select(TelegramUser).where(TelegramUser.telegram_id == telegram_id).with_for_update()
+        )
+        if user is None:
+            await message.answer("Customer not found.")
+            return
+        if user.account_status != "suspended":
+            await message.answer("Customer is not suspended.")
+            return
+        previous_reason = user.suspension_reason
+        user.account_status = "active"
+        user.suspended_at = None
+        user.suspended_by_admin_id = None
+        user.suspension_reason = None
+        session.add(AdminAuditLog(
+            actor_id=actor.id, action_code="customer.account.reactivated",
+            resource_type="telegram_user", resource_id=str(telegram_id),
+            event_metadata={"review_reason": reason, "previous_reason": previous_reason},
+        ))
+    await message.answer(f"Customer {telegram_id} reactivated. New orders and eligible actions are available again.")
 
 
 @admin_dp.message(Command("agents"))
@@ -2850,6 +2939,8 @@ async def admin_help(message: Message) -> None:
             )
         if await has_admin_permission(session, actor.id, "users.read"):
             groups.append("CUSTOMERS\n/customers [TELEGRAM_ID_OR_USERNAME]\n/customer TELEGRAM_ID")
+        if await has_admin_permission(session, actor.id, "users.manage"):
+            groups.append("CUSTOMER CONTROLS\n/customer-suspend TELEGRAM_ID REASON\n/customer-unsuspend TELEGRAM_ID REVIEW_REASON")
         if await has_admin_permission(session, actor.id, "referrals.read"):
             groups.append(
                 "AGENTS & REWARDS\n/agents\n/agent-review TELEGRAM_ID approve|reject\n"

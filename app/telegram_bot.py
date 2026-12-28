@@ -19,6 +19,7 @@ from app.modules.loyalty.service import (
     submit_agent_application,
 )
 from app.modules.orders.telegram_service import (
+    TelegramCustomerSuspended,
     TelegramOrderConflict,
     TelegramProductUnavailable,
     create_telegram_unpaid_order,
@@ -345,6 +346,9 @@ async def create_telegram_order(callback: CallbackQuery) -> None:
         return
     except TelegramOrderConflict:
         await callback.answer(tr(language, "order_conflict"), show_alert=True)
+        return
+    except TelegramCustomerSuspended:
+        await callback.answer(tr(language, "account_suspended"), show_alert=True)
         return
     except ValueError:
         await callback.answer("Invalid order request.", show_alert=True)

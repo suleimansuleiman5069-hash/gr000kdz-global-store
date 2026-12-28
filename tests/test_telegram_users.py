@@ -10,7 +10,7 @@ from app.core.models import TelegramUser
 from app.modules.users.service import upsert_telegram_user
 
 
-def test_telegram_user_model_contains_only_minimal_identity_fields() -> None:
+def test_telegram_user_model_contains_minimal_identity_and_moderation_fields() -> None:
     columns = set(inspect(TelegramUser).columns.keys())
     assert columns == {
         "telegram_id",
@@ -20,6 +20,10 @@ def test_telegram_user_model_contains_only_minimal_identity_fields() -> None:
         "vip_level",
         "vip_expires_at",
         "agent_status",
+        "account_status",
+        "suspended_at",
+        "suspended_by_admin_id",
+        "suspension_reason",
         "created_at",
         "updated_at",
     }

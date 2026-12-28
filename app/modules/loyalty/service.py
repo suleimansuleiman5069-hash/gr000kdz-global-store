@@ -274,6 +274,8 @@ async def apply_agent_review(
     )
     if application is None or user is None:
         return None
+    if approved and user.account_status == "suspended":
+        raise ValueError("Suspended customers cannot be approved as agents.")
     now = datetime.now(UTC)
     application.status = "approved" if approved else "rejected"
     application.reviewed_at = now
@@ -309,6 +311,8 @@ async def submit_agent_application(
     )
     if user is None:
         raise ValueError("Telegram user is not initialized")
+    if user.account_status == "suspended":
+        raise ValueError("This account is suspended. Contact support for a review.")
     existing = await session.scalar(
         select(AgentApplication).where(AgentApplication.telegram_id == telegram_id).with_for_update()
     )
@@ -440,6 +444,8 @@ async def request_redemption(
     )
     if user is None:
         raise ValueError("Telegram user is not initialized")
+    if user.account_status == "suspended":
+        raise ValueError("This account is suspended. Contact support for a review.")
     # Re-check after acquiring the user/order locks so concurrent retries return
     # the original redemption instead of consuming points twice or failing late.
     existing = await session.scalar(
