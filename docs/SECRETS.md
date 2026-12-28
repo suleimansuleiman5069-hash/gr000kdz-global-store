@@ -8,7 +8,7 @@ Never commit secret values. Never print secret values in logs, CI output, or rep
 
 | Name | Required for | Notes |
 |------|----------------|-------|
-| `DATABASE_URL` | API + migrations | Prefer Supabase Postgres connection string with `postgresql+asyncpg://` |
+| `DATABASE_URL` | API + migrations | Use `postgresql+asyncpg://` for production. Percent-encode reserved characters in username/password (for example `@` as `%40`, `/` as `%2F`, and `#` as `%23`). Never log or commit the URL. |
 | `TELEGRAM_BOT_TOKEN` | Telegram Bot API | Server-side only; never expose to clients |
 | `TELEGRAM_WEBHOOK_SECRET` | Telegram webhook authentication | 32–256 characters; sent as the Telegram secret-token header |
 | `ADMIN_TELEGRAM_BOT_TOKEN` | Dedicated admin Telegram bot | Separate bot token; never reuse the customer bot token |
@@ -65,7 +65,7 @@ Repository → Settings → Secrets and variables → Actions → New repository
 | `CORS_ALLOWED_ORIGINS` | GitHub environment variable (optional) | Exact trusted browser origins; leave empty for Telegram-only API |
 | `PAYMENTS_ENABLED` | GitHub environment variable | Defaults to `false`; remains false until provider approval and all payment controls are ready |
 
-The production workflow deploys the bot/API with checkout disabled by default. It requires `NOWPAYMENTS_API_KEY` and `NOWPAYMENTS_IPN_SECRET` only if `PAYMENTS_ENABLED=true`, configures the HTTPS IPN callback, and verifies the payment-status endpoint. Because the code-controlled ledger gate remains false, checkout remains unavailable and the release gate fails if someone tries to enable payments prematurely. A webhook secret is generated at deployment time if none is supplied.
+The production workflow deploys the bot/API with checkout disabled by default. It requires `NOWPAYMENTS_API_KEY` and `NOWPAYMENTS_IPN_SECRET` only if `PAYMENTS_ENABLED=true`, configures the HTTPS IPN callback, and verifies the payment-status endpoint. Because the code-controlled ledger gate remains false, checkout remains unavailable and the release gate fails if someone tries to enable payments prematurely.
 
 ## Required database runtime role
 

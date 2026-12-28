@@ -1,3 +1,5 @@
+from unittest.mock import AsyncMock
+
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -13,7 +15,8 @@ def test_health() -> None:
     assert body["version"] == "0.7.0"
 
 
-def test_ready_fails_closed_without_database() -> None:
+def test_ready_fails_closed_without_database(monkeypatch) -> None:
+    monkeypatch.setattr("app.main.database_is_ready", AsyncMock(return_value=False))
     response = client.get("/ready")
     assert response.status_code == 503
 
@@ -77,7 +80,6 @@ def test_ledger_posting_requires_admin_authentication() -> None:
     assert response.status_code == 503
 
 
-
 def test_supplier_offer_registry_is_admin_only() -> None:
     response = client.post("/suppliers/offers", json={})
     assert response.status_code == 404
@@ -88,11 +90,9 @@ def test_supplier_activation_is_admin_only() -> None:
     assert response.status_code == 404
 
 
-
 def test_product_publish_requires_admin_authentication() -> None:
     response = client.post("/products/SKU-001/publish", json={"publish_confirmed": True})
     assert response.status_code == 503
-
 
 
 def test_supplier_deactivation_is_admin_only() -> None:

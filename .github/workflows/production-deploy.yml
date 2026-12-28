@@ -43,6 +43,10 @@ jobs:
         with:
           python-version: "3.12"
       - name: Run production release test gate
+        env:
+          # Never expose production credentials to the test process. Unit tests must
+          # fail closed locally and must not attempt to connect to production Supabase.
+          DATABASE_URL: ""
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]" pip-audit
@@ -75,6 +79,27 @@ jobs:
             fi
           done
           [[ "$DATABASE_URL" == postgresql+asyncpg://* ]]
+          python - <<'PY'
+          import os
+          from sqlalchemy.engine import make_url
+
+          value = os.environ["DATABASE_URL"]
+          try:
+              parsed = make_url(value)
+          except Exception:
+              raise SystemExit("DATABASE_URL is malformed; verify URL encoding for reserved credential characters.") from None
+          if (
+              parsed.drivername != "postgresql+asyncpg"
+              or not parsed.host
+              or "@" in parsed.host
+              or any(char in parsed.host for char in "/?# ")
+              or not parsed.username
+              or not parsed.password
+              or parsed.port not in (None, 5432, 6543)
+          ):
+              raise SystemExit("DATABASE_URL is not a valid PostgreSQL async connection URL; credentials are not displayed.")
+          print("DATABASE_URL syntax validated; credentials redacted.")
+          PY
           [[ "$ADMIN_API_KEY" =~ ^.{32,}$ ]]
           [[ "$TELEGRAM_WEBHOOK_ENABLED" == "true" || "$TELEGRAM_WEBHOOK_ENABLED" == "false" ]]
           if [[ "$TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
