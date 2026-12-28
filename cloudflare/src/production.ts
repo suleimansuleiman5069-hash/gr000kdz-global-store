@@ -18,6 +18,7 @@ interface Env {
   SCHEDULED_MAINTENANCE_ENABLED?: string;
   PAYMENTS_ENABLED?: string;
   DIGITAL_DELIVERY_ENABLED?: string;
+  SUPPLIER_DISPATCH_ENABLED?: string;
   NOWPAYMENTS_API_KEY?: string;
   NOWPAYMENTS_IPN_SECRET?: string;
   NOWPAYMENTS_IPN_CALLBACK_URL?: string;
@@ -129,7 +130,7 @@ export class ApiContainer extends DurableObject<Env> {
           } : {}),
           PAYMENTS_ENABLED: env.PAYMENTS_ENABLED === "true" ? "true" : "false",
           DIGITAL_DELIVERY_ENABLED: env.DIGITAL_DELIVERY_ENABLED === "true" ? "true" : "false",
-          SUPPLIER_DISPATCH_ENABLED: "false",
+          SUPPLIER_DISPATCH_ENABLED: env.SUPPLIER_DISPATCH_ENABLED === "true" ? "true" : "false",
           ...(env.NOWPAYMENTS_API_KEY ? { NOWPAYMENTS_API_KEY: env.NOWPAYMENTS_API_KEY } : {}),
           ...(env.NOWPAYMENTS_IPN_SECRET ? { NOWPAYMENTS_IPN_SECRET: env.NOWPAYMENTS_IPN_SECRET } : {}),
           ...(env.NOWPAYMENTS_IPN_CALLBACK_URL ? { NOWPAYMENTS_IPN_CALLBACK_URL: env.NOWPAYMENTS_IPN_CALLBACK_URL } : {}),
