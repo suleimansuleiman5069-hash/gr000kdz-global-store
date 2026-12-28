@@ -3,8 +3,6 @@
 Revision ID: 20261228_0017
 Revises: 20261228_0016
 """
-from uuid import UUID as PyUUID
-
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
