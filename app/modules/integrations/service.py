@@ -286,6 +286,8 @@ async def test_provider_connection(
     config_hash = _config_hash(provider, secrets_rows)
     if not api_key_row or not ipn_secret_row:
         details["reason"] = "required_credentials_missing"
+    elif not provider.config.get("ipn_callback_url"):
+        details["reason"] = "https_ipn_callback_url_missing"
     else:
         api_key = decrypt_provider_secret(api_key_row.ciphertext)
         api_base = _validate_provider_config(provider.adapter_code, environment, provider.config)["api_base_url"]
@@ -355,6 +357,9 @@ async def activate_provider(
         required = {"API_KEY", "IPN_SECRET"}
         if not required.issubset({row.secret_name for row in secrets_rows}):
             raise ProviderError("API_KEY and IPN_SECRET must both be configured.")
+        if not provider.config.get("ipn_callback_url"):
+            raise ProviderError("A public HTTPS IPN callback URL must be configured.")
+        _validate_https_url(provider.config["ipn_callback_url"])
     provider.status = "active"
     provider.updated_by = activated_by.id
     session.add(AdminAuditLog(
@@ -383,6 +388,10 @@ async def get_active_nowpayments_runtime(session: AsyncSession) -> dict | None:
     if not api_key or not ipn_secret:
         raise ProviderError("Active NOWPayments provider is missing required credentials.")
     config = _validate_provider_config(provider.adapter_code, "production", provider.config)
+    callback = config.get("ipn_callback_url")
+    if not callback:
+        raise ProviderError("Active NOWPayments provider has no IPN callback URL.")
+    _validate_https_url(callback)
     return {
         "api_base_url": config["api_base_url"],
         "api_key": api_key,
