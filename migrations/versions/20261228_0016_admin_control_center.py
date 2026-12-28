@@ -4,6 +4,7 @@ Revision ID: 20261228_0016
 Revises: 20261226_0015
 """
 from alembic import op
+from uuid import UUID as PyUUID
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
@@ -13,10 +14,10 @@ branch_labels = None
 depends_on = None
 
 ROLES = [
-    ("00000000-0000-4000-8000-000000000001", "super_admin", "Super Admin", "Platform owner"),
-    ("00000000-0000-4000-8000-000000000002", "operations_admin", "Operations Admin", "Daily operations"),
-    ("00000000-0000-4000-8000-000000000003", "finance_admin", "Finance Admin", "Financial operations"),
-    ("00000000-0000-4000-8000-000000000004", "critical_approver", "Critical Approver", "Independent critical approvals"),
+    (PyUUID("00000000-0000-4000-8000-000000000001"), "super_admin", "Super Admin", "Platform owner"),
+    (PyUUID("00000000-0000-4000-8000-000000000002"), "operations_admin", "Operations Admin", "Daily operations"),
+    (PyUUID("00000000-0000-4000-8000-000000000003"), "finance_admin", "Finance Admin", "Financial operations"),
+    (PyUUID("00000000-0000-4000-8000-000000000004"), "critical_approver", "Critical Approver", "Independent critical approvals"),
 ]
 PERMISSIONS = {
     "dashboard.read": "View platform dashboard and health",
