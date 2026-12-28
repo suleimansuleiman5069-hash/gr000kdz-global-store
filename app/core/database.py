@@ -126,6 +126,13 @@ async def database_schema_is_ready() -> bool:
            AND c.column_name = r.column_name
           WHERE c.column_name IS NULL
         ),
+        missing_admin_permissions AS (
+          SELECT 1
+          WHERE (
+            SELECT count(*) FROM public.admin_permissions
+            WHERE code IN ('support.read', 'support.manage', 'notifications.read')
+          ) <> 3
+        ),
         missing_indexes AS (
           SELECT 1
           WHERE NOT EXISTS (
@@ -166,6 +173,7 @@ async def database_schema_is_ready() -> bool:
           AND NOT EXISTS (SELECT 1 FROM missing_tables)
           AND NOT EXISTS (SELECT 1 FROM missing_columns)
           AND NOT EXISTS (SELECT 1 FROM missing_indexes)
+          AND NOT EXISTS (SELECT 1 FROM missing_admin_permissions)
           AND (
             SELECT count(*)
             FROM pg_class c
