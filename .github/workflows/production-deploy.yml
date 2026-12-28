@@ -80,7 +80,7 @@ jobs:
             fi
           fi
           if [[ "$ADMIN_TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
-            required+=(ADMIN_TELEGRAM_BOT_TOKEN ADMIN_MFA_ENCRYPTION_KEY PROVIDER_SECRET_ENCRYPTION_KEY ADMIN_BOOTSTRAP_TOKEN PRODUCTION_API_BASE_URL)
+            required+=(ADMIN_TELEGRAM_BOT_TOKEN ADMIN_MFA_ENCRYPTION_KEY PROVIDER_SECRET_ENCRYPTION_KEY ADMIN_BOOTSTRAP_TOKEN PRODUCTION_API_BASE_URL TELEGRAM_BOT_TOKEN TELEGRAM_CHANNEL_USERNAME)
           fi
           missing=()
           for name in "${required[@]}"; do
@@ -177,14 +177,14 @@ jobs:
           put_secret DATABASE_URL "$DATABASE_URL"
           put_secret ADMIN_API_KEY "$ADMIN_API_KEY"
           put_secret PAYMENTS_ENABLED "$PAYMENTS_ENABLED"
-          if [[ "$TELEGRAM_WEBHOOK_ENABLED" == "true" || "$CHANNEL_PUBLISHING_ENABLED" == "true" ]]; then
+          if [[ "$TELEGRAM_WEBHOOK_ENABLED" == "true" || "$CHANNEL_PUBLISHING_ENABLED" == "true" || "$ADMIN_TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
             put_secret TELEGRAM_BOT_TOKEN "$TELEGRAM_BOT_TOKEN"
           fi
           if [[ "$TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
             put_secret TELEGRAM_WEBHOOK_SECRET "$TELEGRAM_WEBHOOK_SECRET"
           fi
           put_secret CHANNEL_PUBLISHING_ENABLED "$CHANNEL_PUBLISHING_ENABLED"
-          if [[ "$CHANNEL_PUBLISHING_ENABLED" == "true" ]]; then
+          if [[ "$CHANNEL_PUBLISHING_ENABLED" == "true" || "$ADMIN_TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
             put_secret TELEGRAM_CHANNEL_USERNAME "$TELEGRAM_CHANNEL_USERNAME"
           fi
           # Publish the activation gate last so credentials exist before the API starts webhook mode.

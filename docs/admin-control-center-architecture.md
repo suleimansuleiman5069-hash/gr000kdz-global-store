@@ -28,7 +28,7 @@ The admin tables persist roles, permissions, per-user overrides, invitations, se
 
 
 ## Implemented initial domains
-- Telegram /panel exposes permission-filtered sections with live database summaries for customers, products, suppliers, orders, payments, promo codes, campaigns, referrals, finance, team, approvals, security, audit, configuration, and health. Notifications and dedicated support-ticket queues remain explicitly marked as not yet integrated.
+- Telegram /panel exposes permission-filtered live summaries for customers, products, suppliers, orders, payments, promo codes, campaigns, referrals, finance, team, approvals, security, audit, configuration, health, support tickets, and notification deliveries. Support read/manage and notification read permissions are separately assigned to Super Admin and Operations Admin.
 - Promo codes are created in DRAFT, support fixed or percentage discounts, currency and order minimums, expiry windows, total and per-user limits, and scoped eligibility. Activation is requested through the two-person approval workflow. Redemption reservation and state transitions are idempotent; customer checkout application remains a separate integration task.
 - Provider commands support registration, safe configuration, encrypted secret rotation, immutable configuration history, dual-approved configuration rollback, read-only production connection tests, sandbox invoice tests, two-person production activation, and immediate emergency disable. Secret messages are deleted from the private Admin Bot chat before being stored; secret values are never echoed.
 - Payment capture posts a balanced journal: debit NOWPayments clearing and credit unfulfilled-order liability. A verified refund before fulfillment posts the exact reversing journal. Digital delivery completion releases the customer liability into sales revenue. Refunds after fulfillment remain in reconciliation/manual review.
@@ -51,3 +51,11 @@ NOWPayments is the only currently implemented provider adapter. The registry is 
 - Publication approval uses the existing two-distinct-approver workflow. The requester cannot approve their own request. A Super Admin must execute the approval before the draft becomes APPROVED.
 - The final publish command is a separate explicit operator action and is gated by `CHANNEL_PUBLISHING_ENABLED`, the exact configured channel username, and the customer Bot token. The Bot must already have channel posting rights.
 - A publish attempt transitions to PUBLISHING before the external call. Ambiguous failures become `PUBLISH_UNKNOWN` and are never retried automatically, preventing duplicate public posts. The state transition blocks a second publish attempt; it is not a Telegram API idempotency guarantee. Published Telegram message IDs are retained for audit.
+
+ 
+## Support and notification operations
+- The Store Bot accepts private `/support MESSAGE` requests and creates persistent customer-owned tickets. Customers may append messages only to tickets owned by their Telegram numeric ID.
+- Admin Bot queue and ticket commands require an authenticated administrator session and the dedicated `support.read` or `support.manage` permission. Replies are persisted before the Store Bot sends a customer notification; notification delivery is recorded with an idempotency key.
+- Telegram API rejections are recorded as failed. Network timeouts and ambiguous transport outcomes are recorded as unknown and are never retried automatically.
+- Notification Center exposes delivery status and recent attempts. Support messages are append-only at the database privilege layer; ticket status and assignment metadata remain mutable under the application role.
+- These features do not activate checkout, supplier dispatch, refunds, or automatic customer fulfillment.

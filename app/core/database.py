@@ -86,7 +86,7 @@ async def database_schema_is_ready() -> bool:
           VALUES
             ('products'), ('orders'), ('digital_assets'), ('telegram_users'),
             ('referrals'), ('loyalty_ledger_entries'), ('reward_redemptions'),
-            ('agent_applications'), ('digital_delivery_outbox'), ('loyalty_monthly_notices'), ('supplier_offers'), ('admin_roles'), ('admin_permissions'), ('admin_role_permissions'), ('admin_users'), ('admin_user_roles'), ('admin_user_permission_overrides'), ('admin_user_attributes'), ('admin_sessions'), ('admin_invitations'), ('admin_approval_requests'), ('admin_approval_votes'), ('admin_audit_logs'), ('admin_auth_attempts'), ('admin_telegram_updates'), ('promo_campaigns'), ('promo_codes'), ('promo_redemptions'), ('integration_providers'), ('integration_secrets'), ('integration_test_runs'), ('integration_provider_config_versions'), ('marketing_content_drafts')
+            ('agent_applications'), ('digital_delivery_outbox'), ('loyalty_monthly_notices'), ('supplier_offers'), ('admin_roles'), ('admin_permissions'), ('admin_role_permissions'), ('admin_users'), ('admin_user_roles'), ('admin_user_permission_overrides'), ('admin_user_attributes'), ('admin_sessions'), ('admin_invitations'), ('admin_approval_requests'), ('admin_approval_votes'), ('admin_audit_logs'), ('admin_auth_attempts'), ('admin_telegram_updates'), ('promo_campaigns'), ('promo_codes'), ('promo_redemptions'), ('integration_providers'), ('integration_secrets'), ('integration_test_runs'), ('integration_provider_config_versions'), ('marketing_content_drafts'), ('support_tickets'), ('support_ticket_messages'), ('notification_deliveries')
         ),
         missing_tables AS (
           SELECT 1
@@ -115,7 +115,7 @@ async def database_schema_is_ready() -> bool:
             ('promo_codes', 'expires_at'), ('promo_codes', 'max_total_uses'),
             ('promo_redemptions', 'idempotency_key'), ('promo_redemptions', 'status'), ('integration_providers', 'provider_code'),
             ('integration_secrets', 'ciphertext'), ('integration_secrets', 'updated_by'), ('integration_test_runs', 'status'), ('integration_provider_config_versions', 'config_hash'),
-            ('integration_provider_config_versions', 'version'), ('marketing_content_drafts', 'status'), ('marketing_content_drafts', 'content_hash'), ('marketing_content_drafts', 'channel_username')
+            ('integration_provider_config_versions', 'version'), ('marketing_content_drafts', 'status'), ('marketing_content_drafts', 'content_hash'), ('marketing_content_drafts', 'channel_username'), ('support_tickets', 'telegram_id'), ('support_tickets', 'status'), ('support_ticket_messages', 'ticket_id'), ('notification_deliveries', 'idempotency_key'), ('notification_deliveries', 'status')
         ),
         missing_columns AS (
           SELECT 1
@@ -125,6 +125,13 @@ async def database_schema_is_ready() -> bool:
            AND c.table_name = r.table_name
            AND c.column_name = r.column_name
           WHERE c.column_name IS NULL
+        ),
+        missing_admin_permissions AS (
+          SELECT 1
+          WHERE (
+            SELECT count(*) FROM public.admin_permissions
+            WHERE code IN ('support.read', 'support.manage', 'notifications.read')
+          ) <> 3
         ),
         missing_indexes AS (
           SELECT 1
@@ -166,6 +173,7 @@ async def database_schema_is_ready() -> bool:
           AND NOT EXISTS (SELECT 1 FROM missing_tables)
           AND NOT EXISTS (SELECT 1 FROM missing_columns)
           AND NOT EXISTS (SELECT 1 FROM missing_indexes)
+          AND NOT EXISTS (SELECT 1 FROM missing_admin_permissions)
           AND (
             SELECT count(*)
             FROM pg_class c
@@ -185,15 +193,15 @@ async def database_schema_is_ready() -> bool:
                 'admin_audit_logs', 'admin_auth_attempts', 'admin_telegram_updates',
                 'integration_providers', 'integration_secrets', 'integration_test_runs',
                 'integration_provider_config_versions',
-                'promo_campaigns', 'promo_codes', 'promo_redemptions', 'marketing_content_drafts'
+                'promo_campaigns', 'promo_codes', 'promo_redemptions', 'marketing_content_drafts', 'support_tickets', 'support_ticket_messages', 'notification_deliveries'
               ])
-          ) = 39
+          ) = 42
           AND (
             SELECT count(*)
             FROM pg_policies
             WHERE schemaname = 'public'
               AND 'gr000kdz_app' = ANY(roles)
-          ) = 39
+          ) = 42
           AND EXISTS (
             SELECT 1
             FROM public.digital_assets a

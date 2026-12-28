@@ -71,12 +71,22 @@ from app.modules.integrations.service import (
 )
 from app.modules.marketing.models import MarketingContentDraft
 from app.modules.marketing.service import MarketingError, content_digest, create_ai_channel_draft
+from app.modules.notifications.models import NotificationDelivery
+from app.modules.notifications.service import deliver_telegram_notification
 from app.modules.promotions.models import PromoCampaign, PromoCode
 from app.modules.promotions.service import (
     PromoCodeError,
     create_promo_code,
     get_promo_code_stats,
     set_promo_code_status,
+)
+from app.modules.support.models import SupportTicket
+from app.modules.support.service import (
+    SupportError,
+    add_admin_ticket_message,
+    get_support_ticket,
+    list_support_tickets,
+    set_ticket_status,
 )
 
 logger = logging.getLogger(__name__)
@@ -1022,8 +1032,8 @@ ADMIN_SECTIONS = (
     ("channel", "Official Channel Publishing", "system.read"),
     ("config", "Configuration", "system.read"),
     ("health", "System Health", "system.read"),
-    ("notifications", "Notifications", "system.read"),
-    ("support", "Customer Support", "users.read"),
+    ("notifications", "Notifications", "notifications.read"),
+    ("support", "Customer Support", "support.read"),
 )
 
 
@@ -1111,10 +1121,10 @@ async def admin_panel_section(callback: CallbackQuery) -> None:
             supplier_providers = (await session.scalars(
                 select(IntegrationProvider).where(IntegrationProvider.category == "supplier")
             )).all()
-            provider_lines = "\\n".join(
+            provider_lines = "\n".join(
                 f"{item.provider_code}/{item.environment}: {item.status}" for item in supplier_providers
             ) or "No supplier adapters connected"
-            body = f"Supplier records: {total}\\nActive suppliers: {active}\\nVerified offers: {offers}\\nProvider adapters:\\n{provider_lines}"
+            body = f"Supplier records: {total}\nActive suppliers: {active}\nVerified offers: {offers}\nProvider adapters:\n{provider_lines}"
         elif section_key == "orders":
             rows = (await session.execute(select(Order.status, func.count()).group_by(Order.status))).all()
             body = "Orders by lifecycle state:\n" + ("\n".join(f"{status}: {count}" for status, count in rows) or "No orders")
@@ -1126,16 +1136,16 @@ async def admin_panel_section(callback: CallbackQuery) -> None:
             active_production_provider = any(
                 item.environment == "production" and item.status == "active" for item in payment_providers
             )
-            provider_lines = "\\n".join(
+            provider_lines = "\n".join(
                 f"{item.provider_code}/{item.environment}: {item.status}" for item in payment_providers
             ) or "No payment provider registered"
             capture_ready = settings.payments_ready and active_production_provider
             body = (
-                f"Checkout readiness: {'READY' if capture_ready else 'DISABLED'}\\n"
-                f"Global kill switch: {'ON' if settings.payments_enabled else 'OFF'}\\n"
-                f"Ledger capture gate: {'READY' if settings.payments_ready else 'BLOCKED'}\\n"
-                + "\\n".join(f"{status}: {count}" for status, count in rows)
-                + "\\nProviders:\\n" + provider_lines
+                f"Checkout readiness: {'READY' if capture_ready else 'DISABLED'}\n"
+                f"Global kill switch: {'ON' if settings.payments_enabled else 'OFF'}\n"
+                f"Ledger capture gate: {'READY' if settings.payments_ready else 'BLOCKED'}\n"
+                + "\n".join(f"{status}: {count}" for status, count in rows)
+                + "\nProviders:\n" + provider_lines
             )
         elif section_key == "promos":
             codes = (await session.scalars(select(PromoCode).order_by(desc(PromoCode.created_at)).limit(8))).all()
@@ -1164,8 +1174,8 @@ async def admin_panel_section(callback: CallbackQuery) -> None:
                 )
             ) or 0
             body = (
-                f"Ledger accounts: {accounts}\\nLedger transactions: {transactions}\\n"
-                f"Delivery ledger reconciliations pending: {reconciliation}\\n"
+                f"Ledger accounts: {accounts}\nLedger transactions: {transactions}\n"
+                f"Delivery ledger reconciliations pending: {reconciliation}\n"
                 "Live payment capture remains gated by the accounting readiness controls."
             )
         elif section_key == "team":
@@ -1197,18 +1207,18 @@ async def admin_panel_section(callback: CallbackQuery) -> None:
                     f"{provider.provider_code}/{provider.environment}: {provider.status} "
                     f"v{provider.config_version} · test {latest.status if latest else 'not-tested'}"
                 )
-            body = "\\n".join(rows) or "No provider connections registered."
+            body = "\n".join(rows) or "No provider connections registered."
         elif section_key == "config":
             provider_count = await session.scalar(select(func.count()).select_from(IntegrationProvider)) or 0
             active_provider_count = await session.scalar(
                 select(func.count()).select_from(IntegrationProvider).where(IntegrationProvider.status == "active")
             ) or 0
             body = (
-                f"Store Telegram bot: {'configured' if settings.telegram_bot_token else 'not configured'}\\n"
-                f"Admin Telegram bot: {'configured' if settings.admin_telegram_bot_token else 'not configured'}\\n"
-                f"Provider Secret Vault: {'configured' if settings.provider_secret_encryption_key else 'not configured'}\\n"
-                f"Registered providers: {provider_count}\\nActive providers: {active_provider_count}\\n"
-                f"Payment checkout: {'ready' if settings.payments_ready else 'disabled'}\\n"
+                f"Store Telegram bot: {'configured' if settings.telegram_bot_token else 'not configured'}\n"
+                f"Admin Telegram bot: {'configured' if settings.admin_telegram_bot_token else 'not configured'}\n"
+                f"Provider Secret Vault: {'configured' if settings.provider_secret_encryption_key else 'not configured'}\n"
+                f"Registered providers: {provider_count}\nActive providers: {active_provider_count}\n"
+                f"Payment checkout: {'ready' if settings.payments_ready else 'disabled'}\n"
                 "Provider credentials are encrypted and never displayed in this panel."
             )
         elif section_key == "health":
@@ -1264,9 +1274,23 @@ async def admin_panel_section(callback: CallbackQuery) -> None:
                 "Publishing is manual, never automatic. Unknown outcomes are not retried automatically."
             )
         elif section_key == "notifications":
-            body = "Notification engine configuration and delivery monitoring are not yet connected to this panel."
+            rows = (await session.execute(
+                select(NotificationDelivery.status, func.count()).group_by(NotificationDelivery.status)
+            )).all()
+            summary = "\n".join(f"{status}: {count}" for status, count in rows) or "No notification deliveries recorded."
+            recent = (await session.scalars(
+                select(NotificationDelivery).order_by(desc(NotificationDelivery.created_at)).limit(5)
+            )).all()
+            recent_lines = "\n".join(
+                f"{item.id} · {item.status} · recipient {item.recipient_telegram_id}" for item in recent
+            ) or "No recent deliveries."
+            body = f"Delivery status:\n{summary}\n\nRecent deliveries:\n{recent_lines}\n\nUse /notifications for the latest 20 records."
         elif section_key == "support":
-            body = "Customer account and order records are available. A dedicated support-ticket queue is not yet integrated."
+            rows = (await session.execute(
+                select(SupportTicket.status, func.count()).group_by(SupportTicket.status)
+            )).all()
+            summary = "\n".join(f"{status}: {count}" for status, count in rows) or "No support tickets."
+            body = f"Support ticket queue:\n{summary}\n\nUse /support-queue, /support-ticket UUID, /support-reply UUID MESSAGE, /support-assign UUID ADMIN_TELEGRAM_ID, /support-priority UUID low|normal|high|urgent, and /support-close UUID."
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="← Admin Home", callback_data="admin:panel")]
     ])
@@ -1685,3 +1709,263 @@ async def admin_reconcile_order_ledger(message: Message) -> None:
         f"Journal: <code>{result['ledger_transaction_id']}</code>",
         parse_mode="HTML",
     )
+
+
+
+@admin_dp.message(Command("support-queue"))
+async def admin_support_queue(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    factory = get_session_factory()
+    async with factory() as session:
+        user = await _authorized_admin(session, message.from_user.id, "support.read")
+        if user is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        tickets = await list_support_tickets(session, limit=20)
+    if not tickets:
+        await message.answer("SUPPORT QUEUE\nNo open tickets.")
+        return
+    lines = [
+        f"{ticket.id} · {ticket.status.upper()} · {ticket.priority.upper()} · "
+        f"customer {ticket.telegram_id} · {ticket.subject[:90]}"
+        for ticket in tickets
+    ]
+    await message.answer(("SUPPORT QUEUE\n" + "\n".join(lines))[:3900])
+
+
+@admin_dp.message(Command("support-ticket"))
+async def admin_support_ticket(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2:
+        await message.answer("Format: /support-ticket TICKET_UUID")
+        return
+    try:
+        ticket_id = UUID(parts[1])
+    except ValueError:
+        await message.answer("Invalid ticket UUID.")
+        return
+    factory = get_session_factory()
+    async with factory() as session:
+        user = await _authorized_admin(session, message.from_user.id, "support.read")
+        if user is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        result = await get_support_ticket(session, ticket_id=ticket_id)
+    if result is None:
+        await message.answer("Ticket was not found.")
+        return
+    ticket, messages = result
+    lines = [
+        f"{item.created_at:%Y-%m-%d %H:%M UTC} · {item.sender_type}: {item.body[:1000]}"
+        for item in messages
+    ]
+    response = (
+        f"Ticket: {ticket.id}\\nStatus: {ticket.status}\\nPriority: {ticket.priority}\\n"
+        f"Customer: {ticket.telegram_id}\\nSubject: {ticket.subject}\\n\\n"
+        + ("\\n".join(lines) if lines else "No messages.")
+    )
+    await message.answer(response[:3900])
+
+
+@admin_dp.message(Command("support-reply"))
+async def admin_support_reply(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) != 3:
+        await message.answer("Format: /support-reply TICKET_UUID MESSAGE")
+        return
+    try:
+        ticket_id = UUID(parts[1])
+    except ValueError:
+        await message.answer("Invalid ticket UUID.")
+        return
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            user = await _authorized_admin(session, message.from_user.id, "support.manage")
+            if user is None:
+                raise SupportError("Access denied or authentication required.")
+            ticket, support_message = await add_admin_ticket_message(
+                session, ticket_id=ticket_id, admin_user_id=user.id, body=parts[2]
+            )
+            session.add(AdminAuditLog(
+                actor_id=user.id,
+                action_code="support.ticket.replied",
+                resource_type="support_ticket",
+                resource_id=str(ticket.id),
+                event_metadata={"message_id": str(support_message.id)},
+            ))
+    except SupportError as exc:
+        await message.answer(str(exc))
+        return
+    try:
+        async with factory() as session:
+            delivery = await deliver_telegram_notification(
+                session,
+                recipient_telegram_id=ticket.telegram_id,
+                message=f"GR000KdZ Support · Ticket {ticket.id}\n\n{parts[2]}",
+                idempotency_key=f"support-ticket:{ticket.id}:message:{support_message.id}",
+            )
+    except ValueError as exc:
+        await message.answer(
+            f"Reply saved to ticket {ticket.id}, but Telegram delivery was not attempted: {exc}"
+        )
+        return
+    await message.answer(
+        f"Reply saved. Notification delivery status: {delivery.status.upper()}."
+        + (" No automatic retry will occur for an unknown delivery outcome." if delivery.status == "unknown" else "")
+    )
+
+
+@admin_dp.message(Command("support-close"))
+async def admin_support_close(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2:
+        await message.answer("Format: /support-close TICKET_UUID")
+        return
+    try:
+        ticket_id = UUID(parts[1])
+    except ValueError:
+        await message.answer("Invalid ticket UUID.")
+        return
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            user = await _authorized_admin(session, message.from_user.id, "support.manage")
+            if user is None:
+                raise SupportError("Access denied or authentication required.")
+            ticket = await set_ticket_status(session, ticket_id=ticket_id, status="closed")
+            session.add(AdminAuditLog(
+                actor_id=user.id,
+                action_code="support.ticket.closed",
+                resource_type="support_ticket",
+                resource_id=str(ticket.id),
+                event_metadata={},
+            ))
+    except SupportError as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(f"Ticket {ticket.id} closed.")
+
+
+@admin_dp.message(Command("support-assign"))
+async def admin_support_assign(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) != 3:
+        await message.answer("Format: /support-assign TICKET_UUID ADMIN_TELEGRAM_ID")
+        return
+    try:
+        ticket_id = UUID(parts[1])
+        target_telegram_id = int(parts[2])
+        if target_telegram_id <= 0:
+            raise ValueError
+    except ValueError:
+        await message.answer("Invalid ticket UUID or administrator Telegram ID.")
+        return
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            actor = await _authorized_admin(session, message.from_user.id, "support.manage")
+            if actor is None:
+                raise SupportError("Access denied or authentication required.")
+            target = await session.scalar(
+                select(AdminUser).where(
+                    AdminUser.telegram_user_id == target_telegram_id,
+                    AdminUser.status == "active",
+                )
+            )
+            ticket = await session.scalar(
+                select(SupportTicket).where(SupportTicket.id == ticket_id).with_for_update()
+            )
+            if target is None or ticket is None:
+                raise SupportError("Active administrator or support ticket was not found.")
+            if not await has_admin_permission(session, target.id, "support.manage"):
+                raise SupportError("The selected administrator does not have support.manage permission.")
+            ticket.assigned_admin_id = target.id
+            ticket.updated_at = datetime.now(UTC)
+            session.add(AdminAuditLog(
+                actor_id=actor.id,
+                action_code="support.ticket.assigned",
+                resource_type="support_ticket",
+                resource_id=str(ticket.id),
+                event_metadata={"assigned_admin_id": str(target.id)},
+            ))
+    except SupportError as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(f"Ticket {ticket_id} assigned to administrator {target_telegram_id}.")
+
+
+@admin_dp.message(Command("support-priority"))
+async def admin_support_priority(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) != 3:
+        await message.answer("Format: /support-priority TICKET_UUID low|normal|high|urgent")
+        return
+    try:
+        ticket_id = UUID(parts[1])
+    except ValueError:
+        await message.answer("Invalid ticket UUID.")
+        return
+    priority = parts[2].lower()
+    if priority not in {"low", "normal", "high", "urgent"}:
+        await message.answer("Priority must be low, normal, high, or urgent.")
+        return
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            actor = await _authorized_admin(session, message.from_user.id, "support.manage")
+            if actor is None:
+                raise SupportError("Access denied or authentication required.")
+            ticket = await session.scalar(
+                select(SupportTicket).where(SupportTicket.id == ticket_id).with_for_update()
+            )
+            if ticket is None:
+                raise SupportError("Ticket was not found.")
+            ticket.priority = priority
+            ticket.updated_at = datetime.now(UTC)
+            session.add(AdminAuditLog(
+                actor_id=actor.id,
+                action_code="support.ticket.priority_changed",
+                resource_type="support_ticket",
+                resource_id=str(ticket.id),
+                event_metadata={"priority": priority},
+            ))
+    except SupportError as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(f"Ticket {ticket_id} priority set to {priority}.")
+
+
+@admin_dp.message(Command("notifications"))
+async def admin_notifications(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    factory = get_session_factory()
+    async with factory() as session:
+        user = await _authorized_admin(session, message.from_user.id, "notifications.read")
+        if user is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        rows = (await session.scalars(
+            select(NotificationDelivery).order_by(desc(NotificationDelivery.created_at)).limit(20)
+        )).all()
+    if not rows:
+        await message.answer("NOTIFICATION CENTER\nNo notification deliveries recorded.")
+        return
+    lines = [
+        f"{item.id} · {item.status.upper()} · to {item.recipient_telegram_id} · "
+        f"attempts {item.attempt_count} · {item.error_code or 'no error'}"
+        for item in rows
+    ]
+    await message.answer(("NOTIFICATION CENTER\n" + "\n".join(lines))[:3900])
