@@ -862,12 +862,17 @@ async def admin_panel_section(callback: CallbackQuery) -> None:
             payment_providers = (await session.scalars(
                 select(IntegrationProvider).where(IntegrationProvider.category == "payment")
             )).all()
+            active_production_provider = any(
+                item.environment == "production" and item.status == "active" for item in payment_providers
+            )
             provider_lines = "\\n".join(
                 f"{item.provider_code}/{item.environment}: {item.status}" for item in payment_providers
             ) or "No payment provider registered"
+            capture_ready = settings.payments_ready and active_production_provider
             body = (
-                f"Checkout readiness: {'READY' if settings.payments_ready else 'DISABLED'}\\n"
+                f"Checkout readiness: {'READY' if capture_ready else 'DISABLED'}\\n"
                 f"Global kill switch: {'ON' if settings.payments_enabled else 'OFF'}\\n"
+                f"Ledger capture gate: {'READY' if settings.payments_ready else 'BLOCKED'}\\n"
                 + "\\n".join(f"{status}: {count}" for status, count in rows)
                 + "\\nProviders:\\n" + provider_lines
             )
