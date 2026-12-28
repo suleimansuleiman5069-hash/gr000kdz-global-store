@@ -9,6 +9,7 @@ CREATE TABLE public.integration_providers (
   adapter_code varchar(64) NOT NULL,
   environment varchar(16) NOT NULL,
   status varchar(16) NOT NULL DEFAULT 'draft',
+  config_version integer NOT NULL DEFAULT 1,
   config jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_by uuid NOT NULL REFERENCES public.admin_users(id) ON DELETE RESTRICT,
   updated_by uuid NOT NULL REFERENCES public.admin_users(id) ON DELETE RESTRICT,
