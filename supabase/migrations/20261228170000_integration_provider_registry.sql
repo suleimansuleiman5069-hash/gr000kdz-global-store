@@ -29,6 +29,7 @@ CREATE TABLE public.integration_secrets (
   ciphertext text NOT NULL,
   key_version varchar(16) NOT NULL DEFAULT 'v1',
   created_by uuid NOT NULL REFERENCES public.admin_users(id) ON DELETE RESTRICT,
+  updated_by uuid NOT NULL REFERENCES public.admin_users(id) ON DELETE RESTRICT,
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT uq_integration_secret_name UNIQUE (provider_id, secret_name),
   CONSTRAINT integration_secret_name_ck CHECK (secret_name ~ '^[A-Z][A-Z0-9_]{1,63}$')
