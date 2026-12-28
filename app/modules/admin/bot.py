@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
+from uuid import UUID
 
 from aiogram import Dispatcher
 from aiogram.exceptions import TelegramAPIError
@@ -13,6 +14,12 @@ from sqlalchemy import desc, func, select
 
 from app.core.database import get_session_factory
 from app.core.models import Order, Product, Supplier, TelegramUser
+from app.modules.admin.approvals import (
+    ApprovalError,
+    cast_approval_vote,
+    create_approval_request,
+    execute_approved_request,
+)
 from app.modules.admin.models import AdminApprovalRequest, AdminUser
 from app.modules.promotions.models import PromoCode
 from app.modules.promotions.service import (
@@ -435,3 +442,154 @@ async def admin_promo_pause(message: Message) -> None:
         await message.answer(str(exc))
         return
     await message.answer(f"Promo code {promo.code} paused.")
+
+
+
+@admin_dp.message(Command("promo-activate"))
+async def admin_promo_activate(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2:
+        await message.answer("Format: /promo-activate CODE")
+        return
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            user = await _authorized_admin(session, message.from_user.id, "promos.manage")
+            if user is None:
+                raise ApprovalError("Access denied or authentication required.")
+            promo = await session.scalar(select(PromoCode).where(PromoCode.code == parts[1].strip().upper()))
+            if promo is None:
+                raise ApprovalError("Promo code was not found.")
+            if promo.status == "active":
+                raise ApprovalError("Promo code is already active.")
+            request = await create_approval_request(
+                session,
+                requester=user,
+                action_code="promo.activate",
+                resource_type="promo_code",
+                resource_id=promo.code,
+                payload={"promo_code_id": str(promo.id)},
+            )
+    except (ApprovalError, ValueError) as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(
+        f"Activation request created for {promo.code}.\n"
+        f"Request ID: <code>{request.id}</code>\n"
+        "Two different authorized administrators must approve it. The requester cannot vote.",
+        parse_mode="HTML",
+    )
+
+
+@admin_dp.message(Command("approvals"))
+async def admin_approvals(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    factory = get_session_factory()
+    async with factory() as session:
+        user = await _authorized_admin(session, message.from_user.id, "approvals.read")
+        if user is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        requests = (await session.scalars(
+            select(AdminApprovalRequest)
+            .where(AdminApprovalRequest.status.in_(("pending", "approved")))
+            .order_by(AdminApprovalRequest.created_at.desc())
+            .limit(20)
+        )).all()
+    if not requests:
+        await message.answer("No pending or approved administrative requests.")
+        return
+    rows = [
+        f"{item.id} · {item.action_code} · {item.status} · {item.resource_type}:{item.resource_id}"
+        for item in requests
+    ]
+    await message.answer("APPROVAL CENTER\n" + "\n".join(rows))
+
+
+@admin_dp.message(Command("approve"))
+async def admin_approve(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2:
+        await message.answer("Format: /approve REQUEST_UUID")
+        return
+    try:
+        request_id = UUID(parts[1])
+    except ValueError:
+        await message.answer("Invalid approval request ID.")
+        return
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            user = await _authorized_admin(session, message.from_user.id, "approvals.decide")
+            if user is None:
+                raise ApprovalError("Access denied or authentication required.")
+            request = await cast_approval_vote(
+                session, request_id=request_id, approver=user, decision="approve"
+            )
+    except ApprovalError as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(f"Vote recorded. Request status: {request.status}.")
+
+
+@admin_dp.message(Command("reject"))
+async def admin_reject(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) < 2:
+        await message.answer("Format: /reject REQUEST_UUID [REASON]")
+        return
+    try:
+        request_id = UUID(parts[1])
+    except ValueError:
+        await message.answer("Invalid approval request ID.")
+        return
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            user = await _authorized_admin(session, message.from_user.id, "approvals.decide")
+            if user is None:
+                raise ApprovalError("Access denied or authentication required.")
+            request = await cast_approval_vote(
+                session,
+                request_id=request_id,
+                approver=user,
+                decision="reject",
+                reason=parts[2] if len(parts) == 3 else None,
+            )
+    except ApprovalError as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(f"Rejection recorded. Request status: {request.status}.")
+
+
+@admin_dp.message(Command("approval-execute"))
+async def admin_approval_execute(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2:
+        await message.answer("Format: /approval-execute REQUEST_UUID")
+        return
+    try:
+        request_id = UUID(parts[1])
+    except ValueError:
+        await message.answer("Invalid approval request ID.")
+        return
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            user = await _authorized_admin(session, message.from_user.id, "approvals.execute")
+            if user is None:
+                raise ApprovalError("Only a Super Admin can execute approved actions.")
+            request = await execute_approved_request(session, request_id=request_id, executor=user)
+    except ApprovalError as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(f"Approved action executed. Request status: {request.status}.")
