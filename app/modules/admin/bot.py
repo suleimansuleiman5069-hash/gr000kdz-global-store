@@ -1032,8 +1032,8 @@ ADMIN_SECTIONS = (
     ("channel", "Official Channel Publishing", "system.read"),
     ("config", "Configuration", "system.read"),
     ("health", "System Health", "system.read"),
-    ("notifications", "Notifications", "system.read"),
-    ("support", "Customer Support", "users.read"),
+    ("notifications", "Notifications", "notifications.read"),
+    ("support", "Customer Support", "support.read"),
 )
 
 
@@ -1290,7 +1290,7 @@ async def admin_panel_section(callback: CallbackQuery) -> None:
                 select(SupportTicket.status, func.count()).group_by(SupportTicket.status)
             )).all()
             summary = "\n".join(f"{status}: {count}" for status, count in rows) or "No support tickets."
-            body = f"Support ticket queue:\n{summary}\n\nUse /support-queue, /support-ticket UUID, /support-reply UUID MESSAGE, and /support-close UUID."
+            body = f"Support ticket queue:\n{summary}\n\nUse /support-queue, /support-ticket UUID, /support-reply UUID MESSAGE, /support-assign UUID ADMIN_TELEGRAM_ID, /support-priority UUID low|normal|high|urgent, and /support-close UUID."
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="← Admin Home", callback_data="admin:panel")]
     ])
@@ -1718,7 +1718,7 @@ async def admin_support_queue(message: Message) -> None:
         return
     factory = get_session_factory()
     async with factory() as session:
-        user = await _authorized_admin(session, message.from_user.id, "users.read")
+        user = await _authorized_admin(session, message.from_user.id, "support.read")
         if user is None:
             await message.answer("Access denied or authentication required.")
             return
@@ -1749,7 +1749,7 @@ async def admin_support_ticket(message: Message) -> None:
         return
     factory = get_session_factory()
     async with factory() as session:
-        user = await _authorized_admin(session, message.from_user.id, "users.read")
+        user = await _authorized_admin(session, message.from_user.id, "support.read")
         if user is None:
             await message.answer("Access denied or authentication required.")
             return
@@ -1785,7 +1785,7 @@ async def admin_support_reply(message: Message) -> None:
     factory = get_session_factory()
     try:
         async with factory() as session, session.begin():
-            user = await _authorized_admin(session, message.from_user.id, "users.read")
+            user = await _authorized_admin(session, message.from_user.id, "support.manage")
             if user is None:
                 raise SupportError("Access denied or authentication required.")
             ticket, support_message = await add_admin_ticket_message(
@@ -1836,7 +1836,7 @@ async def admin_support_close(message: Message) -> None:
     factory = get_session_factory()
     try:
         async with factory() as session, session.begin():
-            user = await _authorized_admin(session, message.from_user.id, "users.read")
+            user = await _authorized_admin(session, message.from_user.id, "support.manage")
             if user is None:
                 raise SupportError("Access denied or authentication required.")
             ticket = await set_ticket_status(session, ticket_id=ticket_id, status="closed")
@@ -1853,13 +1853,104 @@ async def admin_support_close(message: Message) -> None:
     await message.answer(f"Ticket {ticket.id} closed.")
 
 
+@admin_dp.message(Command("support-assign"))
+async def admin_support_assign(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) != 3:
+        await message.answer("Format: /support-assign TICKET_UUID ADMIN_TELEGRAM_ID")
+        return
+    try:
+        ticket_id = UUID(parts[1])
+        target_telegram_id = int(parts[2])
+        if target_telegram_id <= 0:
+            raise ValueError
+    except ValueError:
+        await message.answer("Invalid ticket UUID or administrator Telegram ID.")
+        return
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            actor = await _authorized_admin(session, message.from_user.id, "support.manage")
+            if actor is None:
+                raise SupportError("Access denied or authentication required.")
+            target = await session.scalar(
+                select(AdminUser).where(
+                    AdminUser.telegram_user_id == target_telegram_id,
+                    AdminUser.status == "active",
+                )
+            )
+            ticket = await session.scalar(
+                select(SupportTicket).where(SupportTicket.id == ticket_id).with_for_update()
+            )
+            if target is None or ticket is None:
+                raise SupportError("Active administrator or support ticket was not found.")
+            ticket.assigned_admin_id = target.id
+            ticket.updated_at = datetime.now(UTC)
+            session.add(AdminAuditLog(
+                actor_id=actor.id,
+                action_code="support.ticket.assigned",
+                resource_type="support_ticket",
+                resource_id=str(ticket.id),
+                event_metadata={"assigned_admin_id": str(target.id)},
+            ))
+    except SupportError as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(f"Ticket {ticket_id} assigned to administrator {target_telegram_id}.")
+
+
+@admin_dp.message(Command("support-priority"))
+async def admin_support_priority(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) != 3:
+        await message.answer("Format: /support-priority TICKET_UUID low|normal|high|urgent")
+        return
+    try:
+        ticket_id = UUID(parts[1])
+    except ValueError:
+        await message.answer("Invalid ticket UUID.")
+        return
+    priority = parts[2].lower()
+    if priority not in {"low", "normal", "high", "urgent"}:
+        await message.answer("Priority must be low, normal, high, or urgent.")
+        return
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            actor = await _authorized_admin(session, message.from_user.id, "support.manage")
+            if actor is None:
+                raise SupportError("Access denied or authentication required.")
+            ticket = await session.scalar(
+                select(SupportTicket).where(SupportTicket.id == ticket_id).with_for_update()
+            )
+            if ticket is None:
+                raise SupportError("Ticket was not found.")
+            ticket.priority = priority
+            ticket.updated_at = datetime.now(UTC)
+            session.add(AdminAuditLog(
+                actor_id=actor.id,
+                action_code="support.ticket.priority_changed",
+                resource_type="support_ticket",
+                resource_id=str(ticket.id),
+                event_metadata={"priority": priority},
+            ))
+    except SupportError as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(f"Ticket {ticket_id} priority set to {priority}.")
+
+
 @admin_dp.message(Command("notifications"))
 async def admin_notifications(message: Message) -> None:
     if message.from_user is None or message.chat.type != "private":
         return
     factory = get_session_factory()
     async with factory() as session:
-        user = await _authorized_admin(session, message.from_user.id, "system.read")
+        user = await _authorized_admin(session, message.from_user.id, "notifications.read")
         if user is None:
             await message.answer("Access denied or authentication required.")
             return
