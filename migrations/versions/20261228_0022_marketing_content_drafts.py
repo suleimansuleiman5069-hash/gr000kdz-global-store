@@ -45,9 +45,9 @@ def upgrade() -> None:
         "marketing_content_drafts",
         ["status", "created_at"],
     )
+    op.execute("ALTER TABLE public.marketing_content_drafts ENABLE ROW LEVEL SECURITY")
+    op.execute("REVOKE ALL ON TABLE public.marketing_content_drafts FROM PUBLIC")
     op.execute("""
-      ALTER TABLE public.marketing_content_drafts ENABLE ROW LEVEL SECURITY;
-      REVOKE ALL ON TABLE public.marketing_content_drafts FROM PUBLIC;
       DO $marketing$
       BEGIN
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
