@@ -18,11 +18,6 @@ from app.modules.loyalty.service import (
     request_redemption,
     submit_agent_application,
 )
-from app.modules.support.service import (
-    SupportError,
-    add_customer_ticket_message,
-    create_customer_ticket,
-)
 from app.modules.orders.telegram_service import (
     TelegramOrderConflict,
     TelegramProductUnavailable,
@@ -37,6 +32,11 @@ from app.modules.products.service import (
     list_customer_countries,
     list_customer_products,
     normalize_country_code,
+)
+from app.modules.support.service import (
+    SupportError,
+    add_customer_ticket_message,
+    create_customer_ticket,
 )
 from app.modules.users.service import upsert_telegram_user
 from app.telegram_ui import (
