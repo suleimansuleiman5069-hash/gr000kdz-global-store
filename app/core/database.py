@@ -185,7 +185,7 @@ async def database_schema_is_ready() -> bool:
                 'admin_audit_logs', 'admin_auth_attempts', 'admin_telegram_updates',
                 'integration_providers', 'integration_secrets', 'integration_test_runs',
                 'integration_provider_config_versions',
-                'promo_campaigns', 'promo_codes', 'promo_redemptions', 'marketing_content_drafts'
+                'promo_campaigns', 'promo_codes', 'promo_redemptions', 'marketing_content_drafts', 'support_tickets', 'support_ticket_messages', 'notification_deliveries'
               ])
           ) = 42
           AND (
