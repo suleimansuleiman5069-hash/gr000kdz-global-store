@@ -78,7 +78,6 @@ jobs:
               echo "Channel publishing requires the authenticated Admin Telegram webhook."
               exit 1
             fi
-            required+=(ADMIN_TELEGRAM_BOT_TOKEN ADMIN_MFA_ENCRYPTION_KEY PROVIDER_SECRET_ENCRYPTION_KEY ADMIN_BOOTSTRAP_TOKEN PRODUCTION_API_BASE_URL)
           fi
           if [[ "$ADMIN_TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
             required+=(ADMIN_TELEGRAM_BOT_TOKEN ADMIN_MFA_ENCRYPTION_KEY PROVIDER_SECRET_ENCRYPTION_KEY ADMIN_BOOTSTRAP_TOKEN PRODUCTION_API_BASE_URL)
