@@ -501,7 +501,7 @@ async def get_provider_config_history(
     return list((await session.scalars(
         select(IntegrationProviderConfigVersion)
         .where(IntegrationProviderConfigVersion.provider_id == provider.id)
-        .order_by(desc(IntegrationProviderConfigVersion.version).desc())
+        .order_by(IntegrationProviderConfigVersion.version.desc())
         .limit(max(1, min(limit, 25)))
     )).all())
 
