@@ -25,8 +25,8 @@ def test_composite_score_weights() -> None:
 
 
 def test_supplier_offer_requires_explicit_market_allowlist_and_usd_currency() -> None:
-    import pytest
     from pydantic import ValidationError
+    import pytest
 
     from app.modules.suppliers.router import SupplierOfferCreate
 
