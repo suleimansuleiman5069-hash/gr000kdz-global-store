@@ -433,8 +433,8 @@ async def admin_promo_create(message: Message) -> None:
             raise ValueError("Discount type must be percent or fixed.")
         max_total = None if raw_max.lower() == "unlimited" else int(raw_max)
         max_per_user = int(raw_per_user)
-        starts_at = datetime.fromisoformat(raw_start.replace("Z", "+00:00"))
-        expires_at = datetime.fromisoformat(raw_expiry.replace("Z", "+00:00"))
+        starts_at = datetime.fromisoformat(raw_start)
+        expires_at = datetime.fromisoformat(raw_expiry)
         if starts_at.tzinfo is None or expires_at.tzinfo is None:
             raise ValueError("Dates must include a timezone, preferably Z.")
     except (ValueError, InvalidOperation) as exc:
