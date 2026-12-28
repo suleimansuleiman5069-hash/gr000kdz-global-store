@@ -129,9 +129,7 @@ def evaluate_abac_attributes(
         return False
     max_amount = attributes.get("max_approval_amount_minor")
     amount = context.get("amount_minor")
-    if max_amount is not None and (amount is None or int(amount) > int(max_amount)):
-        return False
-    return True
+    return max_amount is None or (amount is not None and int(amount) <= int(max_amount))
 
 
 async def has_admin_permission(
