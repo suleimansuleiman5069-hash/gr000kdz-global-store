@@ -30,6 +30,15 @@ def test_nowpayments_provider_url_is_pinned_to_environment(monkeypatch):
         {"api_base_url": "https://api-sandbox.nowpayments.io/v1"},
     )
     assert config["api_base_url"] == "https://api-sandbox.nowpayments.io/v1"
+    assert config["ipn_callback_url"] == "https://api.gr000kdz.example/payments/ipn"
+    with pytest.raises(ProviderError):
+        _validate_provider_config(
+            "nowpayments", "sandbox",
+            {
+                "api_base_url": "https://api-sandbox.nowpayments.io/v1",
+                "ipn_callback_url": "https://attacker.example/collect",
+            },
+        )
     with pytest.raises(ProviderError):
         _validate_provider_config(
             "nowpayments", "production",
