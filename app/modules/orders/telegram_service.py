@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from itertools import pairwise
 import re
 from uuid import UUID
 
@@ -196,7 +197,7 @@ async def create_telegram_unpaid_order(
                     "status": states[0].value,
                 },
             ))
-            for source_state, target_state in zip(states, states[1:]):
+            for source_state, target_state in pairwise(states):
                 session.add(AuditEvent(
                     actor_id="order_guardian",
                     action="order.state.transitioned",
