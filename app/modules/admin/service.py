@@ -14,7 +14,17 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.modules.admin.models import (\n    AdminApprovalRequest, AdminAuthAttempt, AdminAuditLog, AdminInvitation, AdminRole,\n    AdminRolePermission, AdminSession, AdminUser, AdminUserPermissionOverride, AdminUserRole,\n)
+from app.modules.admin.models import (
+    AdminAuthAttempt,
+    AdminAuditLog,
+    AdminInvitation,
+    AdminRole,
+    AdminRolePermission,
+    AdminSession,
+    AdminUser,
+    AdminUserPermissionOverride,
+    AdminUserRole,
+)
 
 _password_hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2, hash_len=32, salt_len=16)
 ADMIN_SESSION_HOURS = 8
