@@ -129,13 +129,25 @@ async def admin_verify_mfa(message: Message) -> None:
         return
     factory = get_session_factory()
     async with factory() as session, session.begin():
-        activated = await activate_admin_after_mfa(
-            session, telegram_user_id=message.from_user.id, code=parts[1]
+        if await login_is_locked(session, message.from_user.id):
+            activated = False
+            locked = True
+        else:
+            locked = False
+            activated = await activate_admin_after_mfa(
+                session, telegram_user_id=message.from_user.id, code=parts[1]
+            )
+            if activated:
+                await clear_login_failures(session, message.from_user.id)
+            else:
+                await record_failed_login(session, message.from_user.id)
+    if locked:
+        await message.answer("MFA activation temporarily locked after repeated failures.")
+    else:
+        await message.answer(
+            "MFA verified. Administrator account activated. Use /login to open a session."
+            if activated else "MFA verification failed or the account is not awaiting activation."
         )
-    await message.answer(
-        "MFA verified. Administrator account activated. Use /login to open a session."
-        if activated else "MFA verification failed or the account is not awaiting activation."
-    )
 
 
 @admin_dp.message(Command("login"))
