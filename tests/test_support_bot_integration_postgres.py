@@ -85,7 +85,11 @@ async def test_store_and_admin_bots_share_support_ticket_and_notification_databa
                 permission = await session.get(AdminPermission, code)
                 if permission is None:
                     session.add(AdminPermission(code=code, description=code))
-                session.add(AdminRolePermission(role_id=role_id, permission_code=code))
+            await session.flush()
+            session.add_all([
+                AdminRolePermission(role_id=role_id, permission_code="support.read"),
+                AdminRolePermission(role_id=role_id, permission_code="support.manage"),
+            ])
             admin = AdminUser(
                 id=admin_id,
                 telegram_user_id=admin_telegram_id,
@@ -93,6 +97,7 @@ async def test_store_and_admin_bots_share_support_ticket_and_notification_databa
                 status="active",
             )
             session.add(admin)
+            await session.flush()
             session.add(AdminUserRole(user_id=admin_id, role_id=role_id, granted_by=admin_id))
             session.add(AdminSession(
                 user_id=admin_id,
