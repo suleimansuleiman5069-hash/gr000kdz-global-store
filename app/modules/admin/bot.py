@@ -963,18 +963,18 @@ async def admin_panel_section(callback: CallbackQuery) -> None:
                         f"model={item.config.get('model', 'unset')}; "
                         f"API key={'stored' if latest and latest.status == 'passed' else 'not verified'}"
                     )
-                provider_summary = "\\n".join(lines)
+                provider_summary = "\n".join(lines)
             else:
                 provider_summary = "No AI providers configured."
             body = (
-                "AI CONTENT PROVIDERS\\n" + provider_summary
-                + "\\n\\nSecure setup (Super Admin / system.configure):"
-                + "\\n1. /provider-add openai ai openai_compatible production"
-                + '\\n2. /provider-config openai production {"api_base_url":"https://api.openai.com/v1","model":"gpt-4.1-mini"}'
-                + "\\n3. /provider-secret openai production API_KEY YOUR_KEY"
-                + "\\n4. /provider-test openai production"
-                + "\\n5. /provider-activate openai production (two-person approval)"
-                + "\\nThe key is encrypted at rest and never displayed. AI generation/publication is not enabled by provider setup alone."
+                "AI CONTENT PROVIDERS\n" + provider_summary
+                + "\n\nSecure setup (Super Admin / system.configure):"
+                + "\n1. /provider-add openai ai openai_compatible production"
+                + '\n2. /provider-config openai production {"api_base_url":"https://api.openai.com/v1","model":"gpt-4.1-mini"}'
+                + "\n3. /provider-secret openai production API_KEY YOUR_KEY"
+                + "\n4. /provider-test openai production"
+                + "\n5. /provider-activate openai production (two-person approval)"
+                + "\nThe key is encrypted at rest and never displayed. AI generation/publication is not enabled by provider setup alone."
             )
         elif section_key == "notifications":
             body = "Notification engine configuration and delivery monitoring are not yet connected to this panel."
