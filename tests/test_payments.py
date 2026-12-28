@@ -13,6 +13,12 @@ from app.modules.payments import service
 from app.modules.payments.router import CreateInvoiceRequest
 
 
+def test_verified_ledger_gate_does_not_bypass_global_payment_kill_switch(monkeypatch):
+    monkeypatch.setattr(settings, "payments_enabled", False)
+    assert config.PAYMENT_LEDGER_POSTING_IMPLEMENTED is True
+    assert settings.payments_ready is False
+
+
 def test_checkout_stays_disabled_until_double_entry_posting_is_enabled(monkeypatch):
     monkeypatch.setattr(settings, "payments_enabled", True)
     monkeypatch.setattr(config, "PAYMENT_LEDGER_POSTING_IMPLEMENTED", False)
