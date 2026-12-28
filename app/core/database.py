@@ -3,6 +3,7 @@ from collections.abc import AsyncGenerator
 from pathlib import Path
 
 from sqlalchemy import text
+from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -41,8 +42,12 @@ def _async_database_url(value: str) -> str:
 
 def get_engine() -> AsyncEngine:
     if _state.engine is None:
+        database_url = _async_database_url(settings.database_url)
+        parsed_url = make_url(database_url)
+        connect_args = {"statement_cache_size": 0} if parsed_url.port == 6543 else {}
         _state.engine = create_async_engine(
-            _async_database_url(settings.database_url),
+            database_url,
+            connect_args=connect_args,
             pool_pre_ping=True,
             pool_size=5,
             max_overflow=5,
