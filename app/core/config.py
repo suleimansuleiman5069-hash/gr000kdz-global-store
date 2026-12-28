@@ -12,7 +12,7 @@ class Settings(pydantic_settings.BaseSettings):
     telegram_bot_token: str | None = None
     telegram_webhook_secret: str | None = None
     admin_telegram_bot_token: str | None = None
-    admin_telegram_ids: str = ""
+    admin_telegram_mode: str = pydantic.Field(default="webhook", pattern="^(webhook|polling)$")
     admin_telegram_webhook_secret: str | None = None
     admin_mfa_encryption_key: str | None = None
     provider_secret_encryption_key: str | None = None
