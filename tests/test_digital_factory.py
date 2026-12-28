@@ -35,6 +35,7 @@ def test_digital_factory_draft_listing_requires_admin_secret() -> None:
 
 def test_digital_product_publishability_requires_all_commercial_gates() -> None:
     from types import SimpleNamespace
+
     from app.modules.digital_factory.router import _is_publishable
 
     asset = SimpleNamespace(quality_passed=True, rights_cleared=True)
