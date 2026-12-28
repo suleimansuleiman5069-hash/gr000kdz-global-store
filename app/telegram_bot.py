@@ -11,21 +11,6 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.core.database import get_session_factory
 from app.core.models import Order, TelegramUser
-from app.modules.orders.telegram_service import (
-    TelegramOrderConflict,
-    TelegramProductUnavailable,
-    create_telegram_unpaid_order,
-    get_telegram_order_detail,
-)
-from app.modules.products.service import (
-    customer_product_type,
-    get_customer_product_by_id,
-    list_customer_countries,
-    list_customer_products,
-    normalize_country_code,
-    PRODUCT_TYPES,
-)
-from app.modules.users.service import upsert_telegram_user
 from app.modules.loyalty.service import (
     ensure_referral_code,
     loyalty_summary,
@@ -33,6 +18,21 @@ from app.modules.loyalty.service import (
     request_redemption,
     submit_agent_application,
 )
+from app.modules.orders.telegram_service import (
+    TelegramOrderConflict,
+    TelegramProductUnavailable,
+    create_telegram_unpaid_order,
+    get_telegram_order_detail,
+)
+from app.modules.products.service import (
+    PRODUCT_TYPES,
+    customer_product_type,
+    get_customer_product_by_id,
+    list_customer_countries,
+    list_customer_products,
+    normalize_country_code,
+)
+from app.modules.users.service import upsert_telegram_user
 from app.modules.payments.service import create_invoice_for_order
 from app.telegram_ui import (
     PAGE_SIZE,
