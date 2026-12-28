@@ -48,6 +48,12 @@ GRANT SELECT, INSERT, UPDATE ON public.digital_assets,
   public.loyalty_monthly_notices, public.orders, public.products,
   public.referrals, public.reward_redemptions, public.agent_applications,
   public.suppliers, public.telegram_users TO gr000kdz_app;
+GRANT SELECT ON public.admin_roles, public.admin_permissions, public.admin_role_permissions TO gr000kdz_app;
+GRANT SELECT, INSERT, UPDATE ON public.admin_users TO gr000kdz_app;
+GRANT SELECT, INSERT, DELETE ON public.admin_user_roles, public.admin_user_permission_overrides TO gr000kdz_app;
+GRANT SELECT, INSERT, UPDATE ON public.admin_sessions, public.admin_invitations, public.admin_approval_requests TO gr000kdz_app;
+GRANT SELECT, INSERT ON public.admin_approval_votes, public.admin_audit_logs TO gr000kdz_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.admin_auth_attempts TO gr000kdz_app;
 
 -- The application is a trusted server-side principal, not a client role.
 -- Explicit RLS policies permit only this dedicated backend role; SQL grants above
@@ -55,6 +61,7 @@ GRANT SELECT, INSERT, UPDATE ON public.digital_assets,
 DO $$
 DECLARE
   table_name text;
+  policy_name text;
 BEGIN
   FOREACH table_name IN ARRAY ARRAY[
     'audit_events',
@@ -73,18 +80,23 @@ BEGIN
     'agent_applications',
     'supplier_offers',
     'suppliers',
-    'telegram_users'
+    'telegram_users',
+    'admin_roles', 'admin_permissions', 'admin_role_permissions', 'admin_users',
+    'admin_user_roles', 'admin_user_permission_overrides', 'admin_sessions',
+    'admin_invitations', 'admin_approval_requests', 'admin_approval_votes',
+    'admin_audit_logs', 'admin_auth_attempts'
   ] LOOP
+    policy_name := CASE WHEN table_name LIKE 'admin_%' THEN 'admin_app_access' ELSE table_name || '_gr000kdz_app_all' END;
     IF NOT EXISTS (
       SELECT 1
       FROM pg_policies
       WHERE schemaname = 'public'
         AND tablename = table_name
-        AND policyname = table_name || '_gr000kdz_app_all'
+        AND policyname = policy_name
     ) THEN
       EXECUTE format(
         'CREATE POLICY %I ON public.%I FOR ALL TO gr000kdz_app USING (true) WITH CHECK (true)',
-        table_name || '_gr000kdz_app_all',
+        policy_name,
         table_name
       );
     END IF;
@@ -143,8 +155,8 @@ BEGIN
   IF (
     SELECT count(*) FROM pg_policies
     WHERE schemaname = 'public' AND 'gr000kdz_app' = ANY(roles)
-  ) <> 17 THEN
-    RAISE EXCEPTION 'Expected exactly 17 explicit application-role RLS policies';
+  ) <> 29 THEN
+    RAISE EXCEPTION 'Expected exactly 29 explicit application-role RLS policies';
   END IF;
 
   IF NOT has_table_privilege('gr000kdz_app','public.supplier_offers','SELECT')
@@ -170,7 +182,9 @@ BEGIN
      OR has_table_privilege('gr000kdz_app','public.loyalty_monthly_notices','DELETE')
      OR has_table_privilege('gr000kdz_app','public.reward_redemptions','DELETE')
      OR has_table_privilege('gr000kdz_app','public.agent_applications','DELETE')
-     OR has_table_privilege('gr000kdz_app','public.idempotency_records','DELETE') THEN
+     OR has_table_privilege('gr000kdz_app','public.idempotency_records','DELETE')
+     OR has_table_privilege('gr000kdz_app','public.admin_audit_logs','UPDATE')
+     OR has_table_privilege('gr000kdz_app','public.admin_audit_logs','DELETE') THEN
     RAISE EXCEPTION 'gr000kdz_app has a forbidden UPDATE or DELETE privilege';
   END IF;
 END $app_role_assertions$;
