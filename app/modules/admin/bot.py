@@ -2,16 +2,25 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
 
 from aiogram import Dispatcher
 from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command, CommandStart
 from aiogram.types import Message
-from sqlalchemy import func, select
+from sqlalchemy import desc, func, select
 
 from app.core.database import get_session_factory
 from app.core.models import Order, Product, Supplier, TelegramUser
 from app.modules.admin.models import AdminApprovalRequest, AdminUser
+from app.modules.promotions.models import PromoCode
+from app.modules.promotions.service import (
+    PromoCodeError,
+    create_promo_code,
+    get_promo_code_stats,
+    set_promo_code_status,
+)
 from app.modules.admin.service import (
     accept_admin_invitation,
     activate_admin_after_mfa,
@@ -272,3 +281,157 @@ async def admin_dashboard(message: Message) -> None:
         f"Orders: {orders}\nPending approvals: {pending}\n\n"
         "Live database counts. Financial totals and provider readiness are not inferred."
     )
+
+
+
+async def _authorized_admin(session, telegram_user_id: int, permission: str) -> AdminUser | None:
+    user = await session.scalar(
+        select(AdminUser).where(
+            AdminUser.telegram_user_id == telegram_user_id,
+            AdminUser.status == "active",
+        )
+    )
+    if user is None or await active_admin_session(session, telegram_user_id) is None:
+        return None
+    if not await has_admin_permission(session, user.id, permission):
+        return None
+    return user
+
+
+@admin_dp.message(Command("promos"))
+async def admin_promos(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    factory = get_session_factory()
+    async with factory() as session:
+        user = await _authorized_admin(session, message.from_user.id, "promos.read")
+        if user is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        codes = (await session.scalars(
+            select(PromoCode).order_by(desc(PromoCode.created_at)).limit(15)
+        )).all()
+        if not codes:
+            await message.answer("No promo codes have been created.")
+            return
+        rows = []
+        for code in codes:
+            stats = await get_promo_code_stats(session, code.code)
+            rows.append(
+                f"{code.code} · {stats['status']} · users {stats['unique_users']} · "
+                f"uses {stats['total_uses']} · expiry {stats['expires_at'].isoformat()}"
+            )
+    await message.answer("GR000KdZ PROMO CODES\n" + "\n".join(rows))
+
+
+@admin_dp.message(Command("promo-status"))
+async def admin_promo_status(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2:
+        await message.answer("Format: /promo-status CODE")
+        return
+    factory = get_session_factory()
+    async with factory() as session:
+        user = await _authorized_admin(session, message.from_user.id, "promos.read")
+        if user is None:
+            await message.answer("Access denied or authentication required.")
+            return
+        try:
+            stats = await get_promo_code_stats(session, parts[1])
+        except PromoCodeError as exc:
+            await message.answer(str(exc))
+            return
+    remaining = "Unlimited" if stats["remaining_uses"] is None else str(stats["remaining_uses"])
+    hours = stats["seconds_to_expiry"] // 3600
+    await message.answer(
+        f"PROMO: {stats['code']}\nStatus: {stats['status']}\n"
+        f"Discount: {stats['discount_type']} {stats['discount_value']}\n"
+        f"Unique users: {stats['unique_users']}\nConfirmed uses: {stats['total_uses']}\n"
+        f"Reserved uses: {stats['reserved_uses']}\nRemaining uses: {remaining}\n"
+        f"Total discount: {stats['total_discount_minor']} {stats['currency']} minor units\n"
+        f"Expires: {stats['expires_at'].isoformat()}\nTime to expiry: {hours} hours"
+    )
+
+
+@admin_dp.message(Command("promo-create"))
+async def admin_promo_create(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=7)
+    if len(parts) != 8:
+        await message.answer(
+            "Format: /promo-create CODE percent|fixed VALUE MAX_TOTAL|unlimited "
+            "MAX_PER_USER START_ISO EXPIRY_ISO\n"
+            "Percent VALUE is a percentage (e.g. 20). Fixed VALUE is USD minor units."
+        )
+        return
+    _, code, discount_type, raw_value, raw_max, raw_per_user, raw_start, raw_expiry = parts
+    try:
+        if discount_type == "percent":
+            value_decimal = Decimal(raw_value)
+            if value_decimal <= 0 or value_decimal > 100:
+                raise ValueError("Percentage must be between 0 and 100.")
+            discount_value = int(value_decimal * 100)
+            if Decimal(discount_value) != value_decimal * 100:
+                raise ValueError("Percentage supports at most two decimal places.")
+        elif discount_type == "fixed":
+            discount_value = int(raw_value)
+        else:
+            raise ValueError("Discount type must be percent or fixed.")
+        max_total = None if raw_max.lower() == "unlimited" else int(raw_max)
+        max_per_user = int(raw_per_user)
+        starts_at = datetime.fromisoformat(raw_start.replace("Z", "+00:00"))
+        expires_at = datetime.fromisoformat(raw_expiry.replace("Z", "+00:00"))
+        if starts_at.tzinfo is None or expires_at.tzinfo is None:
+            raise ValueError("Dates must include a timezone, preferably Z.")
+    except (ValueError, InvalidOperation) as exc:
+        await message.answer(f"Invalid promo parameters: {exc}")
+        return
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            user = await _authorized_admin(session, message.from_user.id, "promos.manage")
+            if user is None:
+                raise PromoCodeError("Access denied or authentication required.")
+            promo = await create_promo_code(
+                session,
+                code=code,
+                discount_type=discount_type,
+                discount_value=discount_value,
+                starts_at=starts_at,
+                expires_at=expires_at,
+                created_by=user.id,
+                max_total_uses=max_total,
+                max_uses_per_user=max_per_user,
+                activate=False,
+            )
+    except (PromoCodeError, ValueError) as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(
+        f"Promo code {promo.code} created as DRAFT. It is not available to customers yet. "
+        "Production activation requires the approval workflow."
+    )
+
+
+@admin_dp.message(Command("promo-pause"))
+async def admin_promo_pause(message: Message) -> None:
+    if message.from_user is None or message.chat.type != "private":
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2:
+        await message.answer("Format: /promo-pause CODE")
+        return
+    factory = get_session_factory()
+    try:
+        async with factory() as session, session.begin():
+            user = await _authorized_admin(session, message.from_user.id, "promos.manage")
+            if user is None:
+                raise PromoCodeError("Access denied or authentication required.")
+            promo = await set_promo_code_status(session, code_value=parts[1], status="paused")
+    except PromoCodeError as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(f"Promo code {promo.code} paused.")
