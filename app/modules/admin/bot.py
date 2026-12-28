@@ -763,8 +763,8 @@ async def admin_ai_channel_draft(message: Message) -> None:
         await message.answer(str(exc))
         return
     await message.answer(
-        f"AI draft created: {draft.id}\\n"
-        f"Status: DRAFT — not published.\\n\\n{draft.content[:2800]}"
+        f"AI draft created: {draft.id}\n"
+        f"Status: DRAFT — not published.\n\n{draft.content[:2800]}"
     )
 
 
@@ -790,7 +790,7 @@ async def admin_channel_drafts(message: Message) -> None:
         f"{item.id} · {item.status.upper()} · {item.channel_username} · {item.created_at:%Y-%m-%d %H:%M UTC}"
         for item in drafts
     ]
-    await message.answer("LATEST CHANNEL DRAFTS\\n" + "\\n".join(lines))
+    await message.answer("LATEST CHANNEL DRAFTS\n" + "\n".join(lines))
 
 
 @admin_dp.message(Command("channel-edit"))
@@ -1254,14 +1254,14 @@ async def admin_panel_section(callback: CallbackQuery) -> None:
                 select(MarketingContentDraft.status, func.count())
                 .group_by(MarketingContentDraft.status)
             )).all()
-            counts = "\\n".join(f"{status}: {count}" for status, count in rows) or "No channel drafts."
+            counts = "\n".join(f"{status}: {count}" for status, count in rows) or "No channel drafts."
             body = (
-                f"Official channel: {settings.telegram_channel_username or 'not configured'}\\n"
-                f"Publishing gate: {'ENABLED' if settings.channel_publishing_enabled else 'DISABLED'}\\n"
-                f"Drafts by state:\\n{counts}\\n\\n"
+                f"Official channel: {settings.telegram_channel_username or 'not configured'}\n"
+                f"Publishing gate: {'ENABLED' if settings.channel_publishing_enabled else 'DISABLED'}\n"
+                f"Drafts by state:\n{counts}\n\n"
                 "Workflow: /ai-draft BRIEF → /channel-drafts → /channel-approve DRAFT_UUID "
                 "→ two independent approvals → /approval-execute REQUEST_UUID "
-                "→ /channel-publish DRAFT_UUID.\\n"
+                "→ /channel-publish DRAFT_UUID.\n"
                 "Publishing is manual, never automatic. Unknown outcomes are not retried automatically."
             )
         elif section_key == "notifications":
