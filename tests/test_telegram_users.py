@@ -12,7 +12,17 @@ from app.modules.users.service import upsert_telegram_user
 
 def test_telegram_user_model_contains_only_minimal_identity_fields() -> None:
     columns = set(inspect(TelegramUser).columns.keys())
-    assert columns == {"telegram_id", "username", "created_at", "updated_at"}
+    assert columns == {
+        "telegram_id",
+        "username",
+        "referral_code",
+        "referred_by_telegram_id",
+        "vip_level",
+        "vip_expires_at",
+        "agent_status",
+        "created_at",
+        "updated_at",
+    }
 
 
 @pytest_asyncio.fixture
