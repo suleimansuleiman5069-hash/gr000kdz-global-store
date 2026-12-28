@@ -98,6 +98,11 @@ def upgrade() -> None:
         sa.Column("granted_by", postgresql.UUID(as_uuid=True), sa.ForeignKey("admin_users.id", ondelete="RESTRICT"), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
         sa.CheckConstraint("effect IN ('allow','deny')", name="admin_permission_override_effect_ck"))
+    op.create_table("admin_user_attributes",
+        sa.Column("user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("admin_users.id", ondelete="CASCADE"), primary_key=True),
+        sa.Column("attributes", postgresql.JSONB(), nullable=False, server_default=sa.text("'{}'::jsonb")),
+        sa.Column("updated_by", postgresql.UUID(as_uuid=True), sa.ForeignKey("admin_users.id", ondelete="RESTRICT"), nullable=False),
+        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now()))
     op.create_table("admin_sessions",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
         sa.Column("user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("admin_users.id", ondelete="CASCADE"), nullable=False),
@@ -187,7 +192,7 @@ def upgrade() -> None:
       BEGIN
         FOREACH table_name IN ARRAY ARRAY[
           'admin_roles', 'admin_permissions', 'admin_role_permissions',
-          'admin_users', 'admin_user_roles', 'admin_user_permission_overrides',
+          'admin_users', 'admin_user_roles', 'admin_user_permission_overrides', 'admin_user_attributes',
           'admin_sessions', 'admin_invitations', 'admin_approval_requests',
           'admin_approval_votes', 'admin_audit_logs', 'admin_auth_attempts'
         ] LOOP
@@ -209,6 +214,7 @@ def upgrade() -> None:
           GRANT SELECT ON admin_roles, admin_permissions, admin_role_permissions TO gr000kdz_app;
           GRANT SELECT, INSERT, UPDATE ON admin_users TO gr000kdz_app;
           GRANT SELECT, INSERT, DELETE ON admin_user_roles, admin_user_permission_overrides TO gr000kdz_app;
+          GRANT SELECT, INSERT, UPDATE ON admin_user_attributes TO gr000kdz_app;
           GRANT SELECT, INSERT, UPDATE ON admin_sessions, admin_invitations, admin_approval_requests TO gr000kdz_app;
           GRANT SELECT, INSERT ON admin_approval_votes, admin_audit_logs TO gr000kdz_app;
           GRANT SELECT, INSERT, UPDATE, DELETE ON admin_auth_attempts TO gr000kdz_app;
@@ -230,5 +236,5 @@ def downgrade() -> None:
     op.execute("DROP TRIGGER IF EXISTS admin_approval_payload_immutable ON admin_approval_requests")
     op.execute("DROP FUNCTION IF EXISTS reject_admin_approval_payload_mutation()")
     op.execute("DROP FUNCTION IF EXISTS reject_admin_audit_mutation()")
-    for table in ("admin_audit_logs", "admin_auth_attempts", "admin_approval_votes", "admin_approval_requests", "admin_invitations", "admin_sessions", "admin_user_permission_overrides", "admin_user_roles", "admin_users", "admin_role_permissions", "admin_permissions", "admin_roles"):
+    for table in ("admin_audit_logs", "admin_auth_attempts", "admin_approval_votes", "admin_approval_requests", "admin_invitations", "admin_sessions", "admin_user_attributes", "admin_user_permission_overrides", "admin_user_roles", "admin_users", "admin_role_permissions", "admin_permissions", "admin_roles"):
         op.drop_table(table)
