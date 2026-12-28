@@ -10,11 +10,6 @@ down_revision = "20261228_0024"
 branch_labels = None
 depends_on = None
 
-_PRODUCT_TYPES = (
-    "'digital','physical','service','course','script','guide','telegram_account',"
-    "'game_card','connectivity','mobile_topup','internet_topup','chat_service',"
-    "'binance_service','subscription','software','other'"
-)
 
 
 def upgrade() -> None:
