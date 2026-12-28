@@ -1,6 +1,6 @@
 import hashlib
-from itertools import pairwise
 import json
+from itertools import pairwise
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
