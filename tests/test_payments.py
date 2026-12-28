@@ -373,6 +373,7 @@ async def test_verified_provider_refund_after_completion_requires_ledger_reconci
             "nowpayments_invoice_id": "invoice-1",
             "nowpayments_payment_id": "payment-1",
             "payment_verified": True,
+            "ledger_capture_transaction_id": "ledger-capture-1",
         },
     )
     session = AsyncMock()
