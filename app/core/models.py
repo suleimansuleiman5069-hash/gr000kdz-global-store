@@ -259,9 +259,7 @@ class TelegramUser(Base):
         String(16), nullable=False, default="active", server_default="active"
     )
     suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    suspended_by_admin_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("admin_users.id", ondelete="RESTRICT")
-    )
+    suspended_by_admin_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     suspension_reason: Mapped[str | None] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
