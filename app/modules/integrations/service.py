@@ -274,11 +274,12 @@ async def upsert_provider_secret(
             secret_name=secret_name,
             ciphertext=ciphertext,
             created_by=updated_by.id,
+            updated_by=updated_by.id,
         )
         session.add(record)
     else:
         record.ciphertext = ciphertext
-        record.created_by = updated_by.id
+        record.updated_by = updated_by.id
     provider.status = "draft"
     provider.updated_by = updated_by.id
     provider.config_version += 1
