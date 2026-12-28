@@ -114,19 +114,19 @@ def evaluate_abac_attributes(
         return False
     allowed_environments = attributes.get("allowed_environments") or []
     environment = context.get("environment")
-    if allowed_environments and environment and environment not in allowed_environments:
+    if allowed_environments and environment not in allowed_environments:
         return False
     allowed_countries = attributes.get("allowed_countries") or []
     country = context.get("country")
-    if allowed_countries and country and country.upper() not in allowed_countries:
+    if allowed_countries and (not country or country.upper() not in allowed_countries):
         return False
     allowed_resources = attributes.get("allowed_resource_types") or []
     resource_type = context.get("resource_type")
-    if allowed_resources and resource_type and resource_type not in allowed_resources:
+    if allowed_resources and resource_type not in allowed_resources:
         return False
     max_amount = attributes.get("max_approval_amount_minor")
     amount = context.get("amount_minor")
-    if max_amount is not None and amount is not None and int(amount) > int(max_amount):
+    if max_amount is not None and (amount is None or int(amount) > int(max_amount)):
         return False
     return True
 
