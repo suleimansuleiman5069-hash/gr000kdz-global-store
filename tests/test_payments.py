@@ -62,6 +62,7 @@ def test_invoice_request_does_not_accept_client_supplied_amount():
 
 @pytest.mark.asyncio
 async def test_ipn_rejects_invalid_signature_before_database_access(monkeypatch):
+    monkeypatch.setattr(service, "get_active_nowpayments_runtime", AsyncMock(return_value=None))
     monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-secret")
     session = AsyncMock()
     with pytest.raises(HTTPException) as exc:
@@ -76,6 +77,8 @@ async def test_ipn_rejects_invalid_signature_before_database_access(monkeypatch)
 
 @pytest.mark.asyncio
 async def test_ipn_confirms_only_finished_exact_amount_and_currency(monkeypatch):
+    monkeypatch.setattr(service, "post_payment_capture", AsyncMock(return_value={"transaction_id": "ledger-capture-1"}))
+    monkeypatch.setattr(service, "get_active_nowpayments_runtime", AsyncMock(return_value=None))
     monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-secret")
     order = SimpleNamespace(
         id=uuid4(),
@@ -109,11 +112,14 @@ async def test_ipn_confirms_only_finished_exact_amount_and_currency(monkeypatch)
     assert order.payment_status == "confirmed"
     assert order.status == "PAYMENT_CONFIRMED"
     assert order.order_metadata["payment_verified"] is True
+    assert order.order_metadata["ledger_capture_transaction_id"] == "ledger-capture-1"
+    service.post_payment_capture.assert_awaited_once()
     session.commit.assert_awaited_once()
 
 
 @pytest.mark.asyncio
 async def test_ipn_does_not_confirm_partial_payment(monkeypatch):
+    monkeypatch.setattr(service, "get_active_nowpayments_runtime", AsyncMock(return_value=None))
     monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-secret")
     order = SimpleNamespace(
         id=uuid4(),
@@ -146,6 +152,7 @@ async def test_ipn_does_not_confirm_partial_payment(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_ipn_rejects_amount_mismatch(monkeypatch):
+    monkeypatch.setattr(service, "get_active_nowpayments_runtime", AsyncMock(return_value=None))
     monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-secret")
     order = SimpleNamespace(
         id=uuid4(),
@@ -179,6 +186,7 @@ async def test_ipn_rejects_amount_mismatch(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_invoice_amount_is_derived_from_persisted_order(monkeypatch):
+    monkeypatch.setattr(service, "get_active_nowpayments_runtime", AsyncMock(return_value=None))
     monkeypatch.setattr(config, "PAYMENT_LEDGER_POSTING_IMPLEMENTED", True)
     monkeypatch.setattr(settings, "payments_enabled", True)
     monkeypatch.setattr(settings, "nowpayments_api_key", "test-api-key")
@@ -246,12 +254,18 @@ def test_payment_configuration_rejects_untrusted_api_host(monkeypatch):
     )
     monkeypatch.setattr(settings, "nowpayments_api_url", "https://attacker.example/v1")
     with pytest.raises(HTTPException) as exc:
-        service._require_payment_configuration()
+        service._require_payment_configuration({
+            "api_base_url": settings.nowpayments_api_url,
+            "api_key": settings.nowpayments_api_key,
+            "ipn_secret": settings.nowpayments_ipn_secret,
+            "ipn_callback_url": settings.nowpayments_ipn_callback_url,
+        })
     assert exc.value.status_code == 503
 
 
 @pytest.mark.asyncio
 async def test_duplicate_finished_ipn_revalidates_evidence_before_delivery_retry(monkeypatch):
+    monkeypatch.setattr(service, "get_active_nowpayments_runtime", AsyncMock(return_value=None))
     monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-secret")
     order = SimpleNamespace(
         id=uuid4(),
@@ -297,6 +311,7 @@ async def test_duplicate_finished_ipn_revalidates_evidence_before_delivery_retry
 
 @pytest.mark.asyncio
 async def test_duplicate_finished_ipn_rejects_amount_mismatch_before_delivery(monkeypatch):
+    monkeypatch.setattr(service, "get_active_nowpayments_runtime", AsyncMock(return_value=None))
     monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-secret")
     order = SimpleNamespace(
         id=uuid4(),
@@ -343,6 +358,7 @@ async def test_duplicate_finished_ipn_rejects_amount_mismatch_before_delivery(mo
 
 @pytest.mark.asyncio
 async def test_verified_provider_refund_after_completion_requires_ledger_reconciliation(monkeypatch):
+    monkeypatch.setattr(service, "get_active_nowpayments_runtime", AsyncMock(return_value=None))
     monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-secret")
     order = SimpleNamespace(
         id=uuid4(),
@@ -390,6 +406,7 @@ async def test_verified_provider_refund_after_completion_requires_ledger_reconci
 
 @pytest.mark.asyncio
 async def test_duplicate_provider_refund_is_idempotent(monkeypatch):
+    monkeypatch.setattr(service, "get_active_nowpayments_runtime", AsyncMock(return_value=None))
     monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-secret")
     order = SimpleNamespace(
         id=uuid4(),
@@ -430,6 +447,7 @@ async def test_duplicate_provider_refund_is_idempotent(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_provider_refund_rejects_conflicting_payment_reference(monkeypatch):
+    monkeypatch.setattr(service, "get_active_nowpayments_runtime", AsyncMock(return_value=None))
     monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-secret")
     order = SimpleNamespace(
         id=uuid4(),
@@ -471,6 +489,7 @@ async def test_provider_refund_rejects_conflicting_payment_reference(monkeypatch
 
 @pytest.mark.asyncio
 async def test_signed_provider_refund_is_queued_when_capture_callback_was_missed(monkeypatch):
+    monkeypatch.setattr(service, "get_active_nowpayments_runtime", AsyncMock(return_value=None))
     monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-secret")
     order = SimpleNamespace(
         id=uuid4(),
@@ -514,4 +533,46 @@ async def test_signed_provider_refund_is_queued_when_capture_callback_was_missed
     )
     assert audit.args[0].event_metadata["prior_capture_known"] is False
     assert audit.args[0].event_metadata["reversing_journal_posted"] is False
+    session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_verified_refund_before_fulfillment_posts_reversing_journal(monkeypatch):
+    monkeypatch.setattr(settings, "nowpayments_ipn_secret", "test-secret")
+    monkeypatch.setattr(service, "get_active_nowpayments_runtime", AsyncMock(return_value=None))
+    refund_journal = AsyncMock(return_value={"transaction_id": "ledger-refund-1"})
+    monkeypatch.setattr(service, "post_payment_refund", refund_journal)
+    order = SimpleNamespace(
+        id=uuid4(),
+        telegram_id=None,
+        product_sku="SKU-1",
+        amount_minor=1234,
+        currency="USD",
+        status="PAYMENT_CONFIRMED",
+        payment_status="confirmed",
+        order_metadata={
+            "invoice_creation_state": "ready",
+            "nowpayments_invoice_id": "invoice-1",
+            "nowpayments_payment_id": "payment-1",
+            "payment_verified": True,
+        },
+    )
+    session = AsyncMock()
+    session.scalar.return_value = order
+    payload = {
+        "order_id": str(order.id),
+        "invoice_id": "invoice-1",
+        "payment_id": "payment-1",
+        "payment_status": "refunded",
+        "price_amount": "12.34",
+        "price_currency": "USD",
+    }
+    result = await service.process_nowpayments_ipn(
+        session, payload=payload, signature=service.nowpayments_signature(payload)
+    )
+    assert result == {"status": "refunded"}
+    assert order.status == "REFUNDED"
+    assert order.payment_status == "refunded"
+    assert order.order_metadata["ledger_refund_transaction_id"] == "ledger-refund-1"
+    refund_journal.assert_awaited_once()
     session.commit.assert_awaited_once()
