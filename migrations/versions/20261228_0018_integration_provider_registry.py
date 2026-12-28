@@ -43,6 +43,7 @@ def upgrade() -> None:
         sa.Column("ciphertext", sa.Text(), nullable=False),
         sa.Column("key_version", sa.String(16), nullable=False, server_default="v1"),
         sa.Column("created_by", postgresql.UUID(as_uuid=True), sa.ForeignKey("admin_users.id", ondelete="RESTRICT"), nullable=False),
+        sa.Column("updated_by", postgresql.UUID(as_uuid=True), sa.ForeignKey("admin_users.id", ondelete="RESTRICT"), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
         sa.UniqueConstraint("provider_id", "secret_name", name="uq_integration_secret_name"),
         sa.CheckConstraint("secret_name ~ '^[A-Z][A-Z0-9_]{1,63}$'", name="integration_secret_name_ck"),
