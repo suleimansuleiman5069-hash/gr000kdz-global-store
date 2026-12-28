@@ -1121,10 +1121,10 @@ async def admin_panel_section(callback: CallbackQuery) -> None:
             supplier_providers = (await session.scalars(
                 select(IntegrationProvider).where(IntegrationProvider.category == "supplier")
             )).all()
-            provider_lines = "\\n".join(
+            provider_lines = "\n".join(
                 f"{item.provider_code}/{item.environment}: {item.status}" for item in supplier_providers
             ) or "No supplier adapters connected"
-            body = f"Supplier records: {total}\\nActive suppliers: {active}\\nVerified offers: {offers}\\nProvider adapters:\\n{provider_lines}"
+            body = f"Supplier records: {total}\nActive suppliers: {active}\nVerified offers: {offers}\nProvider adapters:\n{provider_lines}"
         elif section_key == "orders":
             rows = (await session.execute(select(Order.status, func.count()).group_by(Order.status))).all()
             body = "Orders by lifecycle state:\n" + ("\n".join(f"{status}: {count}" for status, count in rows) or "No orders")
@@ -1136,16 +1136,16 @@ async def admin_panel_section(callback: CallbackQuery) -> None:
             active_production_provider = any(
                 item.environment == "production" and item.status == "active" for item in payment_providers
             )
-            provider_lines = "\\n".join(
+            provider_lines = "\n".join(
                 f"{item.provider_code}/{item.environment}: {item.status}" for item in payment_providers
             ) or "No payment provider registered"
             capture_ready = settings.payments_ready and active_production_provider
             body = (
-                f"Checkout readiness: {'READY' if capture_ready else 'DISABLED'}\\n"
-                f"Global kill switch: {'ON' if settings.payments_enabled else 'OFF'}\\n"
-                f"Ledger capture gate: {'READY' if settings.payments_ready else 'BLOCKED'}\\n"
-                + "\\n".join(f"{status}: {count}" for status, count in rows)
-                + "\\nProviders:\\n" + provider_lines
+                f"Checkout readiness: {'READY' if capture_ready else 'DISABLED'}\n"
+                f"Global kill switch: {'ON' if settings.payments_enabled else 'OFF'}\n"
+                f"Ledger capture gate: {'READY' if settings.payments_ready else 'BLOCKED'}\n"
+                + "\n".join(f"{status}: {count}" for status, count in rows)
+                + "\nProviders:\n" + provider_lines
             )
         elif section_key == "promos":
             codes = (await session.scalars(select(PromoCode).order_by(desc(PromoCode.created_at)).limit(8))).all()
@@ -1174,8 +1174,8 @@ async def admin_panel_section(callback: CallbackQuery) -> None:
                 )
             ) or 0
             body = (
-                f"Ledger accounts: {accounts}\\nLedger transactions: {transactions}\\n"
-                f"Delivery ledger reconciliations pending: {reconciliation}\\n"
+                f"Ledger accounts: {accounts}\nLedger transactions: {transactions}\n"
+                f"Delivery ledger reconciliations pending: {reconciliation}\n"
                 "Live payment capture remains gated by the accounting readiness controls."
             )
         elif section_key == "team":
@@ -1207,18 +1207,18 @@ async def admin_panel_section(callback: CallbackQuery) -> None:
                     f"{provider.provider_code}/{provider.environment}: {provider.status} "
                     f"v{provider.config_version} · test {latest.status if latest else 'not-tested'}"
                 )
-            body = "\\n".join(rows) or "No provider connections registered."
+            body = "\n".join(rows) or "No provider connections registered."
         elif section_key == "config":
             provider_count = await session.scalar(select(func.count()).select_from(IntegrationProvider)) or 0
             active_provider_count = await session.scalar(
                 select(func.count()).select_from(IntegrationProvider).where(IntegrationProvider.status == "active")
             ) or 0
             body = (
-                f"Store Telegram bot: {'configured' if settings.telegram_bot_token else 'not configured'}\\n"
-                f"Admin Telegram bot: {'configured' if settings.admin_telegram_bot_token else 'not configured'}\\n"
-                f"Provider Secret Vault: {'configured' if settings.provider_secret_encryption_key else 'not configured'}\\n"
-                f"Registered providers: {provider_count}\\nActive providers: {active_provider_count}\\n"
-                f"Payment checkout: {'ready' if settings.payments_ready else 'disabled'}\\n"
+                f"Store Telegram bot: {'configured' if settings.telegram_bot_token else 'not configured'}\n"
+                f"Admin Telegram bot: {'configured' if settings.admin_telegram_bot_token else 'not configured'}\n"
+                f"Provider Secret Vault: {'configured' if settings.provider_secret_encryption_key else 'not configured'}\n"
+                f"Registered providers: {provider_count}\nActive providers: {active_provider_count}\n"
+                f"Payment checkout: {'ready' if settings.payments_ready else 'disabled'}\n"
                 "Provider credentials are encrypted and never displayed in this panel."
             )
         elif section_key == "health":
@@ -1277,20 +1277,20 @@ async def admin_panel_section(callback: CallbackQuery) -> None:
             rows = (await session.execute(
                 select(NotificationDelivery.status, func.count()).group_by(NotificationDelivery.status)
             )).all()
-            summary = "\\n".join(f"{status}: {count}" for status, count in rows) or "No notification deliveries recorded."
+            summary = "\n".join(f"{status}: {count}" for status, count in rows) or "No notification deliveries recorded."
             recent = (await session.scalars(
                 select(NotificationDelivery).order_by(desc(NotificationDelivery.created_at)).limit(5)
             )).all()
-            recent_lines = "\\n".join(
+            recent_lines = "\n".join(
                 f"{item.id} · {item.status} · recipient {item.recipient_telegram_id}" for item in recent
             ) or "No recent deliveries."
-            body = f"Delivery status:\\n{summary}\\n\\nRecent deliveries:\\n{recent_lines}\\n\\nUse /notifications for the latest 20 records."
+            body = f"Delivery status:\n{summary}\n\nRecent deliveries:\n{recent_lines}\n\nUse /notifications for the latest 20 records."
         elif section_key == "support":
             rows = (await session.execute(
                 select(SupportTicket.status, func.count()).group_by(SupportTicket.status)
             )).all()
-            summary = "\\n".join(f"{status}: {count}" for status, count in rows) or "No support tickets."
-            body = f"Support ticket queue:\\n{summary}\\n\\nUse /support-queue, /support-ticket UUID, /support-reply UUID MESSAGE, and /support-close UUID."
+            summary = "\n".join(f"{status}: {count}" for status, count in rows) or "No support tickets."
+            body = f"Support ticket queue:\n{summary}\n\nUse /support-queue, /support-ticket UUID, /support-reply UUID MESSAGE, and /support-close UUID."
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="← Admin Home", callback_data="admin:panel")]
     ])
@@ -1724,14 +1724,14 @@ async def admin_support_queue(message: Message) -> None:
             return
         tickets = await list_support_tickets(session, limit=20)
     if not tickets:
-        await message.answer("SUPPORT QUEUE\\nNo open tickets.")
+        await message.answer("SUPPORT QUEUE\nNo open tickets.")
         return
     lines = [
         f"{ticket.id} · {ticket.status.upper()} · {ticket.priority.upper()} · "
         f"customer {ticket.telegram_id} · {ticket.subject[:90]}"
         for ticket in tickets
     ]
-    await message.answer("SUPPORT QUEUE\\n" + "\\n".join(lines))
+    await message.answer("SUPPORT QUEUE\n" + "\n".join(lines))
 
 
 @admin_dp.message(Command("support-ticket"))
@@ -1763,9 +1763,9 @@ async def admin_support_ticket(message: Message) -> None:
         for item in messages
     ]
     await message.answer(
-        f"Ticket: {ticket.id}\\nStatus: {ticket.status}\\nPriority: {ticket.priority}\\n"
-        f"Customer: {ticket.telegram_id}\\nSubject: {ticket.subject}\\n\\n"
-        + ("\\n".join(lines) if lines else "No messages.")
+        f"Ticket: {ticket.id}\nStatus: {ticket.status}\nPriority: {ticket.priority}\n"
+        f"Customer: {ticket.telegram_id}\nSubject: {ticket.subject}\n\n"
+        + ("\n".join(lines) if lines else "No messages.")
     )
 
 
@@ -1806,7 +1806,7 @@ async def admin_support_reply(message: Message) -> None:
             delivery = await deliver_telegram_notification(
                 session,
                 recipient_telegram_id=ticket.telegram_id,
-                message=f"GR000KdZ Support · Ticket {ticket.id}\\n\\n{parts[2]}",
+                message=f"GR000KdZ Support · Ticket {ticket.id}\n\n{parts[2]}",
                 idempotency_key=f"support-ticket:{ticket.id}:message:{support_message.id}",
             )
     except ValueError as exc:
@@ -1867,11 +1867,11 @@ async def admin_notifications(message: Message) -> None:
             select(NotificationDelivery).order_by(desc(NotificationDelivery.created_at)).limit(20)
         )).all()
     if not rows:
-        await message.answer("NOTIFICATION CENTER\\nNo notification deliveries recorded.")
+        await message.answer("NOTIFICATION CENTER\nNo notification deliveries recorded.")
         return
     lines = [
         f"{item.id} · {item.status.upper()} · to {item.recipient_telegram_id} · "
         f"attempts {item.attempt_count} · {item.error_code or 'no error'}"
         for item in rows
     ]
-    await message.answer("NOTIFICATION CENTER\\n" + "\\n".join(lines))
+    await message.answer("NOTIFICATION CENTER\n" + "\n".join(lines))
