@@ -17,11 +17,11 @@ from app.core.models import (
     TelegramUser,
 )
 from app.modules.digital_delivery import service as digital_delivery_service
-from app.modules.payments.ledger import post_payment_capture
 from app.modules.digital_delivery.service import (
     deliver_pending_digital_order,
     enqueue_digital_delivery,
 )
+from app.modules.payments.ledger import post_payment_capture
 
 
 @pytest.mark.asyncio
