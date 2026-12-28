@@ -6,6 +6,8 @@ interface Env {
   ADMIN_API_KEY?: string;
   CORS_ALLOWED_ORIGINS?: string;
   TELEGRAM_BOT_TOKEN?: string;
+  TELEGRAM_CHANNEL_USERNAME?: string;
+  CHANNEL_PUBLISHING_ENABLED?: string;
   TELEGRAM_WEBHOOK_SECRET?: string;
   TELEGRAM_WEBHOOK_ENABLED?: string;
   ADMIN_TELEGRAM_BOT_TOKEN?: string;
@@ -118,6 +120,7 @@ export class ApiContainer extends DurableObject<Env> {
           CORS_ALLOWED_ORIGINS: env.CORS_ALLOWED_ORIGINS ?? "",
           ...(telegramWebhookEnabled ? {
             TELEGRAM_BOT_TOKEN: env.TELEGRAM_BOT_TOKEN!,
+            TELEGRAM_CHANNEL_USERNAME: env.TELEGRAM_CHANNEL_USERNAME ?? "",
             TELEGRAM_WEBHOOK_SECRET: env.TELEGRAM_WEBHOOK_SECRET!,
           } : {}),
           ...(adminTelegramWebhookEnabled ? {
@@ -128,6 +131,7 @@ export class ApiContainer extends DurableObject<Env> {
             PUBLIC_API_BASE_URL: env.PUBLIC_API_BASE_URL!,
             ADMIN_BOOTSTRAP_TOKEN: env.ADMIN_BOOTSTRAP_TOKEN!,
           } : {}),
+          CHANNEL_PUBLISHING_ENABLED: env.CHANNEL_PUBLISHING_ENABLED === "true" ? "true" : "false",
           PAYMENTS_ENABLED: env.PAYMENTS_ENABLED === "true" ? "true" : "false",
           DIGITAL_DELIVERY_ENABLED: env.DIGITAL_DELIVERY_ENABLED === "true" ? "true" : "false",
           SUPPLIER_DISPATCH_ENABLED: env.SUPPLIER_DISPATCH_ENABLED === "true" ? "true" : "false",
