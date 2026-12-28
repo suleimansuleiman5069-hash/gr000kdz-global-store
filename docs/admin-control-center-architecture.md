@@ -51,3 +51,11 @@ NOWPayments is the only currently implemented provider adapter. The registry is 
 - Publication approval uses the existing two-distinct-approver workflow. The requester cannot approve their own request. A Super Admin must execute the approval before the draft becomes APPROVED.
 - The final publish command is a separate explicit operator action and is gated by `CHANNEL_PUBLISHING_ENABLED`, the exact configured channel username, and the customer Bot token. The Bot must already have channel posting rights.
 - A publish attempt transitions to PUBLISHING before the external call. Ambiguous failures become `PUBLISH_UNKNOWN` and are never retried automatically, preventing duplicate public posts. The state transition blocks a second publish attempt; it is not a Telegram API idempotency guarantee. Published Telegram message IDs are retained for audit.
+
+ 
+## Support and notification operations
+- The Store Bot accepts private `/support MESSAGE` requests and creates persistent customer-owned tickets. Customers may append messages only to tickets owned by their Telegram numeric ID.
+- Admin Bot queue and ticket commands require an authenticated administrator session. Replies are persisted before the Store Bot sends a customer notification; notification delivery is recorded with an idempotency key.
+- Telegram API rejections are recorded as failed. Network timeouts and ambiguous transport outcomes are recorded as unknown and are never retried automatically.
+- Notification Center exposes delivery status and recent attempts. Support messages are append-only at the database privilege layer; ticket status and assignment metadata remain mutable under the application role.
+- These features do not activate checkout, supplier dispatch, refunds, or automatic customer fulfillment.
