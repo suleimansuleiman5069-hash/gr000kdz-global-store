@@ -9,6 +9,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     String,
     Text,
     UniqueConstraint,
@@ -37,6 +38,7 @@ class IntegrationProvider(Base):
     adapter_code: Mapped[str] = mapped_column(String(64), nullable=False)
     environment: Mapped[str] = mapped_column(String(16), nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft", server_default="draft")
+    config_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
     config: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="'{}'")
     created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("admin_users.id", ondelete="RESTRICT"), nullable=False)
     updated_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("admin_users.id", ondelete="RESTRICT"), nullable=False)
@@ -74,4 +76,27 @@ class IntegrationTestRun(Base):
     config_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     details: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="'{}'")
     executed_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("admin_users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+
+class IntegrationProviderConfigVersion(Base):
+    __tablename__ = "integration_provider_config_versions"
+    __table_args__ = (
+        UniqueConstraint("provider_id", "version", name="uq_integration_provider_config_version"),
+        CheckConstraint("version > 0", name="integration_provider_config_version_positive_ck"),
+        CheckConstraint(
+            "change_type IN ('provider_created','config_updated','secret_rotated','rollback')",
+            name="integration_provider_config_change_type_ck",
+        ),
+        Index("ix_integration_provider_config_versions_provider_created", "provider_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    provider_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("integration_providers.id", ondelete="RESTRICT"), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    config: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    config_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    change_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    changed_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("admin_users.id", ondelete="RESTRICT"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
