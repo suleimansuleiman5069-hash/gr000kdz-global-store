@@ -20,6 +20,7 @@ from app.modules.admin.models import (
     AdminAuditLog,
     AdminUserAttributes,
     AdminInvitation,
+    AdminPermission,
     AdminRole,
     AdminRolePermission,
     AdminSession,
@@ -414,3 +415,57 @@ async def activate_admin_after_mfa(
         event_metadata={},
     ))
     return True
+
+
+
+async def set_admin_permission_override(
+    session: AsyncSession,
+    *,
+    user_id: UUID,
+    permission_code: str,
+    effect: str,
+    updated_by: AdminUser,
+) -> AdminUserPermissionOverride:
+    if effect not in {"allow", "deny"}:
+        raise ValueError("Permission effect must be allow or deny.")
+    target = await session.get(AdminUser, user_id)
+    if target is None:
+        raise ValueError("Administrator was not found.")
+    permission = await session.get(AdminPermission, permission_code)
+    if permission is None:
+        raise ValueError("Permission code was not found.")
+    is_super_admin = await session.scalar(
+        select(AdminUserRole.user_id)
+        .join(AdminRole, AdminRole.id == AdminUserRole.role_id)
+        .where(AdminUserRole.user_id == user_id, AdminRole.code == "super_admin")
+        .limit(1)
+    )
+    if is_super_admin:
+        raise ValueError("Super Admin permissions cannot be overridden.")
+    protected_permissions = {
+        "team.manage", "security.manage", "approvals.execute",
+        "payments.configure", "finance.reconcile",
+    }
+    if effect == "allow" and permission_code in protected_permissions:
+        raise ValueError("This permission requires a separate critical approval workflow.")
+    record = await session.get(AdminUserPermissionOverride, (user_id, permission_code))
+    if record is None:
+        record = AdminUserPermissionOverride(
+            user_id=user_id,
+            permission_code=permission_code,
+            effect=effect,
+            granted_by=updated_by.id,
+        )
+        session.add(record)
+    else:
+        record.effect = effect
+        record.granted_by = updated_by.id
+    session.add(AdminAuditLog(
+        actor_id=updated_by.id,
+        action_code="admin.permission.override_updated",
+        resource_type="admin_user",
+        resource_id=str(user_id),
+        event_metadata={"permission_code": permission_code, "effect": effect},
+    ))
+    await session.flush()
+    return record
