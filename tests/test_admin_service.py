@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
 import pyotp
+from cryptography.fernet import Fernet
 import pytest
 
 from app.core.config import settings
