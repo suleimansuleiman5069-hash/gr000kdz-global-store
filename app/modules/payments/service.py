@@ -247,7 +247,7 @@ async def process_nowpayments_ipn(
     try:
         runtime = await get_active_nowpayments_runtime(session)
     except ProviderError:
-        runtime = None
+        raise HTTPException(status_code=503, detail="Active payment provider credentials are unavailable") from None
     ipn_secret = runtime["ipn_secret"] if runtime else settings.nowpayments_ipn_secret
     if not verify_nowpayments_signature(payload, signature, ipn_secret):
         raise HTTPException(status_code=401, detail="Invalid IPN signature")
