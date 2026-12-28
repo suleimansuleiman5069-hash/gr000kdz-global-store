@@ -74,6 +74,11 @@ jobs:
           fi
           if [[ "$CHANNEL_PUBLISHING_ENABLED" == "true" ]]; then
             required+=(TELEGRAM_CHANNEL_USERNAME)
+            if [[ "$ADMIN_TELEGRAM_WEBHOOK_ENABLED" != "true" ]]; then
+              echo "Channel publishing requires the authenticated Admin Telegram webhook."
+              exit 1
+            fi
+            required+=(ADMIN_TELEGRAM_BOT_TOKEN ADMIN_MFA_ENCRYPTION_KEY PROVIDER_SECRET_ENCRYPTION_KEY ADMIN_BOOTSTRAP_TOKEN PRODUCTION_API_BASE_URL)
           fi
           if [[ "$ADMIN_TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
             required+=(ADMIN_TELEGRAM_BOT_TOKEN ADMIN_MFA_ENCRYPTION_KEY PROVIDER_SECRET_ENCRYPTION_KEY ADMIN_BOOTSTRAP_TOKEN PRODUCTION_API_BASE_URL)
@@ -121,6 +126,10 @@ jobs:
             [[ "$TELEGRAM_WEBHOOK_SECRET" =~ ^[A-Za-z0-9_-]{32,256}$ ]]
           fi
           [[ "$ADMIN_TELEGRAM_WEBHOOK_ENABLED" == "true" || "$ADMIN_TELEGRAM_WEBHOOK_ENABLED" == "false" ]]
+          if [[ "$CHANNEL_PUBLISHING_ENABLED" == "true" && ! "$TELEGRAM_CHANNEL_USERNAME" =~ ^@[A-Za-z0-9_]{5,32}$ ]]; then
+            echo "TELEGRAM_CHANNEL_USERNAME must be a valid public channel username."
+            exit 1
+          fi
           if [[ "$ADMIN_TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
             if [[ -z "$ADMIN_TELEGRAM_WEBHOOK_SECRET" ]]; then
               ADMIN_TELEGRAM_WEBHOOK_SECRET="$(openssl rand -hex 32)"
@@ -133,6 +142,7 @@ jobs:
             [[ "$PRODUCTION_API_BASE_URL" =~ ^https://[^/]+/?$ ]]
           fi
           [[ "$PAYMENTS_ENABLED" == "true" || "$PAYMENTS_ENABLED" == "false" ]]
+          [[ "$CHANNEL_PUBLISHING_ENABLED" == "true" || "$CHANNEL_PUBLISHING_ENABLED" == "false" ]]
           [[ "$CHANNEL_PUBLISHING_ENABLED" == "true" || "$CHANNEL_PUBLISHING_ENABLED" == "false" ]]
           if [[ "$CHANNEL_PUBLISHING_ENABLED" == "true" && ! "$TELEGRAM_CHANNEL_USERNAME" =~ ^@[A-Za-z0-9_]{5,32}$ ]]; then
             echo "TELEGRAM_CHANNEL_USERNAME must be a public Telegram channel username."
