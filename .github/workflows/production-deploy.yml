@@ -114,10 +114,25 @@ jobs:
             echo "NOWPAYMENTS_API_URL must be an HTTPS v1 endpoint."
             exit 1
           fi
-          worker_secrets="$(curl --fail --silent --show-error \
+          worker_secrets_file="$(mktemp)"
+          worker_secrets_status="$(curl --silent --show-error \
+            --output "$worker_secrets_file" --write-out '%{http_code}' \
             --header "X-Auth-Key: $CLOUDFLARE_API_KEY" \
             --header "X-Auth-Email: $CLOUDFLARE_EMAIL" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/gr000kdz-global-store/secrets")"
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/gr000kdz-global-store/secrets")" || {
+              rm -f "$worker_secrets_file"
+              echo "::error::Cloudflare Worker secrets preflight failed before an HTTP response."
+              exit 1
+            }
+          if [[ "$worker_secrets_status" != "200" ]]; then
+            cloudflare_error_code="$(jq -r '.errors[0].code // "unknown"' "$worker_secrets_file" 2>/dev/null || printf 'unknown')"
+            cloudflare_error_message="$(jq -r '.errors[0].message // "unavailable" | gsub("[A-Za-z0-9_-]{24,}"; "[REDACTED]")' "$worker_secrets_file" 2>/dev/null || printf 'unavailable')"
+            echo "::error::Cloudflare Worker secrets preflight failed (HTTP $worker_secrets_status; code $cloudflare_error_code; message: ${cloudflare_error_message:0:160})."
+            rm -f "$worker_secrets_file"
+            exit 1
+          fi
+          worker_secrets="$(cat "$worker_secrets_file")"
+          rm -f "$worker_secrets_file"
           echo "$worker_secrets" | jq -e '.success == true' >/dev/null
           echo "$worker_secrets" | jq -e 'any(.result[]; .name == "ADMIN_API_KEY")' >/dev/null || {
             echo "Cloudflare runtime ADMIN_API_KEY binding is missing; deployment is blocked."
