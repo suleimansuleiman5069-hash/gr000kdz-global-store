@@ -3,8 +3,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-import app.modules.admin.bot as admin_bot
-from app.modules.admin.bot import _provider_status_fields
+from app.modules.admin import bot
 
 
 def _provider(*, environment: str = "production", status: str = "active"):
@@ -17,7 +16,7 @@ def _provider(*, environment: str = "production", status: str = "active"):
 
 
 def test_provider_status_separates_credentials_readiness_engine_and_collection_authorization():
-    result = _provider_status_fields(
+    result = bot._provider_status_fields(
         _provider(environment="production", status="active"),
         secret_names={"API_KEY", "IPN_SECRET"},
         test_status="passed",
@@ -91,7 +90,7 @@ async def test_sensitive_admin_command_aborts_when_telegram_delete_fails(monkeyp
         answer=AsyncMock(),
     )
 
-    deleted = await admin_bot._delete_sensitive_admin_message(
+    deleted = await bot._delete_sensitive_admin_message(
         message, "Sensitive command was not accepted."
     )
 
