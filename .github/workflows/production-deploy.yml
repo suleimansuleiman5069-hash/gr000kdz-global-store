@@ -17,6 +17,10 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     env:
+      CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_GLOBAL_API_KEY || secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CHANNEL_PUBLISHING_ENABLED: ${{ vars.CHANNEL_PUBLISHING_ENABLED || 'false' }}
       PUBLIC_API_BASE_URL: ${{ vars.PRODUCTION_API_BASE_URL || 'https://gr000kdz-global-store.gr00okdz.workers.dev' }}
       PRODUCTION_API_BASE_URL: ${{ vars.PRODUCTION_API_BASE_URL || 'https://gr000kdz-global-store.gr00okdz.workers.dev' }}
@@ -54,11 +58,6 @@ jobs:
       - name: Validate production secrets and release configuration
         id: preflight
         env:
-          # The existing CLOUDFLARE_API_TOKEN secret currently stores a Global API Key.
-          # Wrangler and direct API calls must use the Global Key + account email pair.
-          CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_GLOBAL_API_KEY || secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DATABASE_ADMIN_URL: ${{ secrets.DATABASE_ADMIN_URL || secrets.DATABASE_URL }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHANNEL_USERNAME: ${{ secrets.TELEGRAM_CHANNEL_USERNAME }}
@@ -71,7 +70,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          required=(CLOUDFLARE_API_KEY CLOUDFLARE_EMAIL CLOUDFLARE_ACCOUNT_ID)
+          required=(CLOUDFLARE_ACCOUNT_ID)
           if [[ "$TELEGRAM_WEBHOOK_ENABLED" == "true" || "$CHANNEL_PUBLISHING_ENABLED" == "true" ]]; then
             required+=(TELEGRAM_BOT_TOKEN)
           fi
@@ -104,22 +103,48 @@ jobs:
             echo "External supplier dispatch is blocked until a provider adapter, active offer, and successful live supplier test are verified."
             exit 1
           fi
+          if [[ -z "${CLOUDFLARE_API_TOKEN:-}" && ( -z "${CLOUDFLARE_API_KEY:-}" || -z "${CLOUDFLARE_EMAIL:-}" ) ]]; then
+            echo "::error::Cloudflare credentials are missing: provide an API Token or Global API Key with account email."
+            exit 1
+          fi
           worker_secrets_file="$(mktemp)"
-          worker_secrets_status="$(curl --silent --show-error \
-            --output "$worker_secrets_file" --write-out '%{http_code}' \
-            --header "X-Auth-Key: $CLOUDFLARE_API_KEY" \
-            --header "X-Auth-Email: $CLOUDFLARE_EMAIL" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/gr000kdz-global-store/secrets")" || {
-              rm -f "$worker_secrets_file"
-              echo "::error::Cloudflare Worker secrets preflight failed before an HTTP response."
-              exit 1
-            }
-          if [[ "$worker_secrets_status" != "200" ]]; then
-            cloudflare_error_code="$(jq -r '.errors[0].code // "unknown"' "$worker_secrets_file" 2>/dev/null || printf 'unknown')"
-            cloudflare_error_message="$(jq -r '.errors[0].message // "unavailable" | gsub("[A-Za-z0-9_-]{24,}"; "[REDACTED]")' "$worker_secrets_file" 2>/dev/null || printf 'unavailable')"
-            echo "::error::Cloudflare Worker secrets preflight failed (HTTP $worker_secrets_status; code $cloudflare_error_code; message: ${cloudflare_error_message:0:160})."
+          worker_secrets_status="000"
+          cloudflare_auth_mode=""
+          worker_secrets_url="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/gr000kdz-global-store/secrets"
+          if [[ -n "${CLOUDFLARE_API_TOKEN:-}" ]]; then
+            worker_secrets_status="$(curl --silent --show-error \
+              --output "$worker_secrets_file" --write-out '%{http_code}' \
+              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              "$worker_secrets_url")" || worker_secrets_status="000"
+            if [[ "$worker_secrets_status" == "200" ]]; then
+              cloudflare_auth_mode="api_token"
+            fi
+          fi
+          if [[ "$cloudflare_auth_mode" != "api_token" && -n "${CLOUDFLARE_API_KEY:-}" && -n "${CLOUDFLARE_EMAIL:-}" ]]; then
+            worker_secrets_status="$(curl --silent --show-error \
+              --output "$worker_secrets_file" --write-out '%{http_code}' \
+              --header "X-Auth-Key: $CLOUDFLARE_API_KEY" \
+              --header "X-Auth-Email: $CLOUDFLARE_EMAIL" \
+              "$worker_secrets_url")" || worker_secrets_status="000"
+            if [[ "$worker_secrets_status" == "200" ]]; then
+              cloudflare_auth_mode="global_api_key"
+            fi
+          fi
+          if [[ -z "$cloudflare_auth_mode" ]]; then
+            if [[ "$worker_secrets_status" == "000" ]]; then
+              echo "::error::Cloudflare Worker secrets preflight failed before an HTTP response using the configured authentication methods."
+            else
+              cloudflare_error_code="$(jq -r '.errors[0].code // "unknown"' "$worker_secrets_file" 2>/dev/null || printf 'unknown')"
+              cloudflare_error_message="$(jq -r '.errors[0].message // "unavailable" | gsub("[A-Za-z0-9_-]{24,}"; "[REDACTED]")' "$worker_secrets_file" 2>/dev/null || printf 'unavailable')"
+              echo "::error::Cloudflare Worker secrets preflight failed with all configured authentication methods (HTTP $worker_secrets_status; code $cloudflare_error_code; message: ${cloudflare_error_message:0:160})."
+            fi
             rm -f "$worker_secrets_file"
             exit 1
+          fi
+          if [[ "$cloudflare_auth_mode" == "api_token" ]]; then
+            echo "CLOUDFLARE_API_KEY=" >> "$GITHUB_ENV"
+          else
+            echo "CLOUDFLARE_API_TOKEN=" >> "$GITHUB_ENV"
           fi
           worker_secrets="$(cat "$worker_secrets_file")"
           rm -f "$worker_secrets_file"
@@ -181,11 +206,6 @@ jobs:
       - name: Provision least-privilege production database runtime credential
         if: steps.preflight.outputs.deploy_ready == 'true'
         env:
-          # The existing CLOUDFLARE_API_TOKEN secret currently stores a Global API Key.
-          # Wrangler and direct API calls must use the Global Key + account email pair.
-          CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_GLOBAL_API_KEY || secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DATABASE_ADMIN_URL: ${{ secrets.DATABASE_ADMIN_URL || secrets.DATABASE_URL }}
         shell: bash
         run: |
@@ -284,11 +304,6 @@ jobs:
       - name: Configure encrypted runtime secrets on the production Worker
         if: steps.preflight.outputs.deploy_ready == 'true'
         env:
-          # The existing CLOUDFLARE_API_TOKEN secret currently stores a Global API Key.
-          # Wrangler and direct API calls must use the Global Key + account email pair.
-          CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_GLOBAL_API_KEY || secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHANNEL_USERNAME: ${{ secrets.TELEGRAM_CHANNEL_USERNAME }}
           ADMIN_TELEGRAM_BOT_TOKEN: ${{ secrets.ADMIN_TELEGRAM_BOT_TOKEN }}
@@ -336,11 +351,6 @@ jobs:
       - name: Activate production Worker with runtime secrets
         if: steps.preflight.outputs.deploy_ready == 'true'
         env:
-          # The existing CLOUDFLARE_API_TOKEN secret currently stores a Global API Key.
-          # Wrangler and direct API calls must use the Global Key + account email pair.
-          CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_GLOBAL_API_KEY || secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler deploy --config wrangler.production.jsonc
       - name: Verify production liveness, readiness, and payment configuration
         if: steps.preflight.outputs.deploy_ready == 'true'
