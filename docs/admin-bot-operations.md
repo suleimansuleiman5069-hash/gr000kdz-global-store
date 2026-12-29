@@ -21,6 +21,40 @@ The Admin Bot shares the production database and the same domain services as the
 
 New products are created as drafts. Publishing calls the canonical product publication validator; verified price, evidence-backed destination availability, fulfillment eligibility, and a current supplier offer or cleared internal digital asset are required. Archive is a soft-delete; historical orders remain intact.
 
+## Payment provider setup (NOWPayments)
+
+Provider setup is performed in the private Admin Bot chat. The provider secret vault must be configured on the production Worker before accepting credentials.
+
+### Sandbox first
+
+1. Register the sandbox provider:
+   `/provider-add nowpayments payment nowpayments sandbox`
+2. Store the API key:
+   `/provider-secret nowpayments sandbox API_KEY <NOWPAYMENTS_SANDBOX_API_KEY>`
+3. Store the IPN secret:
+   `/provider-secret nowpayments sandbox IPN_SECRET <NOWPAYMENTS_SANDBOX_IPN_SECRET>`
+4. Verify connectivity and create a sandbox-only test invoice:
+   `/provider-test nowpayments sandbox`
+
+The `/provider-secret` command is accepted only in a private chat. The bot deletes the credential message before storage, encrypts the value with the Provider Secret Vault, and never echoes it. If Telegram cannot delete the message, the bot refuses to store the credential. Do not send credentials to a group or to the Store Bot.
+
+### Production provider
+
+After sandbox verification, register the production provider separately:
+
+- `/provider-add nowpayments payment nowpayments production`
+- `/provider-secret nowpayments production API_KEY <NOWPAYMENTS_API_KEY>`
+- `/provider-secret nowpayments production IPN_SECRET <NOWPAYMENTS_IPN_SECRET>`
+- `/provider-test nowpayments production`
+
+The production connection test is read-only (status and currencies); it does not create an invoice or move funds. Request provider activation with `/provider-activate nowpayments production`. Two independent administrator approvals are required before execution. Provider activation alone does not override the platform payment kill switch or the ledger readiness gate.
+
+Use `/providers` to inspect provider state and `/provider-history nowpayments production` to inspect non-secret configuration history. Secret values are never retrievable through the bot.
+
+### Refund handling
+
+Verified provider refund notifications are validated against the IPN signature and reconciled with the double-entry ledger. A refund is not marked complete unless the reversing journal is posted. The current NOWPayments integration does not expose a verified automated merchant refund request adapter; provider-side refund requests remain subject to NOWPayments' merchant support process. Do not manually mark an order refunded.
+
 ## Suppliers and offers
 
 - `/suppliers`

@@ -97,9 +97,8 @@ jobs:
             fi
           done
           if (( ${#missing[@]} > 0 )); then
-            echo "Production deployment deferred; missing required settings: ${missing[*]}"
-            echo "deploy_ready=false" >> "$GITHUB_OUTPUT"
-            exit 0
+            echo "::error::Production deployment blocked; missing required settings: ${missing[*]}"
+            exit 1
           fi
           [[ "$PAYMENTS_ENABLED" == "true" || "$PAYMENTS_ENABLED" == "false" ]]
           [[ "$DIGITAL_DELIVERY_ENABLED" == "true" || "$DIGITAL_DELIVERY_ENABLED" == "false" ]]
