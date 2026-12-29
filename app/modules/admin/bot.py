@@ -67,7 +67,11 @@ from app.modules.admin.service import (
     set_admin_permission_override,
 )
 from app.modules.digital_delivery.service import reconcile_digital_delivery_ledger
-from app.modules.integrations.models import IntegrationProvider, IntegrationSecret, IntegrationTestRun
+from app.modules.integrations.models import (
+    IntegrationProvider,
+    IntegrationSecret,
+    IntegrationTestRun,
+)
 from app.modules.integrations.service import (
     ProviderError,
     create_provider,
@@ -1340,7 +1344,7 @@ def _provider_status_fields(
         if provider.environment == "sandbox":
             result["live_collection"] = "not-applicable-sandbox"
         else:
-            result["live_collection"] = "authorized" if provider.status == "active" else "not-authorized"
+            result["live_collection"] = "authorized" if provider.status == "active" and ready else "not-authorized"
     return result
 
 
