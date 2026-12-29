@@ -38,7 +38,7 @@ def _sort_nested(value: Any) -> Any:
 
 
 def nowpayments_signature(payload: dict[str, Any], ipn_secret: str | None = None) -> str:
-    secret = ipn_secret or settings.nowpayments_ipn_secret
+    secret = ipn_secret
     if not secret:
         return ""
     canonical = json.dumps(
@@ -56,7 +56,7 @@ def nowpayments_signature(payload: dict[str, Any], ipn_secret: str | None = None
 def verify_nowpayments_signature(
     payload: dict[str, Any], signature: str | None, ipn_secret: str | None = None
 ) -> bool:
-    secret = ipn_secret or settings.nowpayments_ipn_secret
+    secret = ipn_secret
     if not signature or not secret:
         return False
     expected = nowpayments_signature(payload, secret)
@@ -104,15 +104,6 @@ async def create_invoice_for_order(
         runtime = await get_active_nowpayments_runtime(session)
     except ProviderError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None
-    if runtime is None and settings.nowpayments_api_key and settings.nowpayments_ipn_secret:
-        runtime = {
-            "api_base_url": settings.nowpayments_api_url,
-            "api_key": settings.nowpayments_api_key,
-            "ipn_secret": settings.nowpayments_ipn_secret,
-            "ipn_callback_url": settings.nowpayments_ipn_callback_url,
-            "payment_success_url": settings.payment_success_url,
-            "payment_cancel_url": settings.payment_cancel_url,
-        }
     if runtime is None:
         raise HTTPException(status_code=503, detail="No active NOWPayments provider is configured")
     _require_payment_configuration(runtime)
@@ -250,7 +241,9 @@ async def process_nowpayments_ipn(
         runtime = await get_active_nowpayments_runtime(session)
     except ProviderError:
         raise HTTPException(status_code=503, detail="Active payment provider credentials are unavailable") from None
-    ipn_secret = runtime["ipn_secret"] if runtime else settings.nowpayments_ipn_secret
+    if runtime is None:
+        raise HTTPException(status_code=503, detail="No active NOWPayments provider is configured")
+    ipn_secret = runtime["ipn_secret"]
     if not verify_nowpayments_signature(payload, signature, ipn_secret):
         raise HTTPException(status_code=401, detail="Invalid IPN signature")
 

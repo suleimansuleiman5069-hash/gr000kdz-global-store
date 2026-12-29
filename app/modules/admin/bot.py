@@ -67,7 +67,11 @@ from app.modules.admin.service import (
     set_admin_permission_override,
 )
 from app.modules.digital_delivery.service import reconcile_digital_delivery_ledger
-from app.modules.integrations.models import IntegrationProvider, IntegrationTestRun
+from app.modules.integrations.models import (
+    IntegrationProvider,
+    IntegrationSecret,
+    IntegrationTestRun,
+)
 from app.modules.integrations.service import (
     ProviderError,
     create_provider,
@@ -104,6 +108,16 @@ logger = logging.getLogger(__name__)
 admin_dp = Dispatcher()
 
 
+async def _delete_sensitive_admin_message(message: Message, failure_message: str) -> bool:
+    try:
+        await message.delete()
+    except TelegramAPIError:
+        logger.warning("Sensitive administrator command could not be deleted; operation aborted.")
+        await message.answer(failure_message)
+        return False
+    return True
+
+
 @admin_dp.message(CommandStart())
 async def admin_start(message: Message) -> None:
     if message.from_user is None or message.chat.type != "private":
@@ -131,10 +145,10 @@ async def admin_bootstrap(message: Message) -> None:
     if message.from_user is None or message.chat.type != "private":
         return
     parts = (message.text or "").split(maxsplit=2)
-    try:
-        await message.delete()
-    except TelegramAPIError:
-        logger.warning("Could not delete an administrator bootstrap message immediately.")
+    if not await _delete_sensitive_admin_message(
+        message, "Bootstrap message could not be deleted. No administrator account was created; retry."
+    ):
+        return
     if len(parts) != 3:
         await message.answer("Bootstrap format: /bootstrap ONE_TIME_TOKEN PASSWORD")
         return
@@ -163,10 +177,10 @@ async def admin_accept_invitation(message: Message) -> None:
     if message.from_user is None or message.chat.type != "private":
         return
     parts = (message.text or "").split(maxsplit=2)
-    try:
-        await message.delete()
-    except TelegramAPIError:
-        logger.warning("Could not delete an administrator invitation message immediately.")
+    if not await _delete_sensitive_admin_message(
+        message, "Invitation command could not be deleted. No invitation was accepted; retry."
+    ):
+        return
     if len(parts) != 3:
         await message.answer("Invitation format: /accept INVITATION_TOKEN PASSWORD")
         return
@@ -194,10 +208,10 @@ async def admin_accept_invitation(message: Message) -> None:
 async def admin_verify_mfa(message: Message) -> None:
     if message.from_user is None or message.chat.type != "private":
         return
-    try:
-        await message.delete()
-    except TelegramAPIError:
-        logger.warning("Could not delete an administrator MFA message immediately.")
+    if not await _delete_sensitive_admin_message(
+        message, "MFA command could not be deleted. No verification was performed; retry."
+    ):
+        return
     parts = (message.text or "").split(maxsplit=1)
     if len(parts) != 2:
         await message.answer("Format: /verify-mfa SIX_DIGIT_CODE")
@@ -230,10 +244,10 @@ async def admin_login(message: Message) -> None:
     if message.from_user is None or message.chat.type != "private":
         return
     parts = (message.text or "").split(maxsplit=2)
-    try:
-        await message.delete()
-    except TelegramAPIError:
-        logger.warning("Could not delete an administrator login message immediately.")
+    if not await _delete_sensitive_admin_message(
+        message, "Login command could not be deleted. No session was created; retry."
+    ):
+        return
     if len(parts) != 3:
         await message.answer("Login format: /login PASSWORD TOTP_CODE. The command message is deleted after receipt.")
         return
@@ -1321,6 +1335,29 @@ def _provider_permission(category: str) -> str:
     return "suppliers.manage"
 
 
+def _provider_status_fields(
+    provider: IntegrationProvider,
+    *,
+    secret_names: set[str],
+    test_status: str,
+    payments_enabled: bool,
+) -> dict[str, str]:
+    required = {"API_KEY", "IPN_SECRET"} if provider.adapter_code == "nowpayments" else {"API_KEY"}
+    credentials = "complete" if required.issubset(secret_names) else "missing"
+    ready = credentials == "complete" and test_status == "passed" and provider.status in {"tested", "active"}
+    result = {
+        "credentials": credentials,
+        "readiness": "ready" if ready else "not-ready",
+    }
+    if provider.category == "payment":
+        result["engine"] = "enabled" if payments_enabled else "disabled"
+        if provider.environment == "sandbox":
+            result["live_collection"] = "not-applicable-sandbox"
+        else:
+            result["live_collection"] = "authorized" if provider.status == "active" and ready else "not-authorized"
+    return result
+
+
 @admin_dp.message(Command("providers"))
 async def admin_providers(message: Message) -> None:
     if message.from_user is None or message.chat.type != "private":
@@ -1341,9 +1378,26 @@ async def admin_providers(message: Message) -> None:
                 .limit(1)
             )
             test_status = latest.status if latest else "not-tested"
+            secret_names = set((await session.scalars(
+                select(IntegrationSecret.secret_name).where(
+                    IntegrationSecret.provider_id == provider.id
+                )
+            )).all())
+            fields = _provider_status_fields(
+                provider,
+                secret_names=secret_names,
+                test_status=test_status,
+                payments_enabled=settings.payments_enabled,
+            )
+            payment_state = (
+                f" · engine: {fields['engine']} · live collection: {fields['live_collection']}"
+                if provider.category == "payment" else ""
+            )
             rows.append(
                 f"{provider.provider_code} · {provider.category} · {provider.environment} · "
-                f"{provider.status} · v{provider.config_version} · test: {test_status}"
+                f"keys: {fields['credentials']} · connection: {test_status} · "
+                f"readiness: {fields['readiness']} · activation: {provider.status}"
+                f"{payment_state} · v{provider.config_version}"
             )
     await message.answer("INTEGRATION PROVIDERS\n" + ("\n".join(rows) if rows else "No providers registered."))
 
@@ -1440,10 +1494,9 @@ async def admin_provider_secret(message: Message) -> None:
         return
     raw_text = message.text or ""
     parts = raw_text.split(maxsplit=4)
-    try:
-        await message.delete()
-    except TelegramAPIError:
-        await message.answer("Credential message could not be deleted. No secret was stored; retry securely.")
+    if not await _delete_sensitive_admin_message(
+        message, "Credential message could not be deleted. No secret was stored; retry securely."
+    ):
         return
     if len(parts) != 5:
         await message.answer("Format: /provider-secret CODE sandbox|production API_KEY|IPN_SECRET VALUE (AI adapters accept API_KEY only)")

@@ -31,12 +31,6 @@ class Settings(pydantic_settings.BaseSettings):
     payments_enabled: bool = False
     supplier_dispatch_enabled: bool = False
     digital_delivery_enabled: bool = False
-    nowpayments_api_key: str | None = None
-    nowpayments_ipn_secret: str | None = None
-    nowpayments_api_url: str = "https://api.nowpayments.io/v1"
-    nowpayments_ipn_callback_url: str | None = None
-    payment_success_url: str | None = None
-    payment_cancel_url: str | None = None
 
     @property
     def cors_origins(self) -> list[str]:

@@ -21,12 +21,6 @@ interface Env {
   PAYMENTS_ENABLED?: string;
   DIGITAL_DELIVERY_ENABLED?: string;
   SUPPLIER_DISPATCH_ENABLED?: string;
-  NOWPAYMENTS_API_KEY?: string;
-  NOWPAYMENTS_IPN_SECRET?: string;
-  NOWPAYMENTS_IPN_CALLBACK_URL?: string;
-  NOWPAYMENTS_API_URL?: string;
-  PAYMENT_SUCCESS_URL?: string;
-  PAYMENT_CANCEL_URL?: string;
 }
 
 const PORT = 8000;
@@ -98,15 +92,6 @@ export class ApiContainer extends DurableObject<Env> {
     if (adminTelegramWebhookEnabled && (!env.ADMIN_TELEGRAM_BOT_TOKEN || !validWebhookSecret(env.ADMIN_TELEGRAM_WEBHOOK_SECRET) || !env.ADMIN_MFA_ENCRYPTION_KEY || !validFernetKey(env.PROVIDER_SECRET_ENCRYPTION_KEY) || !validPublicApiBase(env.PUBLIC_API_BASE_URL) || !env.ADMIN_BOOTSTRAP_TOKEN || env.ADMIN_BOOTSTRAP_TOKEN.length < 32)) {
       throw new Error("Admin Telegram token, webhook secret, MFA key, provider vault key and one-time bootstrap token are required when the Admin Bot webhook is enabled.");
     }
-    if (env.PAYMENTS_ENABLED === "true") {
-      if (!env.NOWPAYMENTS_API_KEY || !env.NOWPAYMENTS_IPN_SECRET) {
-        throw new Error("NOWPayments API and IPN secrets are required when payments are enabled.");
-      }
-      if (!env.NOWPAYMENTS_IPN_CALLBACK_URL?.startsWith("https://")) {
-        throw new Error("A public HTTPS NOWPayments IPN callback URL is required.");
-      }
-    }
-
     if (!container.running) {
       container.start({
         image: container.images.base,
@@ -135,12 +120,6 @@ export class ApiContainer extends DurableObject<Env> {
           PAYMENTS_ENABLED: env.PAYMENTS_ENABLED === "true" ? "true" : "false",
           DIGITAL_DELIVERY_ENABLED: env.DIGITAL_DELIVERY_ENABLED === "true" ? "true" : "false",
           SUPPLIER_DISPATCH_ENABLED: env.SUPPLIER_DISPATCH_ENABLED === "true" ? "true" : "false",
-          ...(env.NOWPAYMENTS_API_KEY ? { NOWPAYMENTS_API_KEY: env.NOWPAYMENTS_API_KEY } : {}),
-          ...(env.NOWPAYMENTS_IPN_SECRET ? { NOWPAYMENTS_IPN_SECRET: env.NOWPAYMENTS_IPN_SECRET } : {}),
-          ...(env.NOWPAYMENTS_IPN_CALLBACK_URL ? { NOWPAYMENTS_IPN_CALLBACK_URL: env.NOWPAYMENTS_IPN_CALLBACK_URL } : {}),
-          ...(env.NOWPAYMENTS_API_URL ? { NOWPAYMENTS_API_URL: env.NOWPAYMENTS_API_URL } : {}),
-          ...(env.PAYMENT_SUCCESS_URL ? { PAYMENT_SUCCESS_URL: env.PAYMENT_SUCCESS_URL } : {}),
-          ...(env.PAYMENT_CANCEL_URL ? { PAYMENT_CANCEL_URL: env.PAYMENT_CANCEL_URL } : {}),
         },
       });
     }

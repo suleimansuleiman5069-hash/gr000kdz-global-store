@@ -39,16 +39,14 @@ Production database: Supabase project `GR000KDZ_OFFICIAL` (`eu-central-1`).
 
 - `GET /payments/status` — reports whether payments are ready.
 - `POST /payments/invoice` — creates a NOWPayments invoice from the stored order amount and currency; administrative authentication is required. Telegram checkout uses the same service with Telegram order ownership enforced.
-- `POST /payments/ipn` — NOWPayments IPN endpoint. Verifies the recursively sorted JSON payload signature (`x-nowpayments-sig`, HMAC-SHA512), exact order amount/currency, and the stored invoice state before any state change. Checkout is fail-closed: `PAYMENTS_ENABLED=true` and provider secrets are insufficient; the separate double-entry posting gate is also required. That posting integration is not yet implemented, so production checkout must remain disabled.
+- `POST /payments/ipn` — NOWPayments IPN endpoint. Verifies the recursively sorted JSON payload signature (`x-nowpayments-sig`, HMAC-SHA512), exact order amount/currency, and the stored invoice state before any state change. Checkout is fail-closed: the global `PAYMENTS_ENABLED` switch, an active production provider configured through the private Admin Bot, and the double-entry ledger gate must all pass. Provider credentials are stored in the encrypted database vault, not in deployment environment variables.
 - `GET /payments/admin/refunds` — lists signed provider refunds awaiting an accounting reversal, including whether the capture callback was locally observed; requires administrative authentication. It is a reconciliation queue, not a refund execution endpoint.
 
 Activation requires:
 
 ```
 PAYMENTS_ENABLED=false
-NOWPAYMENTS_API_KEY=...
-NOWPAYMENTS_IPN_SECRET=...
-NOWPAYMENTS_IPN_CALLBACK_URL=https://your-domain/payments/ipn
+# NOWPayments API_KEY and IPN_SECRET are entered only through the private Admin Bot.
 ```
 
 ## Internal digital fulfilment
@@ -97,7 +95,7 @@ Optional bot runtime:
 
 Payments (optional):
 
-- `PAYMENTS_ENABLED`, `NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`, `NOWPAYMENTS_IPN_CALLBACK_URL`.
+- `PAYMENTS_ENABLED` is the global checkout kill switch. NOWPayments credentials and callback configuration are managed through the private Admin Bot and encrypted provider vault.
 
 Set `CORS_ALLOWED_ORIGINS` to exact trusted frontend origins. Do not use wildcard origins in production.
 
@@ -122,7 +120,7 @@ Accounts must be explicitly registered before posting; no chart-of-accounts defa
 
 ## Safety boundaries
 
-- Real money movement requires provider approval, `PAYMENTS_ENABLED=true`, verified NOWPayments secrets, and an implemented/tested double-entry posting workflow. The production ledger gate remains disabled until capture, delivery recognition and refund journals are wired; provider secrets alone cannot activate checkout.
+- Real money movement requires a two-person-approved production provider in the Admin Bot, `PAYMENTS_ENABLED=true`, and the tested double-entry posting gate. The global kill switch remains `false` by default; sandbox credentials and tests do not authorize live collection.
 - IPN signature is mandatory before any payment-status change.
 - Supplier records are not exposed through the public catalog.
 - Ledger postings are internal accounting records and do not represent verified settlement or revenue.

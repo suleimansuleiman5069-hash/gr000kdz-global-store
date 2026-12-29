@@ -43,7 +43,7 @@ The Admin Bot reuses the existing database-backed administrator identities, MFA,
 
 ## Payments
 
-Payment provider secrets must **not** be added until explicit authorization and end-to-end verification. Checkout remains disabled unless `PAYMENTS_ENABLED` and a code-controlled double-entry posting gate are both satisfied. The code gate is hard-coded false until capture, delivery revenue recognition, provider refunds and reversing journals are integrated and tested. Provider secrets alone cannot activate checkout.
+Provider API credentials must be entered only through the private Admin Bot. They are Fernet-encrypted in `integration_secrets` and must never be stored in GitHub, `.env`, Cloudflare bindings, or audit logs. Sandbox testing is separate from production activation; production activation requires two independent administrator approvals. Checkout remains disabled unless `PAYMENTS_ENABLED`, an active production provider, and the tested double-entry ledger gate all pass. The ledger posting gate is implemented and covered by PostgreSQL integration tests; the global payment kill switch remains `false` by default.
 
 ## GitHub Actions
 
@@ -67,7 +67,6 @@ Repository → Settings → Secrets and variables → Actions → New repository
 | `PRODUCTION_API_BASE_URL` | GitHub repository/environment variable (optional) | Override the default production URL `https://gr000kdz-global-store.gr00okdz.workers.dev` |
 | `CORS_ALLOWED_ORIGINS` | GitHub environment variable (optional) | Exact trusted browser origins; leave empty for Telegram-only API |
 | `PAYMENTS_ENABLED` | GitHub environment variable | Defaults to `false`; remains false until provider approval and all payment controls are ready |
-| `NOWPAYMENTS_API_URL` | GitHub environment variable (optional) | Defaults to the NOWPayments production v1 endpoint; only used when payment activation gates pass |
 | `TELEGRAM_WEBHOOK_ENABLED` | GitHub environment variable | Enables the official customer Store Bot webhook; deployment verifies the registered URL and bot identity. |
 | `ADMIN_TELEGRAM_WEBHOOK_ENABLED` | GitHub environment variable | Enables the dedicated Admin Bot webhook; the first Super Admin must still complete the one-time bootstrap and MFA enrollment. |
 | `DIGITAL_DELIVERY_ENABLED` | GitHub environment variable | Enables delivery of approved internal digital assets only. |
@@ -75,7 +74,7 @@ Repository → Settings → Secrets and variables → Actions → New repository
 | `SCHEDULED_MAINTENANCE_ENABLED` | GitHub environment variable | Enables the Worker cron-driven retry and maintenance path. |
 
 
-The production workflow deploys the bot/API with checkout disabled by default. On first deployment it provisions a random `gr000kdz_app` login from `DATABASE_ADMIN_URL`, verifies the role restrictions and 42 RLS policies, and writes the resulting `DATABASE_URL` directly to Cloudflare without printing it. The admin connection is never forwarded to the Worker. `ADMIN_API_KEY` remains a Cloudflare runtime secret. NOWPayments credentials are copied to the Worker only when `PAYMENTS_ENABLED=true`; the workflow then configures the HTTPS IPN callback and verifies the payment-status endpoint. The double-entry capture/refund posting gate is verified by PostgreSQL integration tests; live checkout remains unavailable because the global `PAYMENTS_ENABLED` switch stays `false` and no production NOWPayments provider is active yet. `DIGITAL_DELIVERY_ENABLED` controls the verified internal digital-asset delivery path; `SUPPLIER_DISPATCH_ENABLED` must remain false until a provider-specific adapter and live supplier test are approved.
+The production workflow deploys the bot/API with checkout disabled by default. On first deployment it provisions a random `gr000kdz_app` login from `DATABASE_ADMIN_URL`, verifies the role restrictions and 42 RLS policies, and writes the resulting `DATABASE_URL` directly to Cloudflare without printing it. The admin connection is never forwarded to the Worker. `ADMIN_API_KEY` remains a Cloudflare runtime secret. NOWPayments API and IPN credentials are entered through the private Admin Bot, encrypted in the database vault, and read by the payment adapter only from an active provider record; the deployment workflow never copies provider credentials into Worker bindings. The HTTPS IPN callback is derived and pinned by the provider configuration. The double-entry capture/refund posting gate is covered by PostgreSQL integration tests; live checkout remains unavailable because `PAYMENTS_ENABLED` stays `false` and no production provider is active yet. `DIGITAL_DELIVERY_ENABLED` controls the verified internal digital-asset delivery path; `SUPPLIER_DISPATCH_ENABLED` must remain false until a provider-specific adapter and live supplier test are approved.
 
 ## Required database runtime role
 
@@ -101,7 +100,7 @@ Do not use the Supabase `postgres` owner connection as the production API `DATAB
 ## Official Telegram channel
 - `TELEGRAM_CHANNEL_USERNAME` — public channel destination, e.g. `@channel_name`; required only when `CHANNEL_PUBLISHING_ENABLED=true`.
 - `CHANNEL_PUBLISHING_ENABLED` — GitHub production environment variable, defaults to `false`. It is an explicit activation gate, not a secret.
-- AI provider API keys are not GitHub environment secrets. They are entered through the private Admin Bot, encrypted in the provider vault, and require `PROVIDER_SECRET_ENCRYPTION_KEY` at runtime.
+- AI and payment provider API keys are not GitHub environment secrets. They are entered through the private Admin Bot, encrypted in the provider vault, and require `PROVIDER_SECRET_ENCRYPTION_KEY` at runtime. The Admin Bot displays credential presence and readiness metadata without exposing values.
 
  
 ## Support and notification operations
