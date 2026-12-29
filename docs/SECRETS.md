@@ -63,6 +63,8 @@ Repository → Settings → Secrets and variables → Actions → New repository
 | `CLOUDFLARE_EMAIL` | GitHub secret | Cloudflare account login email required with the Global API Key. |
 | `CLOUDFLARE_ACCOUNT_ID` | GitHub secret | Target Cloudflare account ID |
 | `DATABASE_ADMIN_URL` | GitHub secret (one-time bootstrap; `DATABASE_URL` is accepted as a temporary fallback) | Trusted PostgreSQL owner/CREATEROLE connection used only to provision the least-privilege app login. Never forwarded to the Worker. |
+
+`DATABASE_ADMIN_URL` must use the Supabase Session Pooler connection copied from Dashboard → Connect, not the Direct connection, when GitHub Actions cannot resolve the IPv6-only `db.*.supabase.co` host.
 | `ADMIN_API_KEY` | Cloudflare Worker secret | Internal admin API and scheduled maintenance authentication; deployment verifies its binding exists without reading its value. |
 | `PRODUCTION_API_BASE_URL` | GitHub repository/environment variable (optional) | Override the default production URL `https://gr000kdz-global-store.gr00okdz.workers.dev` |
 | `CORS_ALLOWED_ORIGINS` | GitHub environment variable (optional) | Exact trusted browser origins; leave empty for Telegram-only API |
