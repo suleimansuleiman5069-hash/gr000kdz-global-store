@@ -44,7 +44,7 @@ jobs:
           pytest -q
           pip-audit --skip-editable
           docker build --pull -t gr000kdz-global-store-api:release-gate .
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: Install Cloudflare deployment toolchain
