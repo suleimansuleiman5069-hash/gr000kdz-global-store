@@ -5,14 +5,17 @@ import json
 from typing import Any
 from uuid import UUID
 
+from cryptography.fernet import Fernet
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import PAYMENT_LEDGER_POSTING_IMPLEMENTED, settings
 from app.core.database import get_session
 from app.core.models import Order
 from app.core.security import require_admin
+from app.modules.integrations.models import IntegrationProvider
 from app.modules.integrations.service import ProviderError, get_active_nowpayments_runtime
 from app.modules.payments.service import create_invoice_for_order, process_nowpayments_ipn
 
@@ -23,25 +26,55 @@ class CreateInvoiceRequest(BaseModel):
     order_id: UUID
 
 
+def _provider_vault_ready() -> bool:
+    key = settings.provider_secret_encryption_key
+    if not key:
+        return False
+    try:
+        Fernet(key.encode("ascii"))
+    except (ValueError, UnicodeEncodeError):
+        return False
+    return True
+
+
 @router.get("/status")
 async def payment_status(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    from app.core.config import settings
-
+    provider = await session.scalar(
+        select(IntegrationProvider).where(
+            IntegrationProvider.provider_code == "nowpayments",
+            IntegrationProvider.environment == "production",
+        )
+    )
+    provider_active = provider is not None and provider.status == "active"
     try:
         runtime = await get_active_nowpayments_runtime(session)
     except ProviderError:
         runtime = None
-    provider_ready = runtime is not None
-    checkout_ready = settings.payments_ready and provider_ready
+    provider_credentials_ready = runtime is not None
+    engine_ready = bool(PAYMENT_LEDGER_POSTING_IMPLEMENTED and _provider_vault_ready())
+    live_collection_authorized = bool(
+        provider_active and provider_credentials_ready and provider.environment == "production"
+    )
+    payments_enabled = bool(settings.payments_enabled)
+    checkout_ready = bool(
+        engine_ready
+        and provider_active
+        and provider_credentials_ready
+        and payments_enabled
+        and live_collection_authorized
+    )
     return {
         "status": "ready" if checkout_ready else "disabled",
         "provider": "nowpayments",
-        "engine_enabled": settings.payments_enabled,
-        "production_provider_active": provider_ready,
+        "engine_ready": engine_ready,
+        "provider_active": provider_active,
+        "provider_credentials_ready": provider_credentials_ready,
+        "payments_enabled": payments_enabled,
+        "live_collection_authorized": live_collection_authorized,
         "checkout": "available" if checkout_ready else "disabled",
-        "verification": "sorted_json_hmac_sha512",
+        "verification": "sorted_json_hmac_sha512_exact_amount_currency",
     }
 
 

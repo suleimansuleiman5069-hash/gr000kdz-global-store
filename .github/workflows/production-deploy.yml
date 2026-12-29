@@ -182,11 +182,28 @@ jobs:
               ADMIN_TELEGRAM_WEBHOOK_SECRET="$(openssl rand -hex 32)"
               echo "ADMIN_TELEGRAM_WEBHOOK_SECRET=$ADMIN_TELEGRAM_WEBHOOK_SECRET" >> "$GITHUB_ENV"
             fi
-            [[ "$ADMIN_TELEGRAM_WEBHOOK_SECRET" =~ ^[A-Za-z0-9_-]{32,256}$ ]]
-            [[ "$ADMIN_BOOTSTRAP_TOKEN" =~ ^.{32,}$ ]]
-            [[ ${#ADMIN_MFA_ENCRYPTION_KEY} -eq 44 ]]
-            [[ "$PROVIDER_SECRET_ENCRYPTION_KEY" =~ ^[A-Za-z0-9_-]{43}=$ ]]
-            [[ "$PRODUCTION_API_BASE_URL" =~ ^https://[^/]+/?$ ]]
+            if [[ ! "$ADMIN_TELEGRAM_WEBHOOK_SECRET" =~ ^[A-Za-z0-9_-]{32,256}$ ]]; then
+              echo "::error::ADMIN_TELEGRAM_WEBHOOK_SECRET is not a valid 32-256 character webhook secret."
+              exit 1
+            fi
+            if [[ ! "$ADMIN_BOOTSTRAP_TOKEN" =~ ^.{32,}$ ]]; then
+              echo "::error::ADMIN_BOOTSTRAP_TOKEN must contain at least 32 characters."
+              exit 1
+            fi
+            if [[ ! "$PRODUCTION_API_BASE_URL" =~ ^https://[^/]+/?$ ]]; then
+              echo "::error::PRODUCTION_API_BASE_URL must be an HTTPS origin without a path."
+              exit 1
+            fi
+            python - <<'PY'
+          import os
+          from cryptography.fernet import Fernet
+          for name in ("ADMIN_MFA_ENCRYPTION_KEY", "PROVIDER_SECRET_ENCRYPTION_KEY"):
+              value = os.environ.get(name, "")
+              try:
+                  Fernet(value.encode("ascii"))
+              except (ValueError, UnicodeEncodeError):
+                  raise SystemExit(f"{name} is not a valid Fernet key; value was not displayed.") from None
+          PY
           fi
           [[ "$PAYMENTS_ENABLED" == "true" || "$PAYMENTS_ENABLED" == "false" ]]
           [[ "$CHANNEL_PUBLISHING_ENABLED" == "true" || "$CHANNEL_PUBLISHING_ENABLED" == "false" ]]
