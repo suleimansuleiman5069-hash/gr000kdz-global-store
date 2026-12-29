@@ -2,6 +2,7 @@ name: Deploy GR000KdZ production to Cloudflare
 
 on:
   workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
