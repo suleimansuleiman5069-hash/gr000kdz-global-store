@@ -8,15 +8,15 @@ from uuid import UUID
 from cryptography.fernet import Fernet
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import PAYMENT_LEDGER_POSTING_IMPLEMENTED, settings
 from app.core.database import get_session
 from app.core.models import Order
 from app.core.security import require_admin
-from app.modules.integrations.models import IntegrationProvider
-from app.modules.integrations.service import ProviderError, get_active_nowpayments_runtime
+from app.modules.integrations.models import IntegrationProvider, IntegrationTestRun
+from app.modules.integrations.service import ProviderError, get_provider_secret
 from app.modules.payments.service import create_invoice_for_order, process_nowpayments_ipn
 
 router = APIRouter(prefix="/payments", tags=["payments"])
@@ -48,14 +48,35 @@ async def payment_status(
         )
     )
     provider_active = provider is not None and provider.status == "active"
-    try:
-        runtime = await get_active_nowpayments_runtime(session)
-    except ProviderError:
-        runtime = None
-    provider_credentials_ready = runtime is not None
-    engine_ready = bool(PAYMENT_LEDGER_POSTING_IMPLEMENTED and _provider_vault_ready())
+    vault_ready = _provider_vault_ready()
+    provider_credentials_ready = False
+    latest_test = None
+    if provider is not None:
+        latest_test = await session.scalar(
+            select(IntegrationTestRun)
+            .where(IntegrationTestRun.provider_id == provider.id)
+            .order_by(desc(IntegrationTestRun.created_at))
+            .limit(1)
+        )
+        if vault_ready:
+            try:
+                api_key = await get_provider_secret(
+                    session, provider_id=provider.id, secret_name="API_KEY"
+                )
+                ipn_secret = await get_provider_secret(
+                    session, provider_id=provider.id, secret_name="IPN_SECRET"
+                )
+                provider_credentials_ready = bool(api_key and ipn_secret)
+            except ProviderError:
+                provider_credentials_ready = False
+    engine_ready = bool(PAYMENT_LEDGER_POSTING_IMPLEMENTED and vault_ready)
     live_collection_authorized = bool(
-        provider_active and provider_credentials_ready and provider.environment == "production"
+        provider_active
+        and provider_credentials_ready
+        and provider is not None
+        and provider.environment == "production"
+        and latest_test is not None
+        and latest_test.status == "passed"
     )
     payments_enabled = bool(settings.payments_enabled)
     checkout_ready = bool(

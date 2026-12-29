@@ -170,8 +170,8 @@ jobs:
               raise SystemExit("DATABASE_ADMIN_URL must be a PostgreSQL Supabase Session Pooler URL on port 5432 or 6543; credentials are not displayed.")
           if parsed.host.startswith("db.") and parsed.host.endswith(".supabase.co"):
               raise SystemExit("DATABASE_ADMIN_URL uses the Supabase Direct connection (db.*.supabase.co), which is IPv6-only for this project and cannot be resolved by the GitHub Actions runner. Replace it with the Session Pooler URL copied from Supabase Dashboard → Connect (Session mode); do not guess the pooler host or cluster.")
-          if "pooler.supabase.com" in parsed.host and parsed.username not in {"postgres", "postgres.ejavyfmrtowqeasvlqca"}:
-              raise SystemExit("Supabase Session Pooler DATABASE_ADMIN_URL must use username postgres or postgres.ejavyfmrtowqeasvlqca; credentials are not displayed.")
+          if "pooler.supabase.com" in parsed.host and parsed.username not in {"postgres", "postgres.ejavyfmrtowqeasvlqca"} and not parsed.username.startswith("postgres."):
+              raise SystemExit("Supabase Session Pooler DATABASE_ADMIN_URL must use the project admin identity (postgres or postgres.<project-ref>); credentials are not displayed.")
           print("Supabase Session Pooler bootstrap connection syntax validated; credentials redacted.")
           PY
           fi
@@ -264,10 +264,12 @@ jobs:
           if admin_url.host and admin_url.host.startswith("db.") and admin_url.host.endswith(".supabase.co"):
               raise SystemExit("DATABASE_ADMIN_URL points to the Supabase Direct connection (db.*.supabase.co), which is IPv6-only and unavailable to GitHub-hosted Actions. Use the Session Pooler host copied from Supabase Dashboard → Connect; no cluster hostname is guessed.")
           if admin_url.host and "pooler.supabase.com" in admin_url.host:
-              if admin_url.username == "postgres":
+              # Supabase shared Session Pooler requires the current project's qualified admin role.
+              # Normalize stale postgres.<ref> qualifiers instead of failing before the DB handshake.
+              if admin_url.username == "postgres" or admin_url.username.startswith("postgres."):
                   admin_url = admin_url.set(username=f"postgres.{PROJECT_REF}")
-              elif admin_url.username != f"postgres.{PROJECT_REF}":
-                  raise SystemExit("Supabase Session Pooler requires username postgres or the project-qualified postgres.ejavyfmrtowqeasvlqca; credentials are not displayed.")
+              else:
+                  raise SystemExit("Supabase Session Pooler requires the postgres project-admin identity; credentials are not displayed.")
           query = dict(admin_url.query)
           if "sslmode" in query:
               query["ssl"] = query.pop("sslmode")
@@ -405,14 +407,23 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error "$PRODUCTION_API_BASE_URL/health" >/dev/null
-          curl --fail --silent --show-error "$PRODUCTION_API_BASE_URL/ready" >/dev/null
+          HEALTH_JSON="$(curl --fail --silent --show-error "$PRODUCTION_API_BASE_URL/health")"
+          READY_JSON="$(curl --fail --silent --show-error "$PRODUCTION_API_BASE_URL/ready")"
           PAYMENT_STATUS="$(curl --fail --silent --show-error "$PRODUCTION_API_BASE_URL/payments/status")"
+          echo "$HEALTH_JSON" | jq -e 'type == "object"' >/dev/null
+          echo "$READY_JSON" | jq -e 'type == "object"' >/dev/null
+          echo "$PAYMENT_STATUS" | jq -e 'type == "object" and has("provider_active") and has("provider_credentials_ready") and has("engine_ready") and has("payments_enabled") and has("live_collection_authorized") and has("checkout")' >/dev/null
           if [[ "$PAYMENTS_ENABLED" == "true" ]]; then
             echo "$PAYMENT_STATUS" | jq -e '.status == "ready" and .checkout == "available"' >/dev/null
           else
-            echo "$PAYMENT_STATUS" | jq -e '.status == "disabled" and .checkout == "disabled"' >/dev/null
+            echo "$PAYMENT_STATUS" | jq -e '.status == "disabled" and .checkout == "disabled" and .payments_enabled == false' >/dev/null
           fi
+          echo "LIVE PRODUCTION RESPONSE — GET /health"
+          printf '%s\n' "$HEALTH_JSON"
+          echo "LIVE PRODUCTION RESPONSE — GET /ready"
+          printf '%s\n' "$READY_JSON"
+          echo "LIVE PRODUCTION RESPONSE — GET /payments/status"
+          printf '%s\n' "$PAYMENT_STATUS"
       - name: Register and verify Telegram webhook
         if: steps.preflight.outputs.deploy_ready == 'true' && env.TELEGRAM_WEBHOOK_ENABLED == 'true'
         env:
