@@ -419,11 +419,11 @@ jobs:
             echo "$PAYMENT_STATUS" | jq -e '.status == "disabled" and .checkout == "disabled" and .payments_enabled == false' >/dev/null
           fi
           echo "LIVE PRODUCTION RESPONSE — GET /health"
-          printf '%s\\n' "$HEALTH_JSON"
+          printf '%s\n' "$HEALTH_JSON"
           echo "LIVE PRODUCTION RESPONSE — GET /ready"
-          printf '%s\\n' "$READY_JSON"
+          printf '%s\n' "$READY_JSON"
           echo "LIVE PRODUCTION RESPONSE — GET /payments/status"
-          printf '%s\\n' "$PAYMENT_STATUS"
+          printf '%s\n' "$PAYMENT_STATUS"
       - name: Register and verify Telegram webhook
         if: steps.preflight.outputs.deploy_ready == 'true' && env.TELEGRAM_WEBHOOK_ENABLED == 'true'
         env:
