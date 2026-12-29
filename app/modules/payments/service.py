@@ -56,7 +56,7 @@ def nowpayments_signature(payload: dict[str, Any], ipn_secret: str | None = None
 def verify_nowpayments_signature(
     payload: dict[str, Any], signature: str | None, ipn_secret: str | None = None
 ) -> bool:
-    secret = ipn_secret or settings.nowpayments_ipn_secret
+    secret = ipn_secret
     if not signature or not secret:
         return False
     expected = nowpayments_signature(payload, secret)
