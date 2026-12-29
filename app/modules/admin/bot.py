@@ -108,6 +108,16 @@ logger = logging.getLogger(__name__)
 admin_dp = Dispatcher()
 
 
+async def _delete_sensitive_admin_message(message: Message, failure_message: str) -> bool:
+    try:
+        await message.delete()
+    except TelegramAPIError:
+        logger.warning("Sensitive administrator command could not be deleted; operation aborted.")
+        await message.answer(failure_message)
+        return False
+    return True
+
+
 @admin_dp.message(CommandStart())
 async def admin_start(message: Message) -> None:
     if message.from_user is None or message.chat.type != "private":
@@ -135,10 +145,10 @@ async def admin_bootstrap(message: Message) -> None:
     if message.from_user is None or message.chat.type != "private":
         return
     parts = (message.text or "").split(maxsplit=2)
-    try:
-        await message.delete()
-    except TelegramAPIError:
-        logger.warning("Could not delete an administrator bootstrap message immediately.")
+    if not await _delete_sensitive_admin_message(
+        message, "Bootstrap message could not be deleted. No administrator account was created; retry."
+    ):
+        return
     if len(parts) != 3:
         await message.answer("Bootstrap format: /bootstrap ONE_TIME_TOKEN PASSWORD")
         return
@@ -167,10 +177,10 @@ async def admin_accept_invitation(message: Message) -> None:
     if message.from_user is None or message.chat.type != "private":
         return
     parts = (message.text or "").split(maxsplit=2)
-    try:
-        await message.delete()
-    except TelegramAPIError:
-        logger.warning("Could not delete an administrator invitation message immediately.")
+    if not await _delete_sensitive_admin_message(
+        message, "Invitation command could not be deleted. No invitation was accepted; retry."
+    ):
+        return
     if len(parts) != 3:
         await message.answer("Invitation format: /accept INVITATION_TOKEN PASSWORD")
         return
@@ -198,10 +208,10 @@ async def admin_accept_invitation(message: Message) -> None:
 async def admin_verify_mfa(message: Message) -> None:
     if message.from_user is None or message.chat.type != "private":
         return
-    try:
-        await message.delete()
-    except TelegramAPIError:
-        logger.warning("Could not delete an administrator MFA message immediately.")
+    if not await _delete_sensitive_admin_message(
+        message, "MFA command could not be deleted. No verification was performed; retry."
+    ):
+        return
     parts = (message.text or "").split(maxsplit=1)
     if len(parts) != 2:
         await message.answer("Format: /verify-mfa SIX_DIGIT_CODE")
@@ -234,10 +244,10 @@ async def admin_login(message: Message) -> None:
     if message.from_user is None or message.chat.type != "private":
         return
     parts = (message.text or "").split(maxsplit=2)
-    try:
-        await message.delete()
-    except TelegramAPIError:
-        logger.warning("Could not delete an administrator login message immediately.")
+    if not await _delete_sensitive_admin_message(
+        message, "Login command could not be deleted. No session was created; retry."
+    ):
+        return
     if len(parts) != 3:
         await message.answer("Login format: /login PASSWORD TOTP_CODE. The command message is deleted after receipt.")
         return
@@ -1484,10 +1494,9 @@ async def admin_provider_secret(message: Message) -> None:
         return
     raw_text = message.text or ""
     parts = raw_text.split(maxsplit=4)
-    try:
-        await message.delete()
-    except TelegramAPIError:
-        await message.answer("Credential message could not be deleted. No secret was stored; retry securely.")
+    if not await _delete_sensitive_admin_message(
+        message, "Credential message could not be deleted. No secret was stored; retry securely."
+    ):
         return
     if len(parts) != 5:
         await message.answer("Format: /provider-secret CODE sandbox|production API_KEY|IPN_SECRET VALUE (AI adapters accept API_KEY only)")
