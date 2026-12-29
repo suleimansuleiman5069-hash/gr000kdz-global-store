@@ -16,7 +16,7 @@ Never commit secret values. Never print secret values in logs, CI output, or rep
 | `ADMIN_TELEGRAM_WEBHOOK_SECRET` | Admin Telegram webhook authentication | Required in webhook mode; 32–256 characters |
 | `ADMIN_MFA_ENCRYPTION_KEY` | Admin MFA secret encryption | Fernet key; keep in secret manager only |
 | `ADMIN_BOOTSTRAP_TOKEN` | Initial Super Admin bootstrap | One-time secret; rotate/remove after bootstrap |
-| `PROVIDER_SECRET_ENCRYPTION_KEY` | Provider credential vault | Fernet key; keep in secret manager only |
+| `PROVIDER_SECRET_ENCRYPTION_KEY` | Provider credential vault | Fernet key stored only as a Cloudflare Worker secret; never place in GitHub, `.env`, or logs |
 | `JWT_SIGNING_KEY` | Auth tokens if enabled | Must be long random; not the default |
 | `APP_ENV` | Runtime mode | `development` / `production` |
 | `MINIMUM_PROFIT_RATE` | Pricing | Non-secret config |
@@ -100,7 +100,7 @@ Do not use the Supabase `postgres` owner connection as the production API `DATAB
 ## Official Telegram channel
 - `TELEGRAM_CHANNEL_USERNAME` — public channel destination, e.g. `@channel_name`; required only when `CHANNEL_PUBLISHING_ENABLED=true`.
 - `CHANNEL_PUBLISHING_ENABLED` — GitHub production environment variable, defaults to `false`. It is an explicit activation gate, not a secret.
-- AI and payment provider API keys are not GitHub environment secrets. They are entered through the private Admin Bot, encrypted in the provider vault, and require `PROVIDER_SECRET_ENCRYPTION_KEY` at runtime. The Admin Bot displays credential presence and readiness metadata without exposing values.
+- AI and payment provider API keys are not GitHub environment secrets. They are entered through the private Admin Bot and encrypted in the provider vault. `PROVIDER_SECRET_ENCRYPTION_KEY` is a separately generated Fernet key stored only as a Cloudflare Worker secret; the deploy workflow verifies its presence without reading or overwriting its value. The Admin Bot displays credential presence and readiness metadata without exposing values.
 
  
 ## Support and notification operations
