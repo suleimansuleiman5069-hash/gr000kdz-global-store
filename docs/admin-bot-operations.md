@@ -36,7 +36,7 @@ Provider setup is performed in the private Admin Bot chat. The provider secret v
 4. Verify connectivity and create a sandbox-only test invoice:
    `/provider-test nowpayments sandbox`
 
-The `/provider-secret` command is accepted only in a private chat. The bot deletes the credential message before storage, encrypts the value with the Provider Secret Vault, and never echoes it. If Telegram cannot delete the message, the bot refuses to store the credential. Do not send credentials to a group or to the Store Bot.
+Secret-bearing commands (`/bootstrap`, `/accept`, `/verify-mfa`, `/login`, and `/provider-secret`) are accepted only in a private chat and fail closed if Telegram cannot delete the incoming message. The `/provider-secret` command encrypts the value with the Provider Secret Vault and never echoes it. Do not send credentials to a group or to the Store Bot.
 
 ### Production provider
 
