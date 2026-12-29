@@ -16,7 +16,7 @@ def _provider(*, environment: str = "production", status: str = "active"):
 
 
 def test_provider_status_separates_credentials_readiness_engine_and_collection_authorization():
-    result = bot.bot._provider_status_fields(
+    result = bot._provider_status_fields(
         _provider(environment="production", status="active"),
         secret_names={"API_KEY", "IPN_SECRET"},
         test_status="passed",
@@ -84,7 +84,7 @@ async def test_sensitive_admin_command_aborts_when_telegram_delete_fails(monkeyp
     class DeleteFailure(Exception):
         pass
 
-    monkeypatch.setattr(admin_bot, "TelegramAPIError", DeleteFailure)
+    monkeypatch.setattr(bot, "TelegramAPIError", DeleteFailure)
     message = SimpleNamespace(
         delete=AsyncMock(side_effect=DeleteFailure()),
         answer=AsyncMock(),
