@@ -67,7 +67,7 @@ from app.modules.admin.service import (
     set_admin_permission_override,
 )
 from app.modules.digital_delivery.service import reconcile_digital_delivery_ledger
-from app.modules.integrations.models import IntegrationProvider, IntegrationTestRun
+from app.modules.integrations.models import IntegrationProvider, IntegrationSecret, IntegrationTestRun
 from app.modules.integrations.service import (
     ProviderError,
     create_provider,
@@ -1321,6 +1321,29 @@ def _provider_permission(category: str) -> str:
     return "suppliers.manage"
 
 
+def _provider_status_fields(
+    provider: IntegrationProvider,
+    *,
+    secret_names: set[str],
+    test_status: str,
+    payments_enabled: bool,
+) -> dict[str, str]:
+    required = {"API_KEY", "IPN_SECRET"} if provider.adapter_code == "nowpayments" else {"API_KEY"}
+    credentials = "complete" if required.issubset(secret_names) else "missing"
+    ready = credentials == "complete" and test_status == "passed" and provider.status in {"tested", "active"}
+    result = {
+        "credentials": credentials,
+        "readiness": "ready" if ready else "not-ready",
+    }
+    if provider.category == "payment":
+        result["engine"] = "enabled" if payments_enabled else "disabled"
+        if provider.environment == "sandbox":
+            result["live_collection"] = "not-applicable-sandbox"
+        else:
+            result["live_collection"] = "authorized" if provider.status == "active" else "not-authorized"
+    return result
+
+
 @admin_dp.message(Command("providers"))
 async def admin_providers(message: Message) -> None:
     if message.from_user is None or message.chat.type != "private":
@@ -1341,9 +1364,26 @@ async def admin_providers(message: Message) -> None:
                 .limit(1)
             )
             test_status = latest.status if latest else "not-tested"
+            secret_names = set((await session.scalars(
+                select(IntegrationSecret.secret_name).where(
+                    IntegrationSecret.provider_id == provider.id
+                )
+            )).all())
+            fields = _provider_status_fields(
+                provider,
+                secret_names=secret_names,
+                test_status=test_status,
+                payments_enabled=settings.payments_enabled,
+            )
+            payment_state = (
+                f" · engine: {fields['engine']} · live collection: {fields['live_collection']}"
+                if provider.category == "payment" else ""
+            )
             rows.append(
                 f"{provider.provider_code} · {provider.category} · {provider.environment} · "
-                f"{provider.status} · v{provider.config_version} · test: {test_status}"
+                f"keys: {fields['credentials']} · connection: {test_status} · "
+                f"readiness: {fields['readiness']} · activation: {provider.status}"
+                f"{payment_state} · v{provider.config_version}"
             )
     await message.answer("INTEGRATION PROVIDERS\n" + ("\n".join(rows) if rows else "No providers registered."))
 
