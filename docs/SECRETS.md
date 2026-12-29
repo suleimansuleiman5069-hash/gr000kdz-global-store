@@ -100,7 +100,7 @@ Do not use the Supabase `postgres` owner connection as the production API `DATAB
 ## Official Telegram channel
 - `TELEGRAM_CHANNEL_USERNAME` — public channel destination, e.g. `@channel_name`; required only when `CHANNEL_PUBLISHING_ENABLED=true`.
 - `CHANNEL_PUBLISHING_ENABLED` — GitHub production environment variable, defaults to `false`. It is an explicit activation gate, not a secret.
-- AI provider API keys are not GitHub environment secrets. They are entered through the private Admin Bot, encrypted in the provider vault, and require `PROVIDER_SECRET_ENCRYPTION_KEY` at runtime.
+- AI and payment provider API keys are not GitHub environment secrets. They are entered through the private Admin Bot, encrypted in the provider vault, and require `PROVIDER_SECRET_ENCRYPTION_KEY` at runtime. The Admin Bot displays credential presence and readiness metadata without exposing values.
 
  
 ## Support and notification operations
