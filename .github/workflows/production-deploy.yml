@@ -170,8 +170,7 @@ jobs:
               raise SystemExit("DATABASE_ADMIN_URL must be a PostgreSQL Supabase Session Pooler URL on port 5432 or 6543; credentials are not displayed.")
           if parsed.host.startswith("db.") and parsed.host.endswith(".supabase.co"):
               raise SystemExit("DATABASE_ADMIN_URL uses the Supabase Direct connection (db.*.supabase.co), which is IPv6-only for this project and cannot be resolved by the GitHub Actions runner. Replace it with the Session Pooler URL copied from Supabase Dashboard → Connect (Session mode); do not guess the pooler host or cluster.")
-          if "pooler.supabase.com" in parsed.host and parsed.username not in {"postgres", "postgres.ejavyfmrtowqeasvlqca"} and not parsed.username.startswith("postgres."):
-              raise SystemExit("Supabase Session Pooler DATABASE_ADMIN_URL must use the project admin identity (postgres or postgres.<project-ref>); credentials are not displayed.")
+          # Session Pooler accepts database roles; actual CREATEROLE/SUPERUSER privilege is checked at connection time.
           print("Supabase Session Pooler bootstrap connection syntax validated; credentials redacted.")
           PY
           fi
@@ -264,12 +263,11 @@ jobs:
           if admin_url.host and admin_url.host.startswith("db.") and admin_url.host.endswith(".supabase.co"):
               raise SystemExit("DATABASE_ADMIN_URL points to the Supabase Direct connection (db.*.supabase.co), which is IPv6-only and unavailable to GitHub-hosted Actions. Use the Session Pooler host copied from Supabase Dashboard → Connect; no cluster hostname is guessed.")
           if admin_url.host and "pooler.supabase.com" in admin_url.host:
-              # Supabase shared Session Pooler requires the current project's qualified admin role.
-              # Normalize stale postgres.<ref> qualifiers instead of failing before the DB handshake.
+              # Normalize the built-in postgres identity for the shared pooler.
+              # Preserve an explicitly configured custom admin role; the SQL privilege check below
+              # requires SUPERUSER or CREATEROLE before any role/password changes are attempted.
               if admin_url.username == "postgres" or admin_url.username.startswith("postgres."):
                   admin_url = admin_url.set(username=f"postgres.{PROJECT_REF}")
-              else:
-                  raise SystemExit("Supabase Session Pooler requires the postgres project-admin identity; credentials are not displayed.")
           query = dict(admin_url.query)
           if "sslmode" in query:
               query["ssl"] = query.pop("sslmode")
