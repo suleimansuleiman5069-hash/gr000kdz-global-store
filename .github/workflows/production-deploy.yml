@@ -210,7 +210,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          worker_secrets="$(curl --fail --silent --show-error --header "X-Auth-Key: $CLOUDFLARE_API_KEY" --header "X-Auth-Email: $CLOUDFLARE_EMAIL" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/gr000kdz-global-store/secrets")"
+          worker_secrets_url="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/gr000kdz-global-store/secrets"
+          if [[ -n "${CLOUDFLARE_API_TOKEN:-}" ]]; then
+            worker_secrets="$(curl --fail --silent --show-error --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$worker_secrets_url")"
+          else
+            worker_secrets="$(curl --fail --silent --show-error --header "X-Auth-Key: $CLOUDFLARE_API_KEY" --header "X-Auth-Email: $CLOUDFLARE_EMAIL" "$worker_secrets_url")"
+          fi
           if echo "$worker_secrets" | jq -e 'any(.result[]; .name == "DATABASE_URL")' >/dev/null; then
             echo "Cloudflare runtime DATABASE_URL already exists; leaving it unchanged."
             exit 0
