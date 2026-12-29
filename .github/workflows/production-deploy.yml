@@ -170,8 +170,8 @@ jobs:
               raise SystemExit("DATABASE_ADMIN_URL must be a PostgreSQL Supabase Session Pooler URL on port 5432 or 6543; credentials are not displayed.")
           if parsed.host.startswith("db.") and parsed.host.endswith(".supabase.co"):
               raise SystemExit("DATABASE_ADMIN_URL uses the Supabase Direct connection (db.*.supabase.co), which is IPv6-only for this project and cannot be resolved by the GitHub Actions runner. Replace it with the Session Pooler URL copied from Supabase Dashboard → Connect (Session mode); do not guess the pooler host or cluster.")
-          if "pooler.supabase.com" in parsed.host and parsed.username != "postgres.ejavyfmrtowqeasvlqca":
-              raise SystemExit("Supabase Session Pooler DATABASE_ADMIN_URL must use username postgres.ejavyfmrtowqeasvlqca for this project; credentials are not displayed.")
+          if "pooler.supabase.com" in parsed.host and parsed.username not in {"postgres", "postgres.ejavyfmrtowqeasvlqca"}:
+              raise SystemExit("Supabase Session Pooler DATABASE_ADMIN_URL must use username postgres or postgres.ejavyfmrtowqeasvlqca; credentials are not displayed.")
           print("Supabase Session Pooler bootstrap connection syntax validated; credentials redacted.")
           PY
           fi
@@ -263,8 +263,11 @@ jobs:
               raise SystemExit("DATABASE_ADMIN_URL must use the Supabase Session Pooler port shown in Dashboard → Connect (normally 5432 or 6543); credentials are not displayed.")
           if admin_url.host and admin_url.host.startswith("db.") and admin_url.host.endswith(".supabase.co"):
               raise SystemExit("DATABASE_ADMIN_URL points to the Supabase Direct connection (db.*.supabase.co), which is IPv6-only and unavailable to GitHub-hosted Actions. Use the Session Pooler host copied from Supabase Dashboard → Connect; no cluster hostname is guessed.")
-          if admin_url.host and "pooler.supabase.com" in admin_url.host and admin_url.username != f"postgres.{PROJECT_REF}":
-              raise SystemExit("Supabase Session Pooler requires the project-qualified admin username postgres.ejavyfmrtowqeasvlqca; credentials are not displayed.")
+          if admin_url.host and "pooler.supabase.com" in admin_url.host:
+              if admin_url.username == "postgres":
+                  admin_url = admin_url.set(username=f"postgres.{PROJECT_REF}")
+              elif admin_url.username != f"postgres.{PROJECT_REF}":
+                  raise SystemExit("Supabase Session Pooler requires username postgres or the project-qualified postgres.ejavyfmrtowqeasvlqca; credentials are not displayed.")
           query = dict(admin_url.query)
           if "sslmode" in query:
               query["ssl"] = query.pop("sslmode")
