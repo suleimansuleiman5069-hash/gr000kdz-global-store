@@ -1,5 +1,9 @@
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
+import pytest
+
+import app.modules.admin.bot as admin_bot
 from app.modules.admin.bot import _provider_status_fields
 
 
@@ -74,3 +78,35 @@ def test_active_provider_with_failed_latest_test_is_not_live_authorized():
         "engine": "enabled",
         "live_collection": "not-authorized",
     }
+
+
+@pytest.mark.asyncio
+async def test_sensitive_admin_command_aborts_when_telegram_delete_fails(monkeypatch):
+    class DeleteFailure(Exception):
+        pass
+
+    monkeypatch.setattr(admin_bot, "TelegramAPIError", DeleteFailure)
+    message = SimpleNamespace(
+        delete=AsyncMock(side_effect=DeleteFailure()),
+        answer=AsyncMock(),
+    )
+
+    deleted = await admin_bot._delete_sensitive_admin_message(
+        message, "Sensitive command was not accepted."
+    )
+
+    assert deleted is False
+    message.answer.assert_awaited_once_with("Sensitive command was not accepted.")
+
+
+@pytest.mark.asyncio
+async def test_sensitive_admin_command_continues_only_after_successful_delete():
+    message = SimpleNamespace(delete=AsyncMock(), answer=AsyncMock())
+
+    deleted = await admin_bot._delete_sensitive_admin_message(
+        message, "Sensitive command was not accepted."
+    )
+
+    assert deleted is True
+    message.delete.assert_awaited_once()
+    message.answer.assert_not_awaited()
