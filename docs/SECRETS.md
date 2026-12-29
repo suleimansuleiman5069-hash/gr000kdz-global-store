@@ -64,7 +64,6 @@ Repository → Settings → Secrets and variables → Actions → New repository
 | `CLOUDFLARE_ACCOUNT_ID` | GitHub secret | Target Cloudflare account ID |
 | `DATABASE_ADMIN_URL` | GitHub secret (one-time bootstrap; `DATABASE_URL` is accepted as a temporary fallback) | Trusted PostgreSQL owner/CREATEROLE connection used only to provision the least-privilege app login. Never forwarded to the Worker. |
 
-`DATABASE_ADMIN_URL` must use the Supabase Session Pooler connection copied from Dashboard → Connect, not the Direct connection, when GitHub Actions cannot resolve the IPv6-only `db.*.supabase.co` host.
 | `ADMIN_API_KEY` | Cloudflare Worker secret | Internal admin API and scheduled maintenance authentication; deployment verifies its binding exists without reading its value. |
 | `PRODUCTION_API_BASE_URL` | GitHub repository/environment variable (optional) | Override the default production URL `https://gr000kdz-global-store.gr00okdz.workers.dev` |
 | `CORS_ALLOWED_ORIGINS` | GitHub environment variable (optional) | Exact trusted browser origins; leave empty for Telegram-only API |
@@ -74,6 +73,8 @@ Repository → Settings → Secrets and variables → Actions → New repository
 | `DIGITAL_DELIVERY_ENABLED` | GitHub environment variable | Enables delivery of approved internal digital assets only. |
 | `SUPPLIER_DISPATCH_ENABLED` | GitHub environment variable | Must remain `false` until a provider-specific adapter, active offer, settlement terms, and supplier test are verified. |
 | `SCHEDULED_MAINTENANCE_ENABLED` | GitHub environment variable | Enables the Worker cron-driven retry and maintenance path. |
+
+`DATABASE_ADMIN_URL` must use the Supabase Session Pooler connection copied from Dashboard → Connect, not the Direct connection, when GitHub Actions cannot resolve the IPv6-only `db.*.supabase.co` host.
 
 
 The production workflow deploys the bot/API with checkout disabled by default. On first deployment it provisions a random `gr000kdz_app` login from `DATABASE_ADMIN_URL`, verifies the role restrictions and 42 RLS policies, and writes the resulting `DATABASE_URL` directly to Cloudflare without printing it. The admin connection is never forwarded to the Worker. `ADMIN_API_KEY` remains a Cloudflare runtime secret. NOWPayments API and IPN credentials are entered through the private Admin Bot, encrypted in the database vault, and read by the payment adapter only from an active provider record; the deployment workflow never copies provider credentials into Worker bindings. The HTTPS IPN callback is derived and pinned by the provider configuration. The double-entry capture/refund posting gate is covered by PostgreSQL integration tests; live checkout remains unavailable because `PAYMENTS_ENABLED` stays `false` and no production provider is active yet. `DIGITAL_DELIVERY_ENABLED` controls the verified internal digital-asset delivery path; `SUPPLIER_DISPATCH_ENABLED` must remain false until a provider-specific adapter and live supplier test are approved.
