@@ -65,7 +65,6 @@ jobs:
           ADMIN_TELEGRAM_BOT_TOKEN: ${{ secrets.ADMIN_TELEGRAM_BOT_TOKEN }}
           ADMIN_TELEGRAM_WEBHOOK_SECRET: ${{ secrets.ADMIN_TELEGRAM_WEBHOOK_SECRET }}
           ADMIN_MFA_ENCRYPTION_KEY: ${{ secrets.ADMIN_MFA_ENCRYPTION_KEY }}
-          PROVIDER_SECRET_ENCRYPTION_KEY: ${{ secrets.PROVIDER_SECRET_ENCRYPTION_KEY }}
           ADMIN_BOOTSTRAP_TOKEN: ${{ secrets.ADMIN_BOOTSTRAP_TOKEN }}
         shell: bash
         run: |
@@ -82,7 +81,7 @@ jobs:
             fi
           fi
           if [[ "$ADMIN_TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
-            required+=(ADMIN_TELEGRAM_BOT_TOKEN ADMIN_MFA_ENCRYPTION_KEY PROVIDER_SECRET_ENCRYPTION_KEY ADMIN_BOOTSTRAP_TOKEN PRODUCTION_API_BASE_URL TELEGRAM_BOT_TOKEN TELEGRAM_CHANNEL_USERNAME)
+            required+=(ADMIN_TELEGRAM_BOT_TOKEN ADMIN_MFA_ENCRYPTION_KEY ADMIN_BOOTSTRAP_TOKEN PRODUCTION_API_BASE_URL TELEGRAM_BOT_TOKEN TELEGRAM_CHANNEL_USERNAME)
           fi
           missing=()
           for name in "${required[@]}"; do
@@ -146,7 +145,11 @@ jobs:
           rm -f "$worker_secrets_file"
           echo "$worker_secrets" | jq -e '.success == true' >/dev/null
           echo "$worker_secrets" | jq -e 'any(.result[]; .name == "ADMIN_API_KEY")' >/dev/null || {
-            echo "Cloudflare runtime ADMIN_API_KEY binding is missing; deployment is blocked."
+            echo "::error::Cloudflare runtime ADMIN_API_KEY binding is missing; deployment is blocked."
+            exit 1
+          }
+          echo "$worker_secrets" | jq -e 'any(.result[]; .name == "PROVIDER_SECRET_ENCRYPTION_KEY")' >/dev/null || {
+            echo "::error::Cloudflare runtime PROVIDER_SECRET_ENCRYPTION_KEY binding is missing; create it as a Cloudflare Worker secret before deployment."
             exit 1
           }
           has_runtime_database_url="$(echo "$worker_secrets" | jq -r 'any(.result[]; .name == "DATABASE_URL")')"
@@ -197,7 +200,7 @@ jobs:
             python - <<'PY'
           import os
           from cryptography.fernet import Fernet
-          for name in ("ADMIN_MFA_ENCRYPTION_KEY", "PROVIDER_SECRET_ENCRYPTION_KEY"):
+          for name in ("ADMIN_MFA_ENCRYPTION_KEY",):
               value = os.environ.get(name, "")
               try:
                   Fernet(value.encode("ascii"))
@@ -334,7 +337,6 @@ jobs:
           TELEGRAM_CHANNEL_USERNAME: ${{ secrets.TELEGRAM_CHANNEL_USERNAME }}
           ADMIN_TELEGRAM_BOT_TOKEN: ${{ secrets.ADMIN_TELEGRAM_BOT_TOKEN }}
           ADMIN_MFA_ENCRYPTION_KEY: ${{ secrets.ADMIN_MFA_ENCRYPTION_KEY }}
-          PROVIDER_SECRET_ENCRYPTION_KEY: ${{ secrets.PROVIDER_SECRET_ENCRYPTION_KEY }}
           ADMIN_BOOTSTRAP_TOKEN: ${{ secrets.ADMIN_BOOTSTRAP_TOKEN }}
         shell: bash
         run: |
@@ -367,9 +369,6 @@ jobs:
             put_secret ADMIN_BOOTSTRAP_TOKEN "$ADMIN_BOOTSTRAP_TOKEN"
           fi
           put_secret ADMIN_TELEGRAM_WEBHOOK_ENABLED "$ADMIN_TELEGRAM_WEBHOOK_ENABLED"
-          if [[ "$ADMIN_TELEGRAM_WEBHOOK_ENABLED" == "true" || "$CHANNEL_PUBLISHING_ENABLED" == "true" ]]; then
-            put_secret PROVIDER_SECRET_ENCRYPTION_KEY "$PROVIDER_SECRET_ENCRYPTION_KEY"
-          fi
           if [[ "$ADMIN_TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
             put_secret PUBLIC_API_BASE_URL "$PUBLIC_API_BASE_URL"
           fi
