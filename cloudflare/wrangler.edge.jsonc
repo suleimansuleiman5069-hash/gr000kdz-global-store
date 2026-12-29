@@ -1,0 +1,7 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gr000kdz-global-store",
+  "main": "src/edge-worker.js",
+  "compatibility_date": "2026-12-26",
+  "workers_dev": true
+}
