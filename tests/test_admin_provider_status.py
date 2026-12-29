@@ -58,3 +58,19 @@ def test_sandbox_provider_never_reports_live_collection_authorization():
         "engine": "enabled",
         "live_collection": "not-applicable-sandbox",
     }
+
+
+def test_active_provider_with_failed_latest_test_is_not_live_authorized():
+    result = _provider_status_fields(
+        _provider(environment="production", status="active"),
+        secret_names={"API_KEY", "IPN_SECRET"},
+        test_status="failed",
+        payments_enabled=True,
+    )
+
+    assert result == {
+        "credentials": "complete",
+        "readiness": "not-ready",
+        "engine": "enabled",
+        "live_collection": "not-authorized",
+    }
