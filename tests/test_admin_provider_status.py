@@ -16,7 +16,7 @@ def _provider(*, environment: str = "production", status: str = "active"):
 
 
 def test_provider_status_separates_credentials_readiness_engine_and_collection_authorization():
-    result = bot._provider_status_fields(
+    result = bot.bot._provider_status_fields(
         _provider(environment="production", status="active"),
         secret_names={"API_KEY", "IPN_SECRET"},
         test_status="passed",
@@ -32,7 +32,7 @@ def test_provider_status_separates_credentials_readiness_engine_and_collection_a
 
 
 def test_tested_production_provider_is_not_live_authorized_until_activation():
-    result = _provider_status_fields(
+    result = bot._provider_status_fields(
         _provider(environment="production", status="tested"),
         secret_names={"API_KEY", "IPN_SECRET"},
         test_status="passed",
@@ -48,7 +48,7 @@ def test_tested_production_provider_is_not_live_authorized_until_activation():
 
 
 def test_sandbox_provider_never_reports_live_collection_authorization():
-    result = _provider_status_fields(
+    result = bot._provider_status_fields(
         _provider(environment="sandbox", status="active"),
         secret_names={"API_KEY"},
         test_status="failed",
@@ -64,7 +64,7 @@ def test_sandbox_provider_never_reports_live_collection_authorization():
 
 
 def test_active_provider_with_failed_latest_test_is_not_live_authorized():
-    result = _provider_status_fields(
+    result = bot._provider_status_fields(
         _provider(environment="production", status="active"),
         secret_names={"API_KEY", "IPN_SECRET"},
         test_status="failed",
@@ -102,7 +102,7 @@ async def test_sensitive_admin_command_aborts_when_telegram_delete_fails(monkeyp
 async def test_sensitive_admin_command_continues_only_after_successful_delete():
     message = SimpleNamespace(delete=AsyncMock(), answer=AsyncMock())
 
-    deleted = await admin_bot._delete_sensitive_admin_message(
+    deleted = await bot._delete_sensitive_admin_message(
         message, "Sensitive command was not accepted."
     )
 
