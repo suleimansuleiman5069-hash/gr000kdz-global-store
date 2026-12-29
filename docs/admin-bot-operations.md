@@ -49,7 +49,7 @@ After sandbox verification, register the production provider separately:
 
 The production connection test is read-only (status and currencies); it does not create an invoice or move funds. Request provider activation with `/provider-activate nowpayments production`. Two independent administrator approvals are required before execution. Provider activation alone does not override the platform payment kill switch or the ledger readiness gate.
 
-Use `/providers` to inspect provider state and `/provider-history nowpayments production` to inspect non-secret configuration history. Secret values are never retrievable through the bot.
+Use `/providers` to inspect key presence, connection-test result, provider readiness, activation state, payment-engine state, and live-collection authorization separately. The command shows only presence/status metadata, never credential values. Use `/provider-history nowpayments production` to inspect non-secret configuration history.
 
 ### Refund handling
 
