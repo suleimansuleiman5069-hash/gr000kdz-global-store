@@ -21,7 +21,6 @@ jobs:
       PUBLIC_API_BASE_URL: ${{ vars.PRODUCTION_API_BASE_URL || 'https://gr000kdz-global-store.gr00okdz.workers.dev' }}
       PRODUCTION_API_BASE_URL: ${{ vars.PRODUCTION_API_BASE_URL || 'https://gr000kdz-global-store.gr00okdz.workers.dev' }}
       CORS_ALLOWED_ORIGINS: ${{ vars.CORS_ALLOWED_ORIGINS || '' }}
-      NOWPAYMENTS_API_URL: ${{ vars.NOWPAYMENTS_API_URL || 'https://api.nowpayments.io/v1' }}
       PAYMENTS_ENABLED: ${{ vars.PAYMENTS_ENABLED || 'false' }}
       DIGITAL_DELIVERY_ENABLED: ${{ vars.DIGITAL_DELIVERY_ENABLED || 'true' }}
       SUPPLIER_DISPATCH_ENABLED: ${{ vars.SUPPLIER_DISPATCH_ENABLED || 'false' }}
@@ -69,8 +68,6 @@ jobs:
           ADMIN_MFA_ENCRYPTION_KEY: ${{ secrets.ADMIN_MFA_ENCRYPTION_KEY }}
           PROVIDER_SECRET_ENCRYPTION_KEY: ${{ secrets.PROVIDER_SECRET_ENCRYPTION_KEY }}
           ADMIN_BOOTSTRAP_TOKEN: ${{ secrets.ADMIN_BOOTSTRAP_TOKEN }}
-          NOWPAYMENTS_API_KEY: ${{ secrets.NOWPAYMENTS_API_KEY }}
-          NOWPAYMENTS_IPN_SECRET: ${{ secrets.NOWPAYMENTS_IPN_SECRET }}
         shell: bash
         run: |
           set -euo pipefail
@@ -87,9 +84,6 @@ jobs:
           fi
           if [[ "$ADMIN_TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
             required+=(ADMIN_TELEGRAM_BOT_TOKEN ADMIN_MFA_ENCRYPTION_KEY PROVIDER_SECRET_ENCRYPTION_KEY ADMIN_BOOTSTRAP_TOKEN PRODUCTION_API_BASE_URL TELEGRAM_BOT_TOKEN TELEGRAM_CHANNEL_USERNAME)
-          fi
-          if [[ "$PAYMENTS_ENABLED" == "true" ]]; then
-            required+=(NOWPAYMENTS_API_KEY NOWPAYMENTS_IPN_SECRET)
           fi
           missing=()
           for name in "${required[@]}"; do
@@ -108,10 +102,6 @@ jobs:
           [[ "$CHANNEL_PUBLISHING_ENABLED" == "true" || "$CHANNEL_PUBLISHING_ENABLED" == "false" ]]
           if [[ "$SUPPLIER_DISPATCH_ENABLED" == "true" ]]; then
             echo "External supplier dispatch is blocked until a provider adapter, active offer, and successful live supplier test are verified."
-            exit 1
-          fi
-          if [[ "$PAYMENTS_ENABLED" == "true" && ! "$NOWPAYMENTS_API_URL" =~ ^https://[^/]+/v1/?$ ]]; then
-            echo "NOWPAYMENTS_API_URL must be an HTTPS v1 endpoint."
             exit 1
           fi
           worker_secrets_file="$(mktemp)"
@@ -305,10 +295,6 @@ jobs:
           ADMIN_MFA_ENCRYPTION_KEY: ${{ secrets.ADMIN_MFA_ENCRYPTION_KEY }}
           PROVIDER_SECRET_ENCRYPTION_KEY: ${{ secrets.PROVIDER_SECRET_ENCRYPTION_KEY }}
           ADMIN_BOOTSTRAP_TOKEN: ${{ secrets.ADMIN_BOOTSTRAP_TOKEN }}
-          NOWPAYMENTS_API_KEY: ${{ secrets.NOWPAYMENTS_API_KEY }}
-          NOWPAYMENTS_IPN_SECRET: ${{ secrets.NOWPAYMENTS_IPN_SECRET }}
-          PAYMENT_SUCCESS_URL: ${{ secrets.PAYMENT_SUCCESS_URL }}
-          PAYMENT_CANCEL_URL: ${{ secrets.PAYMENT_CANCEL_URL }}
         shell: bash
         run: |
           set -euo pipefail
@@ -321,12 +307,6 @@ jobs:
           put_secret DIGITAL_DELIVERY_ENABLED "$DIGITAL_DELIVERY_ENABLED"
           put_secret SUPPLIER_DISPATCH_ENABLED "$SUPPLIER_DISPATCH_ENABLED"
           put_secret SCHEDULED_MAINTENANCE_ENABLED "$SCHEDULED_MAINTENANCE_ENABLED"
-          if [[ "$PAYMENTS_ENABLED" == "true" ]]; then
-            put_secret NOWPAYMENTS_API_KEY "$NOWPAYMENTS_API_KEY"
-            put_secret NOWPAYMENTS_IPN_SECRET "$NOWPAYMENTS_IPN_SECRET"
-            put_secret NOWPAYMENTS_API_URL "$NOWPAYMENTS_API_URL"
-            put_secret NOWPAYMENTS_IPN_CALLBACK_URL "$PRODUCTION_API_BASE_URL/payments/ipn"
-          fi
           if [[ "$TELEGRAM_WEBHOOK_ENABLED" == "true" || "$CHANNEL_PUBLISHING_ENABLED" == "true" || "$ADMIN_TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
             put_secret TELEGRAM_BOT_TOKEN "$TELEGRAM_BOT_TOKEN"
           fi
@@ -352,8 +332,6 @@ jobs:
           if [[ "$ADMIN_TELEGRAM_WEBHOOK_ENABLED" == "true" ]]; then
             put_secret PUBLIC_API_BASE_URL "$PUBLIC_API_BASE_URL"
           fi
-          if [[ -n "$PAYMENT_SUCCESS_URL" ]]; then put_secret PAYMENT_SUCCESS_URL "$PAYMENT_SUCCESS_URL"; fi
-          if [[ -n "$PAYMENT_CANCEL_URL" ]]; then put_secret PAYMENT_CANCEL_URL "$PAYMENT_CANCEL_URL"; fi
           if [[ -n "$CORS_ALLOWED_ORIGINS" ]]; then put_secret CORS_ALLOWED_ORIGINS "$CORS_ALLOWED_ORIGINS"; fi
       - name: Activate production Worker with runtime secrets
         if: steps.preflight.outputs.deploy_ready == 'true'
