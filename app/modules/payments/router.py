@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_session
 from app.core.models import Order
 from app.core.security import require_admin
+from app.modules.integrations.service import ProviderError, get_active_nowpayments_runtime
 from app.modules.payments.service import create_invoice_for_order, process_nowpayments_ipn
 
 router = APIRouter(prefix="/payments", tags=["payments"])
@@ -23,18 +24,23 @@ class CreateInvoiceRequest(BaseModel):
 
 
 @router.get("/status")
-async def payment_status() -> dict[str, Any]:
+async def payment_status(
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
     from app.core.config import settings
 
+    try:
+        runtime = await get_active_nowpayments_runtime(session)
+    except ProviderError:
+        runtime = None
+    provider_ready = runtime is not None
+    checkout_ready = settings.payments_ready and provider_ready
     return {
-        "status": "ready" if settings.payments_ready else "disabled",
+        "status": "ready" if checkout_ready else "disabled",
         "provider": "nowpayments",
-        "payments_enabled": settings.payments_enabled,
-        "secrets_configured": bool(
-            settings.nowpayments_api_key and settings.nowpayments_ipn_secret
-        ),
-        "callback_configured": bool(settings.nowpayments_ipn_callback_url),
-        "checkout": "available" if settings.payments_ready else "disabled",
+        "engine_enabled": settings.payments_enabled,
+        "production_provider_active": provider_ready,
+        "checkout": "available" if checkout_ready else "disabled",
         "verification": "sorted_json_hmac_sha512",
     }
 
